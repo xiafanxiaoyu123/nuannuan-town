@@ -1,0 +1,101 @@
+/* 左页是街坊的明信片，右页只放当前委托。手记、其它委托与小传留在下面。 */
+.req-modal { --modal-paper-width: 55rem; width: min(55rem, 96vw); }
+.req {
+  min-width: 0; padding: .3rem .2rem .65rem; overflow-y: auto; overscroll-behavior: contain;
+  max-height: min(44rem, calc(100dvh - 4.1rem)); color: #543944;
+  font: 600 max(13px,.98rem)/1.45 var(--font-b); font-variant-numeric: tabular-nums;
+}
+.req :is(p, h2, h4) { margin: 0; }
+.req-sheet {
+  display: grid; grid-template-columns: minmax(0,31fr) minmax(0,69fr); gap: .78rem; align-items: stretch;
+}
+.req-portrait, .reqcard {
+  border: 2px solid white; border-radius: 1.04rem; padding: .78rem; min-width: 0;
+  background: color-mix(in srgb, var(--icing) 23%, #fffaf0); box-shadow: 0 3px #ecd2bc;
+}
+.req-portrait { display: flex; flex-direction: column; align-items: center; gap: .46rem; padding: .46rem .46rem .72rem; text-align: center; }
+.req-landscape { flex: 1; width: 100%; min-height: 7rem; position: relative; margin-bottom: 1.8rem; }
+.req-landscape .post-art { position: absolute; inset: 0; min-height: 0; }
+.req-landscape img {
+  position: absolute; left: 50%; bottom: -1.9rem; transform: translateX(-50%) rotate(-4deg); height: 5.2rem;
+  width: 5.2rem; background: var(--icing); border: .26rem solid #fff; border-radius: 42%;
+  box-shadow: 0 3px #8b594433, 0 4px 14px #56454330;
+}
+.req-portrait h2 small { display: block; color: #715158; font: 700 max(12px,.86rem)/1.45 var(--font-b); }
+.req-portrait > small { font-size: max(12px,.84rem); color: #79545c; }
+.req-affinity { color: #843f4f; font-size: max(12px,.86rem); }
+.req-portrait .req-chat { min-height: 44px; }
+.req-chat svg { width: 1.1rem; height: 1.1rem; }
+.reqcard {
+  display: flex; flex-direction: column; gap: .8rem; padding: .95rem;
+  background: #fffdf8; box-shadow: 0 3px #e6d1c4, inset 0 0 0 1px #f4e2d1;
+}
+.req-strap, .req-goal-row, .req-pay-row, .req-payment, .req-objective, .req-track-row { display: flex; gap: .6rem; align-items: center; }
+.req-strap { padding-right: 2.8rem; font-size: max(12px,.84rem); min-height: 2rem; color: #734651; }
+.req-strap > b, .req-souvenir {
+  padding: .21rem .64rem; white-space: nowrap; color: #633d39;
+  background: color-mix(in srgb, var(--icing) 56%, #fff); border-radius: 1rem;
+}
+.req-goal-row { flex-wrap: wrap; gap: .15rem .7rem; }
+.req-goal-method { color: #75585c; }
+.reqcard .say { color: #654348; line-height: 1.56; }
+.req-objective { padding: .7rem; border: 1px solid #f4dece; border-radius: .8rem; background: #fff5e8; }
+.req-objective > div { flex: 1; }
+.req-objective img { width: clamp(40px,3.8rem,66px); height: auto; }
+.req-objective strong, .req-finished-title { color: #883e50; font-size: 1.08em; }
+.req-objective p { color: #5e4344; }
+.reqcard.ready .req-objective { background: #edf8ed; border-color: #d9ebd8; }
+.req-outfit { display: flex; align-items: center; justify-content: space-between; gap: .48rem; color: #654052; font-weight: 700; }
+.req-outfit button { min-height: 44px; white-space: nowrap; }
+.req-count { white-space: nowrap; font-weight: 800; color: #27654f; }
+.req-pay-row { justify-content: space-between; margin-top: auto; }
+.req-payment { flex-wrap: wrap; gap: .26rem .45rem; }
+.req-payment em { color: #953f53; font-style: normal; }
+.req-choice-box { display: grid; gap: .42rem; }
+.req-reply-row { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem; }
+.req-reply-row .req-answer { min-height: 56px; display: flex; gap: .42rem; padding: .36rem .6rem; line-height: 1.25; }
+.req-reply-row .req-answer img { width: clamp(32px,3.3rem,52px); height: auto; }
+.req-reply-row .req-answer span { display: grid; gap: .1rem; text-align: left; }
+.req-answer small, .req-fabric-option small { display: block; font: 700 max(12px,.84rem)/1.35 var(--font-b); }
+.req-answer:hover, .req-fabric-option:hover { filter: brightness(1.04); }
+.req-answer:active, .req-fabric-option:active { translate: 0 2px; }
+.req :is(button,summary):focus-visible { outline: 3px solid #25689b; outline-offset: -3px; }
+.req .resident-entry { display: flex; justify-content: center; gap: .8rem; margin: 1rem 0; flex-wrap: wrap; }
+.req .resident-entry button, .req-pay-row button { min-height: 44px; white-space: nowrap; }
+.req-journal { display: grid; gap: .65rem; margin-top: .6rem; }
+.req-journal > * { padding: 0 .88rem; border-radius: .8rem; background: #fff5eb; border: 1px solid #f4dcc8; }
+.req-journal summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; list-style: none; }
+.req-journal summary::-webkit-details-marker { display: none; }
+.req-journal summary::after { content: '+'; margin-left: auto; color: #8f4b60; }
+.req-journal details[open] summary::after { content: '−'; }
+.req-journal > section, .req-journal .req-fabric-guide { padding-block: .62rem; }
+.req-journal p, .req-journal h4 { line-height: 1.65; }
+.req-journal details p { margin-bottom: .56rem; }
+.req-track-block, .req-timeline-block, .req-souvenir-block { color: #684649; }
+.req-track-row { min-height: 44px; gap: .76rem; margin-top: .25rem; }
+.req-track-row b { white-space: nowrap; }
+.req-track-row span { flex: 1; }
+.req-souvenir { display: inline-block; margin: .26rem .35rem 0 0; }
+.req-fabric-guide ol { margin: .36rem 0; padding-left: 1.35rem; }
+.req-fabric-pick .row { margin-top: .6rem; display: flex; flex-wrap: wrap; gap: .6rem; }
+.req-fabric-option {
+  display: flex; align-items: center; gap: .6rem; text-align: left; overflow-wrap: anywhere;
+  min-height: 48px; cursor: pointer; border-radius: .8rem; border: 1.5px solid #f3c586;
+  padding: .46rem; font: inherit; color: #733c27; background: #ffefd1; box-shadow: 0 3px #e2b575;
+}
+.req-cloth-thumb { flex: none; border-radius: .25rem; }
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .req { max-height: calc(100dvh - 3.9rem); padding: .14rem .22rem .45rem; }
+  .req-sheet { gap: .52rem; grid-template-columns: minmax(0,29fr) minmax(0,71fr); }
+  .req-portrait { padding: .36rem; gap: .28rem; }
+  .req-landscape { min-height: 4.55rem; margin-bottom: 1.18rem; }
+  .req-landscape img { width: 4.05rem; height: 4.05rem; bottom: -1.25rem; }
+  .reqcard { gap: .48rem; padding: .63rem .72rem; }
+  .req-strap { min-height: 1.7rem; }
+  .reqcard .say { line-height: 1.4; }
+  .req-objective { padding: .32rem .62rem; }
+  .req .resident-entry { margin: .78rem 0; gap: .5rem; }
+  .req-reply-row .req-answer { padding: .25rem .32rem; }
+  .req-pay-row, .req-payment { gap: .42rem; }
+}

@@ -3,6 +3,7 @@ export { FISH };
 // 小物件：作物、甜点、花朵、金币 —— 既用于场景，也用于渲染 UI 图标
 import { cbox, box, cyl, frustum, torus, sph, group, mat } from '../core/kit.js';
 import { CROP } from '../data.js';
+import { leaf as leafBlade } from './furniture-parts.js';
 
 const ns = { cast: false, receive: false };
 const WHITE = '#ffffff';
@@ -142,19 +143,131 @@ const CROP_BUILD = {
     return g;
   },
 };
-// stage: 0 刚播种 1 发芽 2 生长 3 成熟
-export function cropModel(id, stage) {
+// 巨型作物会放大两三倍摆在眼前，方块拼的花在这个尺寸下很扎眼：另做一份圆瓣版。
+// 农田里几十块地的普通植株面数要省，仍用上面那套。
+const blob = (rx, ry, rz, color, x, y, z, seg = 10) => {
+  const m = sph(0.1, color, x, y, z, { seg });
+  m.scale.set(rx / 0.1, ry / 0.1, rz / 0.1);
+  return m;
+};
+// 一圈朝外伸的花瓣，平铺在水平面上；要竖起来时转整个组
+function petalRing(count, radius, length, width, thick, color, y = 0, turn = 0) {
+  const g = group(0, y, 0);
+  for (let i = 0; i < count; i++) {
+    const a = i / count * Math.PI * 2 + turn;
+    const petal = blob(width / 2, thick / 2, length / 2, color, Math.sin(a) * radius, 0, Math.cos(a) * radius, 8);
+    petal.rotation.y = a;
+    g.add(petal);
+  }
+  return g;
+}
+const CROP_FINE = {
+  pumpkin(c) {
+    const g = group();
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      const rib = blob(0.17, 0.23, 0.2, i % 2 ? '#ffab63' : c.color, Math.sin(a) * 0.12, 0.24, Math.cos(a) * 0.12);
+      rib.rotation.y = a;
+      g.add(rib);
+    }
+    g.add(cyl(0.03, 0.055, 0.15, '#7cb86f', 0, 0.43, 0, { seg: 8 }));
+    g.add(leafBlade(0.26, 0.19, c.leaf, 0.02, 0.47, 0.02, 1.1, 0.15), leafBlade(0.2, 0.15, c.leaf, -0.02, 0.47, -0.02, -2, 0.2));
+    return g;
+  },
+  sunflower(c) {
+    const g = group();
+    g.add(cyl(0.035, 0.045, 0.98, c.leaf, 0, 0, 0, { seg: 8 }));
+    g.add(leafBlade(0.36, 0.21, c.leaf, 0, 0.36, 0, -Math.PI / 2, 0.35), leafBlade(0.36, 0.21, c.leaf, 0, 0.56, 0, Math.PI / 2, 0.35),
+      leafBlade(0.28, 0.17, c.leaf, 0, 0.18, 0, 0.7, 0.3));
+    const head = group(0, 1.02, 0.07);
+    head.rotation.x = Math.PI / 2 - 0.3;
+    head.add(petalRing(13, 0.21, 0.22, 0.12, 0.045, c.color), petalRing(13, 0.16, 0.19, 0.11, 0.045, '#ffe27a', 0.025, Math.PI / 13));
+    head.add(blob(0.155, 0.06, 0.155, '#a9764f', 0, 0.045, 0, 14));
+    for (let i = 0; i < 7; i++) {
+      const a = i / 6 * Math.PI * 2, r = i === 6 ? 0 : 0.075;
+      head.add(blob(0.026, 0.02, 0.026, '#7d5232', Math.sin(a) * r, 0.1, Math.cos(a) * r, 6));
+    }
+    g.add(head);
+    return g;
+  },
+  rose(c) {
+    const g = group();
+    for (const [x, y, z, r, tone] of [[0, 0.26, 0, 0.27, 0], [-0.18, 0.18, 0.08, 0.18, 1], [0.19, 0.2, -0.06, 0.19, 1], [0.05, 0.52, 0.02, 0.2, 1], [-0.1, 0.42, -0.12, 0.17, 0]])
+      g.add(blob(r, r * 0.86, r, tone ? '#86d08a' : c.leaf, x, y, z));
+    const m = mat(c.color, { emissive: c.color, ei: 0.35, rough: 0.5 });
+    for (const [x, y, z] of [[-0.2, 0.46, 0.22], [0.25, 0.36, 0.22], [0.04, 0.74, 0.07], [0.29, 0.58, -0.08], [-0.31, 0.26, -0.12], [-0.02, 0.3, 0.3]]) {
+      const bloom = group(x, y, z);
+      bloom.rotation.set(z * 2.4, 0, -x * 2.4);
+      bloom.add(petalRing(5, 0.05, 0.11, 0.1, 0.06, m), petalRing(4, 0.026, 0.08, 0.075, 0.06, '#e3ccff', 0.035, 0.6), blob(0.032, 0.035, 0.032, m, 0, 0.062, 0, 8));
+      g.add(bloom);
+    }
+    return g;
+  },
+  moonflower(c) {
+    const g = group();
+    g.add(cyl(0.03, 0.045, 0.74, c.leaf, 0, 0, 0, { seg: 8 }));
+    g.add(leafBlade(0.32, 0.18, c.leaf, 0, 0.28, 0, -Math.PI / 2, 0.35), leafBlade(0.32, 0.18, c.leaf, 0, 0.44, 0, Math.PI / 2, 0.35));
+    const head = group(0, 0.78, 0.02);
+    head.rotation.x = 0.55;
+    head.add(petalRing(7, 0.14, 0.24, 0.16, 0.055, mat(c.color, { emissive: c.color, ei: 0.5, rough: 0.4 })),
+      petalRing(7, 0.085, 0.17, 0.12, 0.055, '#dce6ff', 0.05, Math.PI / 7),
+      blob(0.07, 0.065, 0.07, mat('#fff3b0', { emissive: '#ffe066', ei: 0.7 }), 0, 0.1, 0));
+    g.add(head);
+    return g;
+  },
+};
+// stage: 0 刚播种 1 发芽 2 生长 3 成熟。thirsty：缺水时苗会垂头、叶子发黄，脚下落一片枯叶（只对 1、2 档生效）。
+// 刚播种 = 隆起的小土垄 + 三颗露头的种子；发芽 = 两片圆子叶 + 一片尖真叶，三档在俯视下轮廓不同。
+const DRY_LEAF = '#d9c26a';
+let _dryC = null;
+const dryColor = () => (_dryC ??= mat(DRY_LEAF).color.clone());
+export function cropModel(id, stage, { thirsty = false, fine = false } = {}) {
   const c = CROP[id];
   const g = group();
+  const dry = thirsty && stage >= 1 && stage <= 2;
   if (stage <= 0) {
-    g.add(cbox(0.16, 0.08, 0.16, '#8a6a55', 0, 0.03, 0, { r: 0.04 }));
+    g.add(cbox(0.26, 0.08, 0.2, '#7a5a46', 0, 0.03, 0, { r: 0.04 }));
+    for (const [x, z] of [[-0.07, 0.03], [0.04, -0.04], [0.08, 0.05]]) g.add(cbox(0.045, 0.03, 0.035, '#f1dfb8', x, 0.075, z, { r: 0.012, ry: x * 10, ...ns }));
   } else if (stage === 1) {
-    leafPair(g, c.leaf, 0, 1.1);
+    const leaf = dry ? DRY_LEAF : c.leaf;
+    const droop = dry ? 0.55 : 0;
+    g.add(cbox(0.035, 0.16, 0.035, leaf, 0, 0.08, 0, { rz: dry ? 0.25 : 0 }));
+    // 两片圆子叶：缺水时向下耷拉
+    g.add(cbox(0.15, 0.04, 0.11, leaf, -0.08, 0.16 - droop * 0.06, 0, { r: 0.04, rz: -0.25 + droop }));
+    g.add(cbox(0.15, 0.04, 0.11, leaf, 0.08, 0.16 - droop * 0.06, 0, { r: 0.04, rz: 0.25 - droop }));
+    // 中间一片竖起的真叶
+    g.add(cbox(0.06, 0.12, 0.04, dry ? DRY_LEAF : shadeLeaf(c.leaf), 0, 0.22 - droop * 0.06, 0, { r: 0.02, rz: dry ? 0.6 : 0.1 }));
   } else {
-    const m = CROP_BUILD[id](c, stage >= 3);
+    const m = fine && stage >= 3 && CROP_FINE[id] ? CROP_FINE[id](c) : CROP_BUILD[id](c, stage >= 3);
     if (stage === 2) m.scale.setScalar(0.72);
+    if (dry) {
+      // 垂头：整株往一侧歪并矮一截
+      m.rotation.z = 0.32;
+      m.scale.y *= 0.82;
+      // 叶色发黄：按原色朝枯黄插值换材质（材质走 kit 缓存）
+      m.traverse((o) => { if (o.isMesh && o.material?.color) o.material = mat('#' + o.material.color.clone().lerp(dryColor(), 0.5).getHexString()); });
+    }
     g.add(m);
   }
+  if (dry) g.add(cbox(0.12, 0.02, 0.08, '#c9a24e', 0.16, 0.012, 0.1, { r: 0.01, ry: 0.7, ...ns }));
+  return g;
+}
+const shadeLeaf = (hex) => {
+  // 真叶比子叶略深，靠颜色就能看出“新长出来”的那片
+  const n = parseInt(hex.slice(1), 16), k = 0.82;
+  const r = Math.round(((n >> 16) & 255) * k), gg = Math.round(((n >> 8) & 255) * k), b = Math.round((n & 255) * k);
+  return '#' + ((1 << 24) | (r << 16) | (gg << 8) | b).toString(16).slice(1);
+};
+
+// 田边插的小木牌：播种和发芽阶段每块田一块，牌面画作物色与一颗果实，没长大也能认出种的是什么
+export function plotMarker(id) {
+  const c = CROP[id];
+  const g = group();
+  g.add(box(0.05, 0.42, 0.05, '#a97c5f', 0, 0, 0));
+  g.add(cbox(0.3, 0.22, 0.04, '#fff3e2', 0, 0.42, 0.01, { r: 0.04 }));
+  g.add(cbox(0.24, 0.16, 0.02, c.color, 0, 0.42, 0.035, { r: 0.04, ...ns }));
+  g.add(cbox(0.08, 0.08, 0.02, c.leaf, 0.05, 0.47, 0.05, { r: 0.02, rz: 0.5, ...ns }));
+  g.rotation.x = -0.15;
   return g;
 }
 export function cropIcon(id) {
@@ -173,12 +286,24 @@ export function seedBag(id) {
 
 // ————————————————— 咖啡屋甜点 —————————————————
 export const FOODS = [
-  { id: 'coffee', name: '拿铁', price: 6 },
-  { id: 'cake', name: '草莓蛋糕', price: 8 },
-  { id: 'donut', name: '甜甜圈', price: 7 },
-  { id: 'tea', name: '珍珠奶茶', price: 9 },
-  { id: 'macaron', name: '马卡龙', price: 10 },
-  { id: 'sundae', name: '樱桃圣代', price: 12 },
+  { id: 'coffee', name: '拿铁', price: 6,
+    desc: '浓缩咖啡与温热鲜奶交融的招牌热饮，奶泡上常顶着小满拉出的「一团云」。',
+    story: '甜心咖啡屋每天卖出的第一杯饮品永远是热拿铁。深度烘焙的咖啡豆磨粉萃取后，冲入刚从牧场送来的巴氏鲜奶，连空气都变得醇厚温暖。如果你杯子上的拉花不是天鹅而是一朵胖乎乎的云，说明今天是小满在吧台值班。' },
+  { id: 'cake', name: '草莓蛋糕', price: 8,
+    desc: '双层戚风夹着鲜打奶油与大颗奶油草莓的经典切件，是少女们的下午茶首选。',
+    story: '小满为了练好这款草莓蛋糕，曾向你紧急求助过三次后院的奶油草莓。轻盈得像云朵一样的戚风蛋糕坯，抹上动物奶油，再端端正正放上一颗红得发亮的草莓——每一口都是能让人弯起眉眼的幸福感。' },
+  { id: 'donut', name: '甜甜圈', price: 7,
+    desc: '淋满粉红草莓糖霜并撒上五彩糖针的圆环点心，甜度直接拉满。',
+    story: '为什么甜甜圈中间有个洞？大喵的解释是：「因为把最甜的中心留给了吃它的人呀！」蓬松弹牙的炸面团裹上脆生生的粉色淋面，彩色糖针在灯光下一闪一闪，配上一杯微苦的拿铁刚好满分。' },
+  { id: 'tea', name: '珍珠奶茶', price: 9,
+    desc: '红茶醇香融合鲜奶，杯底铺满黑糖慢熬的Q弹木薯珍珠。',
+    story: '每逢下午三点，商业街的裁缝学徒和花店帮工都会准时派代表来拎走一排珍珠奶茶。黑糖珍珠在铜锅里咕嘟了整整两个钟头，顺着宽吸管吸上一大口，嚼劲十足的甜香瞬间扫空半天的疲惫。' },
+  { id: 'macaron', name: '马卡龙', price: 10,
+    desc: '樱粉、薄荷与丁香紫三色拼盘的法式杏仁小圆饼，拥有迷人的蕾丝裙边。',
+    story: '被称为「少女的酥胸」的精致茶点，对烤箱温度与蛋白霜打发有着苛刻的要求。阿絮每次来店里必点一碟三色马卡龙，她甚至会根据马卡龙外壳的配色来决定下一套高定礼服的丝带色号。' },
+  { id: 'sundae', name: '樱桃圣代', price: 12,
+    desc: '高脚玻璃杯里盛着香草与草莓双球冰淇淋，顶着一颗红玛瑙般的甜心樱桃。',
+    story: '甜心咖啡屋单价最高、也最受瞩目的华丽冰品。冰凉绵密的双色雪球上插着酥脆蛋卷棒，顶端那颗用后院甜心樱桃糖渍而成的红樱桃更是点睛之笔。和小桃一起分享时，她总会把最上面的樱桃留给你。' },
 ];
 export const FOOD_BUILD = {
   coffee() {
@@ -256,12 +381,30 @@ export const FOOD_BUILD = {
 
 // ————————————————— 花店的花 —————————————————
 export const FLOWERS = [
-  { id: 'rose', name: '玫瑰', color: '#f2546b' },
-  { id: 'daisy', name: '雏菊', color: '#ffffff' },
-  { id: 'tulip', name: '郁金香', color: '#ffb347' },
-  { id: 'lavender', name: '薰衣草', color: '#b79cf0' },
-  { id: 'sunflower', name: '向日葵', color: '#ffd24f' },
-  { id: 'bluebell', name: '蓝风铃', color: '#7fc4f5' },
+  { id: 'rose', name: '玫瑰', color: '#f2546b',
+    hint: '在花语小筑合成并交付含「玫瑰」的花束订单即可点亮。',
+    desc: '花语小筑最经典的绯红玫瑰，花瓣层叠如丝绒，诉说着炽热而真诚的心意。',
+    story: '不同于后院里可遇不可求的星光玫瑰，花语小筑的绯红玫瑰是镇民们表达爱意与感谢的日常信使。青禾在剪刺时总是格外仔细，不让任何一根小刺扎伤收花人的手指。' },
+  { id: 'daisy', name: '雏菊', color: '#ffffff',
+    hint: '在花语小筑合成并交付含「雏菊」的花束订单即可点亮。',
+    desc: '白瓣黄心的清新小雏菊，像清晨草地上睁着圆眼睛的纯真孩童。',
+    story: '雏菊从不争抢花束里的主位，却能让每一捧繁花都多出几分田园的呼吸感。小桃最喜欢买一小束白雏菊插在窗台的牛奶瓶里，她说看见雏菊，就会想起暖暖温柔的笑脸。' },
+  { id: 'tulip', name: '郁金香', color: '#ffb347',
+    hint: '在花语小筑合成并交付含「郁金香」的花束订单即可点亮。',
+    desc: '经过花店保鲜处理的暖橘色郁金香切花，花杯端庄挺拔，自带优雅光泽。',
+    story: '由后院与温室精心选育而来的切花品种。用雾面牛皮纸与米白缎带轻轻一束，便是一份体面又温暖的探访礼，连挑剔的阿絮都赞许它的配色极具高级感。' },
+  { id: 'lavender', name: '薰衣草', color: '#b79cf0',
+    hint: '在花语小筑合成并交付含「薰衣草」的花束订单即可点亮。',
+    desc: '穗状花序盈满宁静紫意与草本芬芳的香料花材，能抚平一切焦躁与失眠。',
+    story: '花语小筑的工作台旁常年挂着几束倒悬风干的薰衣草。每当订单如山、客人催促时，深吸一口那沁人心脾的幽香，手上的修剪动作便会重新找回从容的韵律。' },
+  { id: 'sunflower', name: '向日葵', color: '#ffd24f',
+    hint: '在花语小筑合成并交付含「向日葵」的花束订单即可点亮。',
+    desc: '花店精选的观赏型向日葵，金黄花瓣如小太阳般明朗，专为祝贺与鼓舞而生。',
+    story: '每逢有人新店开张或是在搭配赛中拔得头筹，花语小筑总会接到指名要向日葵的大单。把它捧在怀里走在街上，整条路的行人都会忍不住对你微笑。' },
+  { id: 'bluebell', name: '蓝风铃', color: '#7fc4f5',
+    hint: '在花语小筑合成并交付含「蓝风铃」的花束订单即可点亮。',
+    desc: '一串串垂挂在修长花梗上的澄澈蓝钟花，微风拂过时仿佛能听见清脆的森林回响。',
+    story: '青禾从山谷溪涧引种成功的珍奇花材。三朵蓝莹莹的小花钟高低错落地挂在翠茎上，内部藏着奶黄色的小花蕊。七弦说，那是森林精灵用来接晨露喝的小酒杯。' },
 ];
 const STEM = '#7cc77a';
 export const FLOWER_BUILD = {
@@ -343,6 +486,45 @@ export function waterCan() {
   return g;
 }
 
+// ——— 花店合成链前两阶：嫩芽叶形与花苞造型，按花种区分（棋盘图标靠轮廓认花，不只靠颜色） ———
+const SPROUT_LEAF = {
+  lavender(g) { for (const [x, rz] of [[-0.06, 0.25], [0, 0], [0.06, -0.25]]) g.add(cbox(0.04, 0.3, 0.04, '#8fb59a', x, 0.42, 0, { r: 0.015, rz })); },
+  sunflower(g) { for (const s of [-1, 1]) g.add(cbox(0.26, 0.04, 0.22, '#5fae5a', s * 0.13, 0.4, 0, { r: 0.06, rz: s * 0.35 })); g.add(box(0.05, 0.16, 0.05, STEM, 0, 0.26, 0)); },
+  tulip(g) { for (const s of [-1, 1]) g.add(cbox(0.08, 0.32, 0.14, '#7cbf8a', s * 0.06, 0.42, 0, { r: 0.04, rz: s * 0.18 })); },
+  bluebell(g) { for (const [x, z, rz] of [[-0.08, 0, 0.3], [0.08, 0.03, -0.3], [0, -0.06, 0]]) g.add(cbox(0.05, 0.28, 0.05, '#6fb07e', x, 0.4, z, { r: 0.02, rz })); },
+};
+const BUD = {
+  rose(g, c) {
+    g.add(cbox(0.2, 0.08, 0.2, STEM, 0, 0.52, 0, { r: 0.03 }));
+    g.add(cbox(0.18, 0.24, 0.18, c, 0, 0.66, 0, { r: 0.08, ry: 0.4 }));
+    for (const a of [0, 2.1, 4.2]) g.add(cbox(0.06, 0.22, 0.12, STEM, Math.sin(a) * 0.1, 0.63, Math.cos(a) * 0.1, { r: 0.03, ry: a, rx: 0.2 }));
+  },
+  daisy(g, c) {
+    g.add(cbox(0.22, 0.12, 0.22, STEM, 0, 0.55, 0, { r: 0.05 }));
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; g.add(cbox(0.05, 0.08, 0.05, c, Math.sin(a) * 0.08, 0.63, Math.cos(a) * 0.08, { r: 0.02 })); }
+    g.add(cbox(0.08, 0.04, 0.08, '#ffd24f', 0, 0.63, 0, { r: 0.02 }));
+  },
+  tulip(g, c) {
+    g.add(cbox(0.2, 0.3, 0.2, c, 0, 0.66, 0, { r: 0.09 }));
+    g.add(cbox(0.08, 0.2, 0.22, STEM, 0.08, 0.6, 0, { r: 0.04 }));
+    g.add(cbox(0.22, 0.2, 0.08, STEM, 0, 0.6, -0.08, { r: 0.04 }));
+  },
+  lavender(g, c) {
+    for (let i = 0; i < 4; i++) g.add(cbox(0.1 - i * 0.015, 0.08, 0.1 - i * 0.015, i % 2 ? '#8fb59a' : c, 0, 0.52 + i * 0.08, 0, { r: 0.03, ry: i * 0.6 }));
+  },
+  sunflower(g, c) {
+    const hd = group(0, 0.62, 0.02);
+    hd.add(cbox(0.28, 0.28, 0.1, STEM, 0, 0, 0, { r: 0.08 }));
+    for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; hd.add(cbox(0.06, 0.06, 0.04, c, Math.sin(a) * 0.15, Math.cos(a) * 0.15, 0.03, { r: 0.02 })); }
+    hd.rotation.x = -0.5;
+    g.add(hd);
+  },
+  bluebell(g, c) {
+    g.add(cbox(0.22, 0.05, 0.05, STEM, 0.1, 0.5, 0, { r: 0.02, rz: -0.3 }));
+    for (const [x, y] of [[0.2, 0.42], [-0.02, 0.56], [0.1, 0.32]]) g.add(cbox(0.1, 0.13, 0.1, c, x, y, 0, { r: 0.045 }));
+  },
+};
+
 // ————————————————— 花店合成链：嫩芽 → 花苞 → 鲜花 → 花束 → 花篮 —————————————————
 export function mergeModel(id, lv) {
   const g = group();
@@ -371,15 +553,19 @@ export function mergeModel(id, lv) {
   }
   const f = FLOWERS.find((x) => x.id === id);
   if (lv === 1) {
-    g.add(cbox(0.5, 0.16, 0.5, '#a97c5f', 0, 0.08, 0, { r: 0.07 }));
-    leafPair(g, STEM, 0.14, 1.8);
-    g.add(cbox(0.13, 0.13, 0.13, f.color, 0, 0.5, 0, { r: 0.045 }));
+    // 嫩芽：小陶盆 + 按花种区分的叶形 + 插在盆边的花色标签
+    g.add(frustum(0.46, 0.34, 0.26, '#d98a62', 0, 0, 0));
+    g.add(cbox(0.4, 0.04, 0.4, '#7a5a46', 0, 0.26, 0, { r: 0.02 }));
+    if (SPROUT_LEAF[id]) SPROUT_LEAF[id](g); else leafPair(g, STEM, 0.26, 1.5);
+    g.add(box(0.03, 0.34, 0.03, '#c9a27e', 0.17, 0.2, 0.14));
+    g.add(cbox(0.16, 0.12, 0.03, f.color, 0.17, 0.56, 0.155, { r: 0.03 }));
+    g.add(cbox(0.18, 0.14, 0.02, '#fff6ea', 0.17, 0.56, 0.14, { r: 0.03 }));
   } else if (lv === 2) {
+    // 花苞：绿茎 + 按花种区分的苞形，花色只从苞尖露出一点
     g.add(box(0.06, 0.5, 0.06, STEM, 0, 0, 0));
     g.add(cbox(0.2, 0.06, 0.12, STEM, 0.11, 0.22, 0, { r: 0.02, rz: 0.5 }));
     g.add(cbox(0.2, 0.06, 0.12, STEM, -0.11, 0.32, 0, { r: 0.02, rz: -0.5 }));
-    g.add(cbox(0.22, 0.1, 0.22, STEM, 0, 0.5, 0, { r: 0.04 }));
-    g.add(cbox(0.2, 0.26, 0.2, f.color, 0, 0.63, 0, { r: 0.08 }));
+    (BUD[id] || BUD.rose)(g, f.color);
   } else if (lv === 3) {
     g.add(flowerModel(id));
   } else if (lv === 4) {

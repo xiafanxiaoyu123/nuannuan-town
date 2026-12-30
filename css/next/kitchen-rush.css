@@ -1,0 +1,568 @@
+/* v4.1 奇妙料理屋 HUD（关卡模式 KitchenRushGame + 经营协同模式 BistroGame）
+   设计要点：
+   1) 左侧安全区纵向生乳白马卡龙订单栏（8.2rem ~ 9.2rem），让出中央与底排完整微缩料理舞台；
+   2) 顶栏、暂停、大喵技能、食谱教学与底边快捷胶囊统一为生乳白 + 樱花粉/柠檬黄/开心果薄荷奶油马卡龙色阶（热区 >= 44x44px）；
+   3) 右下触屏动作键主次分明（主拿放键樱花粉、冲刺键柠檬奶油、就绪操作键开心果薄荷，零灰褐暗影，全部 >= 44x44px 不重叠）。 */
+
+/* —— 顶栏折叠与右上暂停/大喵圆钮：腾出左上安全区给纵向订单列，热区全部 >= 44x44px —— */
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) :is(.gtop, .gquit, .gmomo-skill, .kr-ticket, .kr-order-card, .kr-action-pill, .kr-hand, .kr-keys, .kr-task, .kr-camp-hud, .kr-stick, .kr-btn) {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) .gcombo { z-index: 6; }
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro):not(.info-open) .gcombo {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.35rem;
+}
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro):not(.info-open) .gcombo :is(.cb.zero, .gbonus, .gcoop-pill) {
+  display: none;
+}
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) :is(.gquit, .gmomo-skill) {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: var(--n-paper);
+  color: var(--n-ink);
+  box-shadow: var(--n-float);
+  text-shadow: none;
+}
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) .gmomo-skill {
+  position: fixed;
+  right: max(0.85rem, env(safe-area-inset-right, 0px));
+  top: calc(var(--hud-top, 0.6rem) + 54px);
+  left: auto;
+  bottom: auto;
+  width: 2.9rem;
+  height: 2.9rem;
+  min-width: 46px;
+  min-height: 46px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0;
+  overflow: hidden;
+  gap: 0;
+}
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) .gmomo-skill > span { display: none; }
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) .gmomo-skill.ready {
+  background: linear-gradient(180deg, #fffdf2 0%, var(--n-butter-soft) 100%);
+  color: var(--n-butter-ink);
+  box-shadow: 0 0.2rem 0 var(--n-butter), 0 0.45rem 1rem rgba(240, 186, 72, 0.28), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.gquit .gquit-ic, .gmomo-skill > b) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.gquit .gquit-ic, .gmomo-skill > b) .i-svg {
+  width: 1.18rem;
+  height: 1.18rem;
+  display: block;
+}
+
+/* —— 左侧纵向订单票据列（KitchenRushGame） —— */
+:root[data-ui="next"] #ui .kr-hud .kr-orders {
+  top: calc(var(--hud-top, 0.6rem) + 52px);
+  left: var(--kr-shelf);
+  right: auto;
+  transform: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.32rem;
+  width: var(--kr-ticket-width);
+  max-width: calc(27.5vw - 0.65rem);
+}
+:root[data-ui="next"] #ui .kr-hud.kr-camp-mode .kr-orders {
+  left: calc(max(0.55rem, env(safe-area-inset-left, 0px)) + min(15.2rem, 34vw) + 0.55rem);
+  flex-direction: row;
+  align-items: flex-start;
+  width: auto;
+  max-width: calc(100vw - 18rem);
+  gap: 0.36rem;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) {
+  --ticket-accent: var(--n-pink);
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  padding: 0.32rem 0.46rem 0.46rem 0.6rem;
+  border: 1px solid var(--n-line);
+  border-radius: var(--n-r-m);
+  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
+  color: var(--n-ink);
+  box-shadow: inset 0.24rem 0 0 var(--ticket-accent), var(--n-float);
+  column-gap: 0.3rem;
+  row-gap: 0.08rem;
+  transform-origin: left center;
+}
+:root[data-ui="next"] #ui .kr-hud.kr-camp-mode :is(.kr-ticket, .kr-order-card) {
+  width: 8.8rem;
+  flex: 0 0 auto;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card):nth-child(4n+2) { --ticket-accent: var(--n-butter); }
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card):nth-child(4n+3) { --ticket-accent: var(--n-mint); }
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card):nth-child(4n+4) { --ticket-accent: var(--n-sky); }
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).vip {
+  --ticket-accent: var(--n-butter);
+  border-color: #f9df8b;
+  background: linear-gradient(180deg, #fffef5 0%, var(--n-butter-soft) 100%);
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).mid { --ticket-accent: var(--n-butter); }
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).warn {
+  --ticket-accent: var(--n-danger);
+  border-color: #f9c2cf;
+  background: linear-gradient(180deg, #fff9fb 0%, var(--n-danger-soft) 100%);
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) b {
+  font-family: var(--n-body);
+  font-size: var(--n-t-xs);
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--n-heading-ink);
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) small {
+  padding: 0.04rem 0.32rem;
+  border-radius: var(--n-r-pill);
+  background: #fff4f8;
+  box-shadow: inset 0 0 0 1px rgba(255, 166, 196, 0.28);
+  font-size: max(12px, 0.68rem);
+  font-weight: 700;
+  line-height: 1.18;
+  color: var(--n-ink-2);
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).vip small {
+  background: var(--n-paper);
+  color: var(--n-butter-ink);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-ticket-t {
+  left: 0.58rem;
+  right: 0.44rem;
+  bottom: 0.16rem;
+  height: 0.22rem;
+  border-radius: var(--n-r-pill);
+  background: var(--n-paper-2);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-ticket-t i { background: var(--n-mint); }
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).mid .kr-ticket-t i { background: var(--n-butter); }
+:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).warn .kr-ticket-t i { background: var(--n-danger); }
+
+/* —— 经营协同模式（BistroGame）左侧纵向订单列与暖纸底栏同步 —— */
+:root[data-ui="next"] #ui .ghud.bistro .bistro-orders {
+  top: calc(var(--hud-top, 0.6rem) + 52px);
+  left: max(0.55rem, env(safe-area-inset-left, 0px));
+  right: auto;
+  transform: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+  width: 9rem;
+}
+:root[data-ui="next"] #ui .ghud.bistro .bistro-ticket {
+  flex: 0 0 auto;
+  border: 1px solid var(--n-line);
+  border-radius: var(--n-r-m);
+  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
+  color: var(--n-ink);
+  box-shadow: inset 0.22rem 0 0 var(--n-pink), var(--n-float);
+}
+:root[data-ui="next"] #ui .ghud.bistro .bistro-ticket.urgent {
+  border-color: #f9c2cf;
+  background: linear-gradient(180deg, #fff9fb 0%, var(--n-danger-soft) 100%);
+  box-shadow: inset 0.22rem 0 0 var(--n-danger), var(--n-float);
+}
+:root[data-ui="next"] #ui .ghud.bistro .bistro-ticket-ings {
+  background: #fff4f8;
+  box-shadow: inset 0 0 0 1px rgba(255, 166, 196, 0.24);
+  color: var(--n-ink-2);
+}
+:root[data-ui="next"] #ui .ghud.bistro :is(.bistro-dock, .bistro-menu) {
+  border: 1.5px solid var(--n-line);
+  background: linear-gradient(180deg, #fffefb 0%, #fff7fb 100%);
+  color: var(--n-ink);
+  box-shadow: var(--n-float);
+}
+
+/* —— 底边状态与快捷胶囊、教学横幅、主厨训练营步骤卡 —— */
+:root[data-ui="next"] #ui .kr-hud .kr-action-pill {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--n-line);
+  border-radius: var(--n-r-pill);
+  background: linear-gradient(180deg, #fffefb 0%, #fff5f9 100%);
+  color: var(--n-ink);
+  box-shadow: var(--n-lip);
+  gap: 0.26rem;
+  font-size: var(--n-t-xs);
+  font-weight: 800;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-action-pill .i-svg {
+  width: 0.94rem;
+  height: 0.94rem;
+  flex: none;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-gadgets .kr-action-pill {
+  gap: 1px;
+  padding: 0;
+  font-size: 12px;
+  border-radius: var(--n-r-m);
+  background: linear-gradient(#fff, var(--n-mint-soft));
+  color: var(--n-mint-ink);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-gadgets [data-kr-conveyor="turbo"] {
+  background: linear-gradient(#fffdf4, var(--n-butter-soft));
+  color: var(--n-butter-ink);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-gadgets [data-kr-conveyor="reverse"] {
+  background: linear-gradient(#fffaff, var(--n-lav-soft));
+  color: var(--n-lav-ink);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-action-pill.ready {
+  border-color: var(--n-pink-deep);
+  background: linear-gradient(180deg, #ffb8d0 0%, var(--n-pink) 100%);
+  color: var(--n-pink-ink);
+  box-shadow: 0 0.18rem 0 var(--n-pink-deep), inset 0 1.5px 0 rgba(255, 255, 255, 0.8);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-candy-pill {
+  border-color: #f8db7a;
+  background: linear-gradient(180deg, #fffef4 0%, var(--n-butter-soft) 100%);
+  color: var(--n-butter-ink);
+  box-shadow: 0 0.18rem 0 var(--n-butter), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .kr-hud.kr-touch .kr-candy-pill {
+  padding: 0 0.48rem;
+  font-size: max(12px, 0.68rem);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-extinguish-pill.urgent {
+  border-color: #f7bac8;
+  background: linear-gradient(180deg, #fff8fa 0%, var(--n-danger-soft) 100%);
+  color: var(--n-danger);
+  box-shadow: 0 0.18rem 0 var(--n-danger), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-action-pill:active:not(:disabled) {
+  transform: var(--n-press);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-hand {
+  border: 1px solid var(--n-line);
+  border-radius: var(--n-r-pill);
+  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
+  color: var(--n-ink);
+  box-shadow: inset 0.22rem 0 0 var(--c, var(--n-pink)), var(--n-lip);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-keys {
+  border: 1px solid var(--n-line);
+  border-radius: var(--n-r-pill);
+  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
+  color: var(--n-ink-2);
+  box-shadow: var(--n-lip);
+}
+
+:root[data-ui="next"] #ui .kr-hud :is(.kr-tip-badge, .kr-combo-badge) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  border: 1px solid #f8db7a;
+  background: linear-gradient(180deg, #fffef4 0%, var(--n-butter-soft) 100%);
+  color: var(--n-butter-ink);
+  box-shadow: inset 0 1px 0 #ffffff;
+  text-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-tip-badge, .kr-hand) .i-svg {
+  width: 0.88rem;
+  height: 0.88rem;
+  flex: none;
+  vertical-align: -0.14em;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-tip-camp-btn {
+  flex: none;
+  margin-block: 0;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid #a8ead0;
+  border-radius: var(--n-r-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.24rem;
+  background: linear-gradient(180deg, #f3fff9 0%, var(--n-mint-soft) 100%);
+  color: var(--n-mint-ink);
+  box-shadow: 0 0.16rem 0 var(--n-mint), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-tip-camp-btn .i-svg {
+  width: 0.94rem;
+  height: 0.94rem;
+  flex: none;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-tip-camp-btn:active {
+  transform: var(--n-press);
+  box-shadow: none;
+}
+
+:root[data-ui="next"] #ui .kr-hud .kr-camp-hud {
+  --kr-camp-top: calc(var(--hud-top, 0.6rem) + 52px);
+  left: max(0.55rem, env(safe-area-inset-left, 0px));
+  width: min(15.2rem, 34vw);
+  border: 1.5px solid var(--n-line);
+  border-radius: var(--n-r-m);
+  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
+  color: var(--n-ink);
+  box-shadow: var(--n-float);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-camp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  border: 1px solid #f8db7a;
+  background: linear-gradient(180deg, #fffef4 0%, var(--n-butter-soft) 100%);
+  color: var(--n-butter-ink);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-badge, .kr-camp-btn) .i-svg {
+  width: 0.86rem;
+  height: 0.86rem;
+  flex: none;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-camp-title { color: var(--n-heading-ink); }
+:root[data-ui="next"] #ui .kr-hud .kr-camp-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  border: 0;
+  border-radius: var(--n-r-pill);
+  background: var(--n-paper-2);
+  color: var(--n-ink);
+  box-shadow: var(--n-lip);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-camp-btn.primary {
+  background: var(--n-pink);
+  color: var(--n-pink-ink);
+  box-shadow: 0 0.16rem 0 var(--n-pink-deep);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-camp-btn:active {
+  transform: var(--n-press);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill) {
+  border: 0;
+  background: var(--n-paper-2);
+  color: var(--n-ink-2);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill) i {
+  background: var(--n-paper);
+  color: var(--n-ink);
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).active {
+  background: var(--n-butter-soft);
+  color: var(--n-butter-ink);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).active i {
+  background: var(--n-butter);
+  color: var(--n-butter-ink);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).done {
+  background: var(--n-mint-soft);
+  color: var(--n-mint-ink);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).done i {
+  background: var(--n-mint);
+  color: #ffffff;
+}
+
+/* —— 触屏左下摇杆与右下动作键组（全部 >= 44x44px，主次分明，零重叠） —— */
+:root[data-ui="next"] #ui .kr-hud .kr-stick {
+  background: rgba(255, 253, 249, 0.84);
+  box-shadow: inset 0 0 0 2px var(--n-line), var(--n-float);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-stick:is(.on, .held) {
+  background: rgba(255, 238, 245, 0.9);
+  box-shadow: inset 0 0 0 2.5px var(--n-pink-deep), 0 0 0 3px rgba(255, 166, 196, 0.28);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-stick b {
+  background: linear-gradient(180deg, #ffb8d0 0%, var(--n-pink) 100%);
+  box-shadow: 0 0.16rem 0 var(--n-pink-deep), inset 0 1.5px 0 rgba(255, 255, 255, 0.82);
+}
+:root[data-ui="next"] #ui .kr-hud [data-kr-pad="2"] .kr-stick b {
+  background: linear-gradient(180deg, #b8e7ff, #69b5eb);
+  box-shadow: 0 0.16rem 0 #438fc0, inset 0 1.5px 0 #ffffffda;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-btn {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid var(--n-line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.06rem;
+  padding: 0;
+  background: linear-gradient(180deg, #fffefb 0%, var(--n-paper-2) 100%);
+  color: var(--n-ink);
+  box-shadow: var(--n-lip), 0 0.36rem 0.85rem rgba(210, 122, 154, 0.18);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-btn[hidden] { display: none; }
+:root[data-ui="next"] #ui .kr-hud .kr-btn .i-svg {
+  width: 0.94rem;
+  height: 0.94rem;
+  flex: none;
+  pointer-events: none;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-btn b {
+  font-size: max(12px, 0.72rem);
+  font-weight: 800;
+  line-height: 1.05;
+  padding: 0 0.14rem;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-pick {
+  border-color: #f48bb2;
+  background: linear-gradient(180deg, #ffb8d0 0%, var(--n-pink) 100%);
+  color: var(--n-pink-ink);
+  box-shadow: 0 0.24rem 0 var(--n-pink-deep), 0 0.5rem 1.1rem rgba(238, 116, 159, 0.28), inset 0 1.5px 0 rgba(255, 255, 255, 0.82);
+}
+:root[data-ui="next"] #ui .kr-hud .kr-pick .i-svg {
+  width: 1.24rem;
+  height: 1.24rem;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-pick b { font-size: max(12px, 0.88rem); }
+:root[data-ui="next"] #ui .kr-hud [data-kr-pad="2"] .kr-pick {
+  color: #15557e;
+  border-color: #65b7e8;
+  background: linear-gradient(180deg, #d1f0ff, #9ed9fc);
+  box-shadow: 0 3px 0 #4b9bce, 0 4px 10px #3e99e736;
+}
+:root[data-ui="next"] #ui .kr-hud.kr-dual .kr-btn b {
+  font-size: 12px;
+  padding: 0;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-act .i-svg {
+  width: 1.06rem;
+  height: 1.06rem;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-act b { font-size: max(12px, 0.78rem); }
+:root[data-ui="next"] #ui .kr-hud .kr-act.ready {
+  border-color: #8ee3c0;
+  background: linear-gradient(180deg, #f3fff9 0%, var(--n-mint-soft) 100%);
+  color: var(--n-mint-ink);
+  box-shadow: 0 0.22rem 0 var(--n-mint), 0 0.45rem 0.95rem rgba(107, 214, 173, 0.28), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-dash {
+  border-color: #f8db7a;
+  background: linear-gradient(180deg, #fffef4 0%, var(--n-butter-soft) 100%);
+  color: var(--n-butter-ink);
+  box-shadow: 0 0.2rem 0 var(--n-butter), 0 0.36rem 0.8rem rgba(240, 186, 72, 0.26), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .kr-hud .kr-btn.on {
+  transform: var(--n-press);
+  box-shadow: none;
+  filter: none;
+}
+
+/* —— 手机横屏紧凑适配（866x412 / 640x360） —— */
+@media (max-width: 900px), (max-height: 480px) {
+  :root[data-ui="next"] #ui .kr-hud .kr-orders {
+    top: calc(var(--hud-top, 0.6rem) + 48px);
+    max-width: calc(27.5vw - 0.55rem);
+    gap: 0.22rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud.kr-camp-mode .kr-orders {
+    left: calc(max(0.48rem, env(safe-area-inset-left, 0px)) + min(14.2rem, 36vw) + 0.5rem);
+    width: auto;
+    max-width: calc(100vw - 18rem);
+    gap: 0.28rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud.kr-camp-mode :is(.kr-ticket, .kr-order-card) { width: 8.4rem; }
+  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) {
+    padding: 0.22rem 0.34rem 0.36rem 0.46rem;
+    border-radius: 0.72rem;
+    column-gap: 0.22rem;
+    row-gap: 0.04rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) b {
+    font-size: max(12px, 0.68rem);
+    line-height: 1.16;
+  }
+  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) small {
+    font-size: max(12px, 0.64rem);
+    line-height: 1.14;
+    padding: 0.02rem 0.26rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud .kr-ticket-t {
+    left: 0.48rem;
+    right: 0.36rem;
+    bottom: 0.12rem;
+    height: 0.18rem;
+  }
+  :root[data-ui="next"] #ui .ghud.bistro .bistro-orders {
+    top: calc(var(--hud-top, 0.6rem) + 48px);
+    left: max(0.48rem, env(safe-area-inset-left, 0px));
+    width: 8.8rem;
+    gap: 0.22rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud .kr-camp-hud {
+    --kr-camp-top: calc(var(--hud-top, 0.6rem) + 48px);
+    left: max(0.48rem, env(safe-area-inset-left, 0px));
+    width: min(14.2rem, 36vw);
+    padding: 0.3rem 0.44rem;
+    gap: 0.16rem;
+  }
+}
+
+@media (max-width: 700px), (max-height: 380px) {
+  :root[data-ui="next"] #ui .kr-hud .kr-orders {
+    top: calc(var(--hud-top, 0.6rem) + 47px);
+    max-width: calc(27.4vw - 0.42rem);
+    gap: 0.18rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud.kr-camp-mode .kr-orders {
+    left: calc(max(0.42rem, env(safe-area-inset-left, 0px)) + min(13rem, 38vw) + 0.45rem);
+    width: auto;
+    max-width: calc(100vw - 16rem);
+  }
+  :root[data-ui="next"] #ui .kr-hud.kr-camp-mode :is(.kr-ticket, .kr-order-card) { width: 8.4rem; }
+  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) {
+    padding: 0.16rem 0.26rem 0.28rem 0.38rem;
+    border-radius: 0.62rem;
+    column-gap: 0.18rem;
+    row-gap: 1px;
+  }
+  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) b {
+    font-size: 12px;
+    line-height: 1.14;
+  }
+  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) small {
+    display: inline-block;
+    font-size: 12px;
+    line-height: 1.12;
+    padding: 1px 0.22rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud .kr-tip-camp-btn {
+    margin-left: auto;
+    padding: 0 0.52rem;
+    font-size: max(12px, 0.68rem);
+  }
+  :root[data-ui="next"] #ui .ghud.bistro .bistro-orders {
+    top: calc(var(--hud-top, 0.6rem) + 47px);
+    left: max(0.42rem, env(safe-area-inset-left, 0px));
+    width: 8.6rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud .kr-camp-hud {
+    --kr-camp-top: calc(var(--hud-top, 0.6rem) + 47px);
+    left: max(0.42rem, env(safe-area-inset-left, 0px));
+    width: min(13rem, 38vw);
+    padding: 0.22rem 0.34rem;
+    gap: 0.12rem;
+  }
+  :root[data-ui="next"] #ui .kr-hud {
+    --kr-stick-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+    --kr-stick-size: max(4.8rem, 76px);
+  }
+}

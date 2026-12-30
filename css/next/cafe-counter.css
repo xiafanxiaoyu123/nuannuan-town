@@ -1,0 +1,240 @@
+/* 甜心咖啡屋 · 无标签台面：只有订单牌、火候圈、小费牌、开店图卡和双人按钮 */
+#ui .cafe-counter .hide { display: none !important; }
+#ui .cafe-counter { --ink: #7a3b52; --mint: #58c49b; --gold: #ffc93c; --red: #ee5a44; --paper: #fffdf9; }
+#ui .cafe-counter .cc-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#ui .cafe-counter kbd { display: none; position: absolute; left: -9px; top: -9px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 7px; background: var(--ink); color: #fff; font: 800 13px/22px inherit; text-align: center; }
+#ui .cafe-counter.keys kbd { display: block; }
+
+/* 餐品工位 */
+#ui .cafe-counter .cf-food { width: var(--ring, 80px); height: var(--ring, 80px); pointer-events: none; }
+#ui .cafe-counter .cc-sample { display: none; }
+@media (max-height: 500px), (max-width: 960px), (pointer: coarse) {
+  #ui .cafe-counter .cc-sample {
+    position: absolute;
+    top: 82%;
+    left: 50%;
+    translate: -50% -50%;
+    display: block;
+    width: 44px;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    border: 2px solid #e49ab0;
+    background: var(--paper);
+    box-shadow: 0 2px 3px #662f3833;
+    object-fit: contain;
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #ui .cafe-counter [data-cafe-food="coffee"] .cc-sample { border-radius: 28%; border-color: #925436; background: #fff2dc; }
+  #ui .cafe-counter [data-cafe-food="tea"] .cc-sample { border-color: #288a78; background: #e8fff6; }
+  #ui .cafe-counter .out .cc-sample { opacity: .55; filter: grayscale(1); }
+  #ui .cafe-counter.keys .cc-sample { display: none; }
+}
+#ui .cafe-counter .cf-food .star { position: absolute; right: 0; top: 0; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #fff; border: 2px solid #fff; box-shadow: 0 2px 5px rgba(110, 60, 80, .25); }
+#ui .cafe-counter .cf-food .star svg { width: 15px; height: 15px; }
+#ui .cafe-counter .cf-food kbd { left: 50%; top: auto; bottom: -12px; translate: -50% 0; }
+
+/* 图形表达每一档火候，键位在下方，今日推荐在右上方。 */
+#ui .cafe-counter .cc-brew-cue {
+  position: absolute;
+  left: -3px;
+  top: -3px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--paper);
+  border-radius: 50%;
+  color: white;
+  background: #63516a;
+  box-shadow: 0 1px 3px #4e303e55;
+  pointer-events: none;
+}
+#ui .cafe-counter .cc-brew-cue:empty { display: none; }
+#ui .cafe-counter .cc-brew-cue svg { width: 17px; height: 17px; stroke-width: 2.3; }
+#ui .cafe-counter [data-cue="gold"] .cc-brew-cue { background: #874900; }
+#ui .cafe-counter [data-cue="ready"] .cc-brew-cue { background: #14644d; }
+#ui .cafe-counter :is([data-cue="late"], [data-cue="burnt"]) .cc-brew-cue { background: #aa3026; }
+
+/* 火候圈：浅底走到金色段就能取，金圈越短越要快，绿圈还能取，红圈快焦了 */
+#ui .cafe-counter .cc-ring .arc { position: absolute; inset: 0; border-radius: 50%; --c: var(--gold);
+  background: conic-gradient(var(--c) calc(var(--k, 1) * 360deg), #f7e4dc 0);
+  -webkit-mask: radial-gradient(circle closest-side, transparent 80%, #000 81%); mask: radial-gradient(circle closest-side, transparent 80%, #000 81%); }
+#ui .cafe-counter .cc-ring[data-st="early"] .arc { background: conic-gradient(#f08fae calc(var(--k) * 360deg), #f7e4dc 0 48%, #ffe08a 48% 100%); }
+#ui .cafe-counter .cc-ring[data-st="ready"] .arc { --c: var(--mint); }
+#ui .cafe-counter .cc-ring:is([data-st="late"], [data-st="burnt"]) .arc { --c: var(--red); }
+#ui .cafe-counter .cf-food.cc-ring:is([data-st="idle"], [data-st="sold"], :not([data-st])) .arc { display: none; }
+#ui .cafe-counter .cc-ring[data-st="gold"] .arc {
+  animation: cc-beat .42s ease-in-out infinite alternate;
+  filter: drop-shadow(0 0 5px rgba(255, 201, 60, .95));
+}
+#ui .cafe-counter .cc-ring[data-st="late"] .arc { animation: cc-beat .18s ease-in-out infinite alternate; }
+@keyframes cc-beat { from { scale: 1; } to { scale: 1.07; } }
+
+/* 快闪小车：圈转满就回来，托盘里有饮品时发金光 */
+#ui .cafe-counter .cc-car { width: var(--car, 60px); height: var(--car, 60px); padding: 0; border: 0; border-radius: 50%; background: none; pointer-events: auto; cursor: pointer; }
+#ui .cafe-counter .cc-car[data-st="idle"] .arc { display: none; }
+#ui .cafe-counter .cc-car[data-st="away"] .arc { --c: #7cc6f2; }
+#ui .cafe-counter .cc-car .cup { position: absolute; right: 0; top: 2px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #7cc6f2; color: #fff; border: 2px solid #fff; }
+#ui .cafe-counter .cc-car .cup svg { width: 15px; height: 15px; }
+#ui .cafe-counter .cc-car[data-st="gold"] .cup { background: var(--gold); }
+#ui .cafe-counter .cc-car[data-st="away"] .cup { opacity: 0; }
+
+#ui .cafe-counter .cc-chain { display: flex; align-items: center; gap: 2px; padding: 1px 8px 1px 5px; border-radius: 99px; background: var(--gold); color: #6d3a10; font-size: 15px; opacity: 0; pointer-events: none; transition: opacity .15s; }
+#ui .cafe-counter .cc-chain svg { width: 15px; height: 15px; }
+#ui .cafe-counter .cc-chain.on { opacity: 1; }
+#ui .cafe-counter .cc-door { display: flex; align-items: center; gap: 2px; padding: 3px 7px; border-radius: 15px; background: var(--paper); border: 2px solid #ff9fbd; color: #ee5a7c; pointer-events: none; animation: cc-beat .5s ease-in-out infinite alternate; }
+#ui .cafe-counter .cc-door svg { width: 17px; height: 17px; }
+#ui .cafe-counter .cc-door img { width: 34px; height: 34px; }
+
+/* 订单牌、小费牌、抹布牌：都立在自己那张桌的前沿 */
+#ui .cafe-counter .cafe-bubbles { position: absolute; inset: 0; pointer-events: none; }
+#ui .cafe-counter :is(.cc-order, .cc-coin, .cc-table) { position: absolute; translate: -50% -100%; min-width: 64px; margin: 0; border: 3px solid #fff; border-radius: 16px; background: var(--paper); color: var(--ink); font: inherit; box-shadow: 0 3px 0 #e5b6c2, 0 6px 14px rgba(130, 70, 90, .22); pointer-events: auto; cursor: pointer; touch-action: none; }
+#ui .cafe-counter .cc-order { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 3px 6px 5px; max-width: var(--card-max, 160px); animation: itemin .25s ease-out; }
+#ui .cafe-counter .cc-order .its { display: flex; justify-content: center; }
+#ui .cafe-counter .cc-order .its span { position: relative; display: block; flex: 0 1 auto; min-width: 0; }
+#ui .cafe-counter .cc-order .its img { display: block; width: min(clamp(40px, 10.6vh, 70px), calc((var(--card-max, 160px) - 20px) / 2)); aspect-ratio: 1; object-fit: contain; transition: opacity .15s, scale .15s; }
+#ui .cafe-counter .cc-order .its[data-n="3"] img { width: min(clamp(34px, 9vh, 62px), calc((var(--card-max, 160px) - 18px) / 3)); }
+#ui .cafe-counter .cc-order .its img.got { opacity: .3; scale: .86; }
+#ui .cafe-counter .cc-order .pt { display: block; height: 7px; border-radius: 9px; background: #f3dfe4; overflow: hidden; }
+#ui .cafe-counter .cc-order .pt i { display: block; height: 100%; border-radius: 9px; background: var(--mint); transform-origin: left; }
+#ui .cafe-counter .cc-order[data-mood="mid"] .pt i { background: #ffb52e; }
+#ui .cafe-counter .cc-order[data-mood="low"] .pt i { background: var(--red); }
+#ui .cafe-counter .cc-order[data-mood="low"] { border-color: #ffb3a6; animation: cc-hurry .26s ease-in-out infinite alternate; }
+@keyframes cc-hurry { from { rotate: -1.8deg; } to { rotate: 1.8deg; } }
+#ui .cafe-counter .cc-order.ai-next { border-color: #a9d8f7; }
+#ui .cafe-counter .cc-order.p2-here { border-color: #4aa8e6; box-shadow: 0 0 0 3px rgba(74, 168, 230, .45), 0 6px 14px rgba(130, 70, 90, .22); }
+#ui .cafe-counter .cc-order.priority { border-color: var(--gold); }
+#ui .cafe-counter .cc-order.ready { background: #dff7ea; border-color: var(--mint); }
+#ui .cafe-counter .cc-order.shake { animation: cc-shake .34s linear; }
+@keyframes cc-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+#ui .cafe-counter .cc-order :is(.mark, .want, .cue, .top) { position: absolute; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; color: #fff; border: 2px solid #fff; box-shadow: 0 2px 4px rgba(110, 60, 80, .25); }
+#ui .cafe-counter .cc-order :is(.mark, .want, .cue, .top) svg { width: 16px; height: 16px; }
+#ui .cafe-counter .cc-order .mark { left: -11px; top: -11px; background: #f0a92e; }
+#ui .cafe-counter .cc-order .mark[data-mark="bolt"] { background: var(--red); }
+#ui .cafe-counter .cc-order .mark[data-mark="heart"] { background: #ff7fa6; }
+#ui .cafe-counter .cc-order .mark[data-mark="sparkles"] { background: #9a83e0; }
+#ui .cafe-counter .cc-order .want { right: -11px; bottom: -9px; background: var(--taste); }
+#ui .cafe-counter .cc-order .cue { right: -11px; top: -11px; background: var(--mint); }
+#ui .cafe-counter .cc-order .top { right: -11px; top: -11px; background: var(--gold); }
+#ui .cafe-counter .cc-order:not(.ready) .cue, #ui .cafe-counter .cc-order:is(.ready, :not(.priority)) .top { display: none; }
+#ui .cafe-counter [data-taste="caramel"] { --taste: #e58a2b; }
+#ui .cafe-counter [data-taste="mint"] { --taste: #35b07f; }
+#ui .cafe-counter [data-taste="berry"] { --taste: #7a6bd8; }
+#ui .cafe-counter .cc-order .its .no::after { content: ""; position: absolute; inset: 12%; border-radius: 50%; border: 4px solid var(--red); background: linear-gradient(45deg, transparent 45%, var(--red) 45% 55%, transparent 55%); }
+#ui .cafe-counter .cc-order.gone { opacity: .75; }
+#ui .cafe-counter .cc-coin { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 76px; min-height: 48px; padding: 4px 10px; border-color: var(--gold); background: #fff6d8; font-size: 18px; animation: cc-beat .5s ease-in-out infinite alternate; }
+#ui .cafe-counter .cc-coin > svg { width: 24px; height: 24px; color: #e79a1f; }
+#ui .cafe-counter .cc-coin .marks { position: absolute; left: 50%; top: -17px; translate: -50% 0; display: flex; gap: 2px; }
+#ui .cafe-counter .cc-coin .marks i { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #ff7fa6; color: #fff; border: 2px solid #fff; }
+#ui .cafe-counter .cc-coin .marks i svg { width: 13px; height: 13px; }
+#ui .cafe-counter .cc-coin .marks :is([data-mark="star"], [data-mark="latte"], [data-mark="link"]) { background: #f0a92e; }
+#ui .cafe-counter .cc-coin .marks [data-mark="sauce"] { background: #b9692c; }
+#ui .cafe-counter .cc-table { display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 3px 5px; min-width: 62px; min-height: 54px; padding: 5px; border-color: #c9b8ff; color: #7a63c8; }
+#ui .cafe-counter .cc-table svg { grid-column: 1 / -1; width: 28px; height: 28px; margin: auto; }
+#ui .cafe-counter .cc-table i { width: 14px; height: 6px; border-radius: 9px; background: #e5defa; }
+#ui .cafe-counter .cc-table[data-wiped="1"] i:first-of-type { background: var(--mint); }
+#ui .cafe-counter .cc-table[data-idle="1"] { display: none; }
+
+/* 右上角的计划按钮 */
+#ui .cafe-counter .cc-controls { position: absolute; inset: 0; pointer-events: none; }
+#ui .cafe-counter .cc-plan-btn { position: absolute; right: max(1rem, env(safe-area-inset-right)); top: max(7.4rem, calc(env(safe-area-inset-top, 0px) + 118px)); width: 48px; height: 48px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--paper); color: #c2517a; display: grid; place-items: center; pointer-events: auto; cursor: pointer; box-shadow: 0 3px 0 #e5b6c2, 0 5px 12px rgba(130, 70, 90, .2); }
+#ui .cafe-counter .cc-plan-btn svg { width: 24px; height: 24px; }
+#ui .cafe-counter .cc-plan-btn.hint { animation: cc-beat .5s ease-in-out 12 alternate; border-color: var(--gold); }
+#ui .cafe-counter button:focus-visible { outline: 3px solid #4aa8e6; outline-offset: 2px; }
+
+/* 双人按钮条 */
+#ui .cafe-counter .cc-duo { position: absolute; left: 50%; bottom: max(8px, env(safe-area-inset-bottom)); translate: -50% 0; display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+#ui .cafe-counter .cc-duo[hidden] { display: none; }
+#ui .cafe-counter .cc-duo .team { display: flex; align-items: center; gap: 5px; padding: 3px 5px 3px 10px; border-radius: 99px; border: 3px solid #ff9fbd; background: var(--paper); color: #c2517a; font-size: 15px; }
+#ui .cafe-counter .cc-duo .hall { border-color: #7cc6f2; color: #2f7fb5; order: 1; }
+#ui .cafe-counter .cc-duo.p1hall .kitchen { order: 2; }
+#ui .cafe-counter .cc-duo button { position: relative; width: 48px; height: 48px; padding: 0; border: 2px solid #f0d6de; border-radius: 50%; background: #fff; color: inherit; display: grid; place-items: center; cursor: pointer; pointer-events: auto; }
+#ui .cafe-counter .cc-duo > button { order: 3; background: var(--paper); color: var(--ink); }
+#ui .cafe-counter .cc-duo button:disabled { opacity: .4; }
+#ui .cafe-counter .cc-duo svg { width: 22px; height: 22px; }
+#ui .cafe-counter .cc-duo .act { width: 60px; border-radius: 99px; background: #4aa8e6; color: #fff; }
+#ui .cafe-counter .cc-duo [data-cafe-p2="right"] svg { rotate: 180deg; }
+#ui .cafe-counter .cc-duo [data-cafe-p2="row"] svg { rotate: 90deg; }
+#ui .cafe-counter .cc-duo [data-cafe-napkin] i { position: absolute; bottom: 5px; left: 14px; width: 8px; height: 5px; border-radius: 9px; background: #f3dfe4; }
+#ui .cafe-counter .cc-duo [data-cafe-napkin] i:last-child { left: 25px; }
+#ui .cafe-counter .cc-duo [data-cafe-napkin]:is([data-cafe-napkin="1"], [data-cafe-napkin="2"]) i:first-of-type, #ui .cafe-counter .cc-duo [data-cafe-napkin="2"] i { background: var(--mint); }
+
+/* 开店计划图卡 */
+#ui .cafe-counter .cc-plan { position: absolute; left: 50%; top: calc(50% + 1.6rem); translate: -50% -50%; display: grid; grid-template-columns: auto auto auto auto; gap: 9px; padding: 12px; max-width: calc(100vw - 20px); border-radius: 22px; background: #fffaf6; color: var(--ink); pointer-events: auto; z-index: 6; box-shadow: 0 5px 0 #e5b6c2, 0 14px 40px rgba(110, 50, 75, .35), 0 0 0 200vmax rgba(90, 45, 65, .28); }
+#ui .cafe-counter .cc-plan[hidden] { display: none; }
+#ui .cafe-counter .cc-plan button { position: relative; min-width: 46px; min-height: 46px; padding: 0; border: 3px solid #f3d9e1; border-radius: 15px; background: #fff; color: var(--ink); font: inherit; font-weight: 800; display: grid; place-items: center; cursor: pointer; }
+#ui .cafe-counter .cc-plan button svg { width: 24px; height: 24px; }
+#ui .cafe-counter .cc-plan button.on { border-color: var(--mint); background: #e6f9f0; }
+#ui .cafe-counter .cc-plan button.on::after { content: ""; position: absolute; right: -7px; top: -7px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; background: var(--mint); }
+#ui .cafe-counter .cc-plan button:disabled { cursor: default; }
+#ui .cafe-counter .cc-plan .grp { display: flex; align-items: center; gap: 7px; }
+#ui .cafe-counter .cc-plan .flavors { flex-direction: column; justify-content: center; }
+#ui .cafe-counter .cc-plan .taste { width: 58px; color: var(--taste); }
+#ui .cafe-counter .cc-plan .taste b { position: absolute; right: 3px; bottom: 0; font-size: 12px; }
+#ui .cafe-counter .cc-plan .taste[data-off] { opacity: .3; }
+#ui .cafe-counter .cc-plan .foods { position: relative; display: grid; grid-template-columns: repeat(3, auto); align-content: center; padding-bottom: 14px; }
+#ui .cafe-counter .cc-plan .pic { width: 70px; height: 66px; }
+#ui .cafe-counter .cc-plan .brews .pic { width: 50px; height: 50px; }
+#ui .cafe-counter .cc-plan .pic img { width: 60px; height: 60px; object-fit: contain; }
+#ui .cafe-counter .cc-plan .pic.out { opacity: .3; }
+#ui .cafe-counter .cc-plan .count { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; gap: 5px; }
+#ui .cafe-counter .cc-plan .count i { width: 18px; height: 7px; border-radius: 9px; background: #f0dbe2; }
+#ui .cafe-counter .cc-plan .count i.on { background: var(--gold); }
+#ui .cafe-counter .cc-plan .count.ready i.on { background: var(--mint); }
+#ui .cafe-counter .cc-plan .stocks { flex-direction: column; justify-content: center; }
+#ui .cafe-counter .cc-plan .mix { display: flex; align-items: center; gap: 4px; padding: 3px 8px; }
+#ui .cafe-counter .cc-plan .mix span { position: relative; display: flex; align-items: center; }
+#ui .cafe-counter .cc-plan .mix img { width: 46px; height: 46px; }
+#ui .cafe-counter .cc-plan .mix b { font-size: 15px; }
+#ui .cafe-counter .cc-plan .mix i { width: 0; height: 0; margin-left: 2px; border: 7px solid transparent; }
+#ui .cafe-counter .cc-plan .mix .up { border-bottom: 10px solid var(--mint); translate: 0 -4px; }
+#ui .cafe-counter .cc-plan .mix .down { border-top: 10px solid #e58a72; translate: 0 5px; }
+#ui .cafe-counter .cc-plan .start { width: 84px; border: 0; border-radius: 20px; background: #ff7fa6; color: #fff; box-shadow: 0 4px 0 #cf4f7a; align-content: center; }
+#ui .cafe-counter .cc-plan .start svg { width: 42px; height: 42px; }
+#ui .cafe-counter .cc-plan .start b { font-size: 20px; line-height: 1; }
+#ui .cafe-counter .cc-plan .start b:empty { display: none; }
+#ui .cafe-counter .cc-plan .extras { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+#ui .cafe-counter .cc-plan .grp[hidden] { display: none; }
+#ui .cafe-counter .cc-plan .lead { display: grid; color: #7cb8dc; }
+#ui .cafe-counter .cc-plan .lead svg { width: 22px; height: 22px; }
+#ui .cafe-counter .cc-plan .brews img { width: 42px; height: 42px; }
+#ui .cafe-counter .cc-plan .swatch { border-radius: 50%; background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); color: #fff; }
+#ui .cafe-counter .cc-plan .swatch.on { background: linear-gradient(135deg, var(--a) 50%, var(--b) 50%); }
+#ui .cafe-counter .cc-plan .swatch svg { filter: drop-shadow(0 1px 1px rgba(90, 40, 60, .55)); }
+#ui .cafe-counter .cc-plan .peek { display: flex; align-items: center; gap: 2px; padding: 2px 9px; border-radius: 13px; background: #fdeef3; color: #ee7a9c; }
+#ui .cafe-counter .cc-plan .peek[hidden] { display: none; }
+#ui .cafe-counter .cc-plan .peek b { font-size: 14px; }
+#ui .cafe-counter .cc-plan .peek svg { width: 18px; height: 18px; }
+#ui .cafe-counter .cc-plan .peek img { display: block; width: 34px; height: 34px; }
+#ui .cafe-counter .cc-plan.locked :is(.foods, .stocks) { opacity: .45; }
+#ui .cafe-counter:has(.cc-plan:not([hidden])) :is(.count .go, .gbonus-intro, .gcoach) { visibility: hidden; }
+
+#ui .cafe-counter .cc-sauce-ghost { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: #e8942e; color: #fff; }
+#ui .cafe-counter .cc-sauce-ghost[data-sauce="cream"] { background: #fff6e6; color: #d98a5a; }
+#ui .cafe-counter .cc-sauce-ghost[data-sauce="matcha"] { background: #6fbf7f; }
+#ui .cafe-counter .cc-sauce-ghost svg { width: 30px; height: 30px; }
+
+@media (max-height: 520px) {
+  #ui .cafe-counter .cc-order { padding: 1px 5px 4px; border-width: 2px; border-radius: 13px; min-width: 56px; }
+  #ui .cafe-counter .cc-order .pt { height: 6px; }
+  #ui .cafe-counter .cc-order :is(.mark, .want, .cue, .top) { width: 23px; height: 23px; }
+  #ui .cafe-counter .cc-plan { gap: 7px; padding: 9px; }
+  #ui .cafe-counter .cc-plan .pic { width: 58px; height: 54px; }
+  #ui .cafe-counter .cc-plan .brews .pic { width: 46px; height: 46px; }
+  #ui .cafe-counter .cc-plan .pic img { width: 48px; height: 48px; }
+  #ui .cafe-counter .cc-plan .taste { width: 52px; }
+  #ui .cafe-counter .cc-plan .mix img { width: 40px; height: 40px; }
+  #ui .cafe-counter .cc-plan .brews img { width: 40px; height: 40px; }
+  #ui .cafe-counter .cc-plan .extras { gap: 6px 9px; }
+}
+@media (max-width: 760px) {
+  #ui .cafe-counter .cc-plan .start { width: 68px; }
+  #ui .cafe-counter .cc-plan .peek { padding: 2px 6px; }
+  #ui .cafe-counter .cc-plan .peek img { width: 28px; height: 28px; }
+  #ui .cafe-counter .cc-duo { gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #ui .cafe-counter :is(.cc-ring, .cc-ring .arc, .cc-order, .cc-coin, .cc-door, .cc-plan-btn) { animation: none !important; }
+}

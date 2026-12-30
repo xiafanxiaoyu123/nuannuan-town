@@ -3,6 +3,7 @@
 
     <!-- Resource updates are explicit, HTTPS-only calls through AndroidOverlayDownloader. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:appCategory="game"

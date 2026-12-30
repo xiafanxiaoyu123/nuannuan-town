@@ -19,6 +19,5 @@ export function prepareLocalPlaySave(data) {
   Object.assign(data.live.photo, { camera: true, stick: true, tripod: true, poses: [...PAID_PHOTO_POSE_IDS] });
   for (const id of [...Object.keys(CROP), ...Object.keys(FRUIT)]) data.crops[id] = Math.max(data.crops[id] || 0, 9999);
   for (const [id, tutorial] of Object.entries(TUTORIALS)) data.tut[id] = tutorial.version || 1;
-  data.cheat = true;
   return data;
 }

@@ -1,0 +1,333 @@
+/* 六大工坊统一战前整备弹窗（原型 ② --prep，手作暖纸立体小卡统一版）：
+   咖啡屋「今日咖啡屋」、钓场「出钓准备」、面包房「备烤组合」、无尽「今天怎么分工」、星火厨房「开局策略条」。 */
+.cafe-preparation, .cafe-setup {
+  --prep: #ef86ad;
+  --prep-top: #ffeaf2;
+  --prep-cream: #ffd9e7;
+  --prep-lip: #ef86ad;
+  --prep-ink: var(--n-pink-ink, #7a1f49);
+}
+.fish-prep {
+  --prep: #5ca8df;
+  --prep-top: #e5f3ff;
+  --prep-cream: #d6eaf9;
+  --prep-lip: #9ac4e4;
+  --prep-ink: var(--n-sky-ink, #22689c);
+}
+.bake-prep {
+  --prep: #d49e22;
+  --prep-top: #fff3cf;
+  --prep-cream: #fde8b2;
+  --prep-lip: #dfc288;
+  --prep-ink: var(--n-butter-ink, #9c3b4e);
+}
+.endless-plan {
+  --prep: #ef86ad;
+  --prep-top: var(--n-paper, #fffdf9);
+  --prep-cream: var(--n-pink-soft, #ffeaf2);
+  --prep-lip: var(--n-line, #f6d8e5);
+  --prep-ink: var(--n-ink, #88355a);
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.35rem;
+}
+.endless-plan .endless-prep-head {
+  display: flex;
+  padding-right: 3.25rem;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.endless-stamp {
+  display: flex;
+  align-items: center;
+  gap: 0.58rem;
+  padding: 0.43rem 0.78rem;
+  color: #824025;
+  border-radius: 0.85rem;
+  background: #fff1cd;
+  font-size: max(12px, 0.95rem);
+  font-variant-numeric: tabular-nums;
+}
+.endless-stamp[hidden] { display: none; }
+.endless-stamp[data-owned="true"] { color: #19614e; background: #d9f6e6; }
+.endless-stamp svg { width: 1.2rem; height: 1.2rem; }
+.endless-stamp span:last-child { margin-inline-start: auto; }
+.endless-plan .endless-assists {
+  align-items: center;
+  justify-content: space-between;
+}
+.endless-plan .endless-summary {
+  display: grid;
+  gap: 0.15rem;
+  font-size: max(12px, 0.94rem);
+  padding-left: 0.25rem;
+}
+.endless-summary > span:first-child { display: flex; gap: 0.52rem; align-items: center; font-size: 1.04rem; }
+.endless-summary > span svg { color: #d34467; }
+.endless-summary svg,
+.endless-plan [data-endless-go] svg {
+  width: 0.98rem;
+  height: 0.98rem;
+  flex: none;
+}
+.bistro-controls {
+  --prep: #5cb597;
+  --prep-top: #e4f8ef;
+  --prep-cream: #d2efe4;
+  --prep-lip: #8bd6be;
+  --prep-ink: var(--n-mint-ink, #1e785e);
+}
+
+/* —— 标题区与顶部 Bento 目标/增益摘要条 —— */
+.cafe-prep-header h2, .fish-prep h3, .endless-plan .endless-prep-head h2 {
+  font-family: var(--font-d);
+  font-weight: 400;
+  letter-spacing: 0.05em;
+  color: var(--n-heading-ink, #912d58);
+  margin: 0;
+}
+.cafe-prep-header h2::before, .fish-prep h3::before, .endless-plan .endless-prep-head h2::before {
+  content: "";
+  display: inline-block;
+  width: 0.42rem;
+  height: 1.05em;
+  margin-right: 0.45rem;
+  vertical-align: -0.12em;
+  border-radius: 0.24rem;
+  background: var(--prep, #ffa6c4);
+}
+:is(.cafe-prep-header, .fish-prep-today, .fish-prep-challenge) {
+  box-sizing: border-box;
+  border: 1.5px solid var(--n-line, #f6d8e5);
+  border-radius: 0.95rem;
+  padding: 0.48rem 0.74rem;
+  background: var(--n-paper-2, #fff3f7);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 2px 0 #f0c4d7;
+  font-variant-numeric: tabular-nums;
+}
+
+/* —— 双人联机同乐状态条 —— */
+:is(.cafe-preparation, .cafe-setup, .fish-prep, .bake-prep, .endless-plan, .bistro-controls) :is(.prep-coop-bar, .coop-status-bar, .shop-coop-bar) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  padding: 0.36rem 0.72rem;
+  border: 1.5px solid #8bd6be;
+  border-radius: 99rem;
+  background: var(--n-mint-soft, #e4f8ef);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--n-mint-ink, #1e785e);
+  font-weight: 800;
+  box-shadow: 0 2px 0 #8bd6be;
+  font-variant-numeric: tabular-nums;
+}
+
+/* —— 模式切换胶囊与分组标签 —— */
+.cafe-prep-label strong, .fish-prep-lbl, .bake-prep .prep-hd, .endless-plan .endless-prep-hd, .prep-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.18rem 0.76rem;
+  border: 1.5px solid var(--n-line, #f6d8e5);
+  border-radius: 99rem;
+  font-weight: 800;
+  background: var(--n-paper, #fffdf9);
+  color: var(--prep-ink, #88355a);
+  box-shadow: 0 2px 0 #f0c4d7;
+}
+
+/* —— 中间难度选择小卡、装备/菜品/鱼竿/方案暖纸小卡 —— */
+:is(.cafe-style-choice, .cafe-recipe-choice, .fish-prep-spot, .fish-prep-tool, .bake-prep .prep-card, .endless-choice, .prep-diff-card) {
+  position: relative;
+  box-sizing: border-box;
+  border: 1.5px solid var(--n-line, #f6d8e5);
+  border-radius: 1rem;
+  background: var(--n-paper-2, #fff3f7);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--n-ink, #88355a);
+  cursor: pointer;
+  box-shadow: 0 2px 0 #f0c4d7;
+  transition: transform 0.12s ease, box-shadow 0.14s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+:is(.cafe-style-choice, .cafe-recipe-choice, .fish-prep-spot, .fish-prep-tool, .bake-prep .prep-card, .endless-choice, .prep-diff-card):not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+:is(.cafe-style-choice.selected, .cafe-recipe-choice.selected, .fish-prep-spot.on, .fish-prep-tool.on, .bake-prep .prep-card.on, .endless-choice[aria-pressed="true"], .prep-diff-card.selected, .prep-diff-card.on) {
+  border-color: var(--prep, #ef86ad);
+  background: var(--prep-top, #ffeaf2);
+  box-shadow: 0 2.5px 0 var(--prep, #ef86ad);
+  transform: none;
+}
+:is(.cafe-style-choice.selected, .cafe-recipe-choice.selected, .fish-prep-spot.on, .fish-prep-tool.on, .bake-prep .prep-card.on, .endless-choice[aria-pressed="true"], .prep-diff-card.selected, .prep-diff-card.on)::after {
+  content: "✓";
+  position: absolute;
+  top: 0.32rem;
+  right: 0.32rem;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: var(--prep-ink, #7a1f49);
+  border: 1.5px solid var(--prep, #ef86ad);
+  background: var(--n-paper, #fffdf9);
+  box-shadow: none;
+  animation: gprep-tick 0.2s ease-out both;
+}
+@keyframes gprep-tick { from { transform: scale(0.4); opacity: 0; } }
+:is(.cafe-recipe-choice, .fish-prep-spot, .fish-prep-tool, .bake-prep .prep-card):disabled:not(.on) {
+  opacity: 0.55;
+  filter: none;
+  cursor: not-allowed;
+}
+.bake-prep .prep-card.on:disabled { opacity: 1; filter: none; }
+
+/* —— 磁贴内部属性小胶囊 —— */
+:is(.cafe-style-choice, .cafe-recipe-choice, .fish-prep-spot, .fish-prep-tool) .prep-attr {
+  display: inline-flex;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.12rem 0.54rem;
+  border: 1px solid var(--n-line, #f6d8e5);
+  border-radius: 99rem;
+  font-size: 0.74rem;
+  font-style: normal;
+  font-weight: 800;
+  color: var(--prep-ink, #88355a);
+  background: var(--n-paper, #fffdf9);
+  box-shadow: none;
+}
+
+.endless-plan .endless-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  padding: 0.16rem;
+}
+.endless-plan .endless-choice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.58rem 0.72rem;
+  min-height: 44px;
+  text-align: left;
+  font-family: inherit;
+}
+.endless-choice .shift-icon {
+  flex: none;
+  width: clamp(2.65rem, 5.2vw, 4rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffeac3;
+  color: #a25426;
+}
+.endless-choice[data-endless-plan="solo"] .shift-icon { background: #d4f7ec; }
+.endless-choice[data-endless-assist="none"] .shift-icon { background: #ffe8ef; color: #d34467; }
+.endless-choice .shift-icon img { width: 95%; height: 95%; object-fit: contain; }
+.endless-choice .shift-icon svg { width: 70%; height: 70%; }
+.endless-choice .shift-description {
+  display: grid;
+  gap: 0.15rem;
+  flex: 1;
+  min-width: 0;
+  font-size: max(12px, 0.94rem);
+  line-height: 1.4;
+  font-weight: 500;
+  text-wrap: pretty;
+}
+.endless-choice .shift-description b {
+  padding-right: 1.35rem;
+  font-size: 1.23rem;
+  color: var(--n-heading-ink, #912d58);
+}
+.endless-choice:focus-visible { outline: 2px solid #208879; outline-offset: 1px; }
+.endless-choice:hover { border-color: var(--prep); }
+:is(.endless-assists, .bake-prep .prep-ups, .prep-buff-drawer) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  padding: 0.38rem 0.5rem;
+  border: 1.5px solid var(--n-line, #f6d8e5);
+  border-radius: 0.95rem;
+  background: var(--n-paper-2, #fff3f7);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* —— 底部出击主按钮（高度 >= 48px，未选齐置灰） —— */
+:is([data-cafe-start], .fish-prep-start, .endless-plan [data-endless-go]).btn {
+  min-height: max(48px, 3.05rem);
+  padding: 0 1.68rem;
+  border: 1.5px solid #ef86ad;
+  border-radius: 99rem;
+  font-size: 1.05rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  color: var(--n-pink-ink, #7a1f49);
+  background: #ffa6c4;
+  box-shadow: 0 3px 0 #e580a6;
+  text-shadow: none;
+}
+:is([data-cafe-start], .fish-prep-start, .endless-plan [data-endless-go]).btn:not(:disabled):active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+:is([data-cafe-start], .fish-prep-start, .endless-plan [data-endless-go]).btn:disabled {
+  border-color: var(--n-line, #f6d8e5);
+  background: #f8eaf0;
+  color: var(--n-ink-3, #b55d84);
+  box-shadow: none;
+  text-shadow: none;
+}
+
+/* —— 钓场出钓准备：不透明手作暖纸卡片 —— */
+.fish-prep.card {
+  border: 1.5px solid var(--n-line, #f6d8e5);
+  background: var(--n-paper, #fffdf9);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: 1.25rem;
+  box-shadow: 0 0 0 100vmax rgba(136, 53, 90, 0.22), 0 3px 0 #f0c4d7, 0 0.8rem 1.8rem rgba(136, 53, 90, 0.18);
+}
+
+/* —— 面包房备烤：局内侧栏暖纸质感 —— */
+.bake-prep .prep-card { padding: 0.36rem 0.42rem; }
+.bake-prep .prep-ups .btn {
+  border: 1.5px solid #efd08c;
+  border-radius: 0.85rem;
+  background: var(--n-paper, #fffdf9);
+  color: var(--n-butter-ink, #9c3b4e);
+  box-shadow: 0 2px 0 #efd08c;
+}
+.bake-prep .prep-ups .btn.on {
+  border-color: #d49e22;
+  background: #fff4d6;
+  box-shadow: 0 2px 0 #d49e22;
+}
+
+@media (max-height: 430px) {
+  .endless-plan { padding: 0; gap: 0.42rem; }
+  .endless-choice .shift-description { font-size: 12px; }
+  .endless-plan .endless-prep-head h2 { font-size: 1.25rem; }
+  .endless-plan [data-endless-go].btn { padding-inline: 0.95rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.cafe-style-choice.selected, .cafe-recipe-choice.selected, .fish-prep-spot.on, .fish-prep-tool.on, .bake-prep .prep-card.on, .endless-choice[aria-pressed="true"], .prep-diff-card.selected, .prep-diff-card.on)::after { animation: none; }
+}

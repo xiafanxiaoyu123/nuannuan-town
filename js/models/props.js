@@ -1,10 +1,14 @@
 // 场景道具：树木、建筑、家具（家园装饰）
-import { THREE, cbox, box, cyl, frustum, gable, sph, torus, group, mat, glow, textPlane } from '../core/kit.js';
+import { THREE, cbox, box, cyl, frustum, gable, sph, torus, group, mat, glow, textPlane, rboxGeo, mergeGeometries, setShadow } from '../core/kit.js';
 import { Momo } from './character.js';
 import { cropModel } from './items.js';
 import { HOUSE_FURNITURE_BUILD } from './house-furniture.js';
 import { buildYardBuilding } from './yard-building.js';
 import { createRanchFurniture } from './homestead.js';
+import { heart, vaseBouquet, VASE_TONES } from './furniture-parts.js';
+import { applyDecorFabric } from './dye-fabric.js';
+import { FABRIC_DECOR_MAP, dyeDecorPreset } from '../shared/dye.js';
+import { STYLE_SET_BUILD } from './style-sets.js';
 
 const PHOTO_THEMES = [
   { id: 'sunset', sky: '#bfe6ff', hill: '#98de9b', sun: '#ffe066' },
@@ -16,7 +20,6 @@ const photoThemeIndex = (v) => v === undefined ? 0 : (Number.isSafeInteger(v) &&
 
 const TRUNK = '#b98b6b', WOOD = '#d2a67e', WOOD_D = '#b3855f', STONE = '#f1e9df', STONE_D = '#ddd2c5', WHITE = '#ffffff';
 const LEAF = '#8fd694', LEAF_L = '#a9e3a0', LEAF_D = '#72c58a';
-const WATER = mat('#9be0f0', { rough: 0.15, opacity: 0.85 });
 const ns = { cast: false, receive: false };
 const WIN = () => glow('#fff6d6', '#ffcf7a', 0.12, 2.2);
 const LAMP = () => glow('#fff3c4', '#ffc864', 0.1, 3);
@@ -33,22 +36,22 @@ function seasonalPlant(g, kind, from) {
 // ————————————————— 植物 —————————————————
 export function treeRound(s = 1, leaf = LEAF, leaf2 = LEAF_L) {
   const g = group();
-  g.add(box(0.36, 1.2, 0.36, TRUNK, 0, 0, 0, { r: 0.1 }));
-  g.add(cbox(1.7, 1.5, 1.7, leaf, 0, 1.8, 0, { r: 0.5 }));
-  g.add(cbox(1.1, 0.95, 1.1, leaf2, 0.22, 2.65, 0.12, { r: 0.36 }));
-  g.add(cbox(0.7, 0.6, 0.7, leaf2, -0.7, 1.5, 0.45, { r: 0.24 }));
+  g.add(cyl(.153, .241, 1.57, TRUNK, 0, 0, 0, { seg: 8 }));
+  g.add(cbox(1.81, 1.53, 1.67, leaf, .08, 1.96, 0, { r: .67, ry: .25 }));
+  g.add(cbox(1.39, 1.1, 1.28, leaf2, .34, 2.62, -.08, { r: .53, ry: -.31 }));
+  g.add(cbox(1.03, .92, .98, leaf2, -.69, 1.88, .38, { r: .43, ry: -.19 }));
   g.scale.setScalar(s);
   return seasonalPlant(g, 'round', 1);
 }
 export function treeSakura(s = 1) {
   const g = group();
-  g.add(box(0.4, 1.4, 0.4, '#a9806a', 0, 0, 0, { r: 0.1 }));
-  g.add(cbox(0.2, 0.8, 0.2, '#a9806a', 0.36, 1.35, 0, { r: 0.06, rz: -0.8 }));
-  g.add(cbox(1.8, 1.3, 1.8, '#ffc2d6', 0, 2.1, 0, { r: 0.5 }));
-  g.add(cbox(1.3, 1.05, 1.3, '#ffd6e3', -0.75, 2.7, 0.25, { r: 0.4 }));
-  g.add(cbox(1.2, 0.95, 1.2, '#ffb3cb', 0.8, 2.55, -0.2, { r: 0.38 }));
-  g.add(cbox(0.9, 0.75, 0.9, '#ffe3ec', 0.1, 3.25, 0.1, { r: 0.3 }));
-  g.add(cbox(0.6, 0.5, 0.6, '#ffd6e3', 0.85, 1.7, 0.6, { r: 0.2 }));
+  g.add(cyl(.15, .24, 1.82, '#a57a64', 0, 0, 0, { seg: 8 }));
+  g.add(cyl(.066, .14, 1.08, '#a57a64', .32, .85, 0, { seg: 7, rz: -.75 }));
+  g.add(cbox(1.92, 1.33, 1.87, '#ffc2d6', 0, 2.21, 0, { r: .63, ry: .35 }));
+  g.add(cbox(1.46, 1.23, 1.38, '#ffd6e3', -.7, 2.59, .24, { r: .57, ry: -.27 }));
+  g.add(cbox(1.3, 1.15, 1.18, '#ffb3cb', .78, 2.44, -.28, { r: .56, ry: .42 }));
+  g.add(cbox(1.32, 1.1, 1.31, '#ffe3ec', .06, 3, .03, { r: .52, ry: .14 }));
+  g.add(cbox(.82, .76, .86, '#ffd6e3', .66, 1.91, .53, { r: .36, ry: -.41 }));
   g.scale.setScalar(s);
   return seasonalPlant(g, 'sakura', 2);
 }
@@ -63,15 +66,19 @@ export function treePine(s = 1) {
 }
 export function bush(color = LEAF, s = 1) {
   const g = group();
-  g.add(cbox(1, 0.7, 1, color, 0, 0.33, 0, { r: 0.28 }));
-  g.add(cbox(0.6, 0.5, 0.6, LEAF_L, 0.45, 0.25, 0.3, { r: 0.2 }));
+  g.add(cbox(0.94, 0.72, 0.92, color, 0, 0.34, 0, { r: 0.32, ry: 0.2 }));
+  g.add(cbox(0.6, 0.5, 0.6, LEAF_L, 0.42, 0.24, 0.28, { r: 0.22, ry: -0.3 }));
+  g.add(cbox(0.52, 0.42, 0.52, color, -0.42, 0.2, 0.26, { r: 0.19, ry: 0.5 }));
+  g.add(cbox(0.5, 0.36, 0.48, LEAF_L, -0.1, 0.62, -0.06, { r: 0.17, ry: 0.6 }));
   g.scale.setScalar(s);
   return seasonalPlant(g, 'bush', 0);
 }
 export function rock(s = 1) {
   const g = group();
-  g.add(cbox(0.9, 0.6, 0.8, '#d9d3dc', 0, 0.25, 0, { r: 0.22, ry: 0.4 }));
-  g.add(cbox(0.5, 0.36, 0.5, '#e6e1e8', 0.5, 0.15, 0.25, { r: 0.14 }));
+  g.add(cbox(0.88, 0.58, 0.76, '#d9d3dc', 0, 0.25, 0, { r: 0.24, ry: 0.4, rz: 0.06 }));
+  g.add(cbox(0.5, 0.36, 0.46, '#e6e1e8', 0.48, 0.15, 0.24, { r: 0.16, ry: -0.3 }));
+  g.add(cbox(0.42, 0.3, 0.4, '#e3dde5', -0.18, 0.46, -0.06, { r: 0.14, ry: 0.9 }));
+  g.add(cbox(0.24, 0.18, 0.22, '#cfc8d3', -0.42, 0.08, 0.34, { r: 0.085, ry: 0.5 }));
   g.scale.setScalar(s);
   return g;
 }
@@ -88,10 +95,12 @@ export function cloud(s = 1) {
 // ————————————————— 通用建筑零件 —————————————————
 function windowBox(w, hgt, frame = WHITE) {
   const g = group();
-  g.add(cbox(w + 0.2, hgt + 0.2, 0.1, frame, 0, 0, 0, { r: 0.05 }));
-  g.add(cbox(w, hgt, 0.12, WIN(), 0, 0, 0.01, { r: 0.04, ...ns }));
-  g.add(cbox(0.06, hgt, 0.14, frame, 0, 0, 0.01, ns));
-  g.add(cbox(w, 0.06, 0.14, frame, 0, 0, 0.01, ns));
+  g.add(cbox(w + 0.19, hgt + 0.19, 0.12, frame, 0, 0, 0, { r: 0.055 }));
+  g.add(cbox(w + 0.06, hgt + 0.06, 0.025, '#b48570', 0, 0, 0.061, ns));
+  g.add(cbox(w, hgt, 0.036, WIN(), 0, 0, 0.074, { r: 0.014, ...ns }));
+  g.add(cbox(0.055, hgt, 0.045, frame, 0, 0, 0.094, ns));
+  g.add(cbox(w, 0.055, 0.045, frame, 0, hgt * .08, 0.094, ns));
+  g.add(cbox(w + .28, .085, .20, '#fff8e9', 0, -hgt / 2 - .08, .055, { r: .026 }));
   return g;
 }
 function flowerBox(w, cols = ['#ff8fb1', '#ffe27a', '#ffffff']) {
@@ -109,18 +118,61 @@ function door(w = 1, hgt = 1.7, color = '#c98e6b', frame = WHITE) {
   const g = group();
   g.add(box(w + 0.24, hgt + 0.14, 0.12, frame, 0, 0, 0, { r: 0.06 }));
   g.add(box(w, hgt, 0.16, color, 0, 0, 0.01, { r: 0.07 }));
-  g.add(cbox(w * 0.5, hgt * 0.26, 0.18, WIN(), 0, hgt * 0.72, 0.01, { r: 0.05, ...ns }));
+  g.add(cbox(w * 0.59, hgt * 0.31, 0.04, frame, 0, hgt * 0.72, .095, { r: .02, ...ns }));
+  g.add(cbox(w * 0.5, hgt * 0.26, 0.024, WIN(), 0, hgt * 0.72, .115, { r: .01, ...ns }));
+  g.add(cbox(.04, hgt * .26, .04, frame, 0, hgt * .72, .123, ns));
+  g.add(cbox(w * .62, .05, .055, frame, 0, hgt * .12, .093, ns));
   g.add(cbox(0.09, 0.09, 0.09, '#ffd76a', w * 0.32, hgt * 0.45, 0.1, { r: 0.04 }));
   return g;
 }
-function roofSlabs(g, w, hgt, d, y, color, wall, wallW) {
+// 一对坡面共用一份瓦面程序，瓦口和高光随瓦行交错；不把每片瓦做成独立积雪面。
+function shingleMaterial(color) {
+  const roof = mat(color).clone();
+  roof.userData.customShader = true;
+  roof.customProgramCacheKey = () => 'nn-scallop-tile';
+  roof.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vShingles;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vShingles = vec3(position.z * 1.95, (modelMatrix * vec4(position, 1.)).y * 3.35, normal.y);`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vShingles;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float row = floor(vShingles.y);
+        float col = vShingles.x + .5 * mod(row, 2.);
+        float fx = fract(col) - .5;
+        float lip = fract(vShingles.y) - fx * fx * .98;
+        float prev = 1. - step(0., lip);
+        float u = fract(col + .5 * prev);
+        float aa = clamp(fwidth(vShingles.y) * .5, .01, .16);
+        float seam = 1. - smoothstep(.008, .045 + aa, abs(lip));
+        float edge = 1. - smoothstep(.005, .03 + aa, min(u, 1. - u));
+        float glint = 1. - smoothstep(.015, .08 + aa, abs(lip - .085));
+        float hue = fract(floor(col + .5 * prev) * .618 + (row - prev) * .379);
+        float tone = .96 + .10 * hue - .23 * seam - .085 * edge + .14 * glint;
+        diffuseColor.rgb *= mix(.85, tone, smoothstep(.3, .98, vShingles.z));`);
+  };
+  return roof;
+}
+
+function roofSlabs(g, w, hgt, d, y, color, wall, wallW, x = 0, z = 0) {
   const a = Math.atan2(hgt, w / 2), L = Math.hypot(w / 2, hgt) + 0.35;
-  if (wall) g.add(gable(wallW, (hgt * wallW) / w - 0.02, d - 0.9, wall, 0, y - 0.02, 0));
-  g.add(cbox(L, 0.26, d, color, -w / 4 - 0.1, y + hgt / 2 - 0.08, 0, { r: 0.09, rz: a }));
-  g.add(cbox(L, 0.26, d, color, w / 4 + 0.1, y + hgt / 2 - 0.08, 0, { r: 0.09, rz: -a }));
-  g.add(cbox(0.36, 0.3, d + 0.06, color, 0, y + hgt + 0.02, 0, { r: 0.1 }));
-  // 积雪是屋顶上方的独立薄层，保留墙壁、招牌和屋檐的原色。
-  g.children.slice(-3).forEach((mesh) => { mesh.userData.seasonalRoof = true; });
+  const tiles = shingleMaterial(color);
+  if (wall) {
+    const eave = hgt * (1 - wallW / w);
+    g.add(box(wallW, eave + .06, d - .9, wall, x, y - .08, z));
+    g.add(gable(wallW, hgt - eave, d - .9, wall, x, y + eave - .07, z));
+    g.add(cbox(wallW + .07, .12, .14, '#fff8eb', x, y + .02, z + (d - .9) / 2 + .04, { r: .035 }));
+  }
+  for (const side of [-1, 1]) {
+    const cx = x + side * (w / 4 + .1), cy = y + hgt / 2 - .08;
+    const slope = cbox(L, .26, d, tiles, cx, cy, z, { r: .09, rz: -side * a });
+    slope.userData.seasonalRoof = true;
+    g.add(slope, cbox(L - .06, .105, .16, '#fff4da', cx, cy - .12, z + d / 2 - .02, { r: .044, rz: -side * a }));
+  }
+  const ridge = cbox(.36, .3, d + .06, color, x, y + hgt + .02, z, { r: .1 });
+  ridge.userData.seasonalRoof = true;
+  g.add(ridge);
 }
 function awning(w, depth, c1, c2, n = 7) {
   const g = group();
@@ -161,7 +213,7 @@ export function signPlan() {
   g.add(cbox(2.52, 1.32, 0.08, '#ffb3cb', 0, 1.6, -0.04, { r: 0.12 }));
   const t1 = textPlane('新街区', { size: 80, color: '#cf4f7e', height: 0.42 });
   t1.position.set(0, 1.82, 0.09);
-  const t2 = textPlane('规划中', { size: 64, color: '#9a8290', height: 0.28 });
+  const t2 = textPlane('规划中', { size: 64, color: '#b55d84', height: 0.28 });
   t2.position.set(0, 1.32, 0.09);
   g.add(t1, t2);
   return g;
@@ -181,7 +233,7 @@ export function cottage(o = {}) {
     if (!o.name) return;
     g.add(cbox(1.5, 0.46, 0.08, '#fffaf2', DX, y, z, { r: 0.1 }));
     g.add(cbox(1.58, 0.54, 0.05, dc, DX, y, z - 0.03, { r: 0.12 }));
-    const t = textPlane(o.name, { size: 72, color: '#5b4252', height: 0.3 });
+    const t = textPlane(o.name, { size: 72, color: '#88355a', height: 0.3 });
     t.position.set(DX, y, z + 0.06);
     g.add(t);
   };
@@ -193,7 +245,7 @@ export function cottage(o = {}) {
     roofSlabs(g, 4.8, 1.5, 3.9, 2.18, roof, wall, 4.0);
     g.add(box(0.8, 1.9, 0.8, '#e9cdb4', 1.25, 2.6, -0.5, { r: 0.1 }));
     g.add(box(0.96, 0.2, 0.96, '#c98e6b', 1.25, 4.5, -0.5, { r: 0.07 }));
-    const puffs = [0, 1, 2].map((i) => { const p = sph(0.2, '#ffffff', 1.25, 4.9, -0.5, { cast: false }); p.material = mat('#ffffff', { transparent: true, opacity: 0.85 }); g.add(p); return p; });
+    const puffs = [0, 1, 2].map((i) => { const p = sph(0.2, '#ffffff', 1.25, 4.9, -0.5, { cast: false }); p.material = mat('#ffffff', { transparent: true, opacity: 0.85 }).clone(); g.add(p); return p; });
     g.userData.tick = (time) => puffs.forEach((p, i) => { const u = (time * 0.35 + i / 3) % 1; p.position.set(1.25 + Math.sin(time + i * 2) * 0.12 + u * 0.25, 4.8 + u * 1.4, -0.5); p.scale.setScalar(0.6 + u * 0.9); p.material.opacity = 0.85 * (1 - u); });
     addDoor();
     win(0.95, 1.3, 1.55, 1.2, 0.8);
@@ -207,8 +259,7 @@ export function cottage(o = {}) {
   } else if (kind === 'greenhouse') {
     // 花房：小屋旁边接一间玻璃暖房，屋顶长着草，门上爬着藤，满地花盆
     g.add(box(2.5, 2.2, 3.1, wall, -0.85, 0.22, 0, { r: 0.13 }));
-    roofSlabs(g, 3.1, 1.5, 3.8, 2.38, roof, wall, 2.5);
-    g.children.slice(-4).forEach((m) => (m.position.x -= 0.85));
+    roofSlabs(g, 3.1, 1.5, 3.8, 2.38, roof, wall, 2.5, -.85);
     for (const [x, z] of [[-1.5, 0.6], [-0.9, -0.5], [-0.3, 0.9], [-1.2, -1.0]]) g.add(cbox(0.3, 0.3, 0.3, '#ffe27a', x, 3.35 - Math.abs(x + 0.85) * 0.9, z, { r: 0.1 }));
     const glassM = mat('#d8f3ee', { transparent: true, opacity: 0.55, rough: 0.2 });
     g.add(box(1.7, 1.9, 2.7, glassM, 1.25, 0.22, 0.1, { r: 0.06, cast: false }));
@@ -229,8 +280,7 @@ export function cottage(o = {}) {
     g.add(box(3.3, 2.1, 3.0, wall, -0.2, 0.22, 0, { r: 0.12 }));
     g.add(box(3.5, 0.2, 3.2, roof, -0.2, 2.3, 0, { r: 0.07 }));
     g.add(box(3.1, 1.9, 2.8, wall, -0.2, 2.46, -0.1, { r: 0.12 }));
-    roofSlabs(g, 3.9, 1.5, 3.5, 4.34, roof, wall, 3.1);
-    g.children.slice(-4).forEach((m) => { m.position.x -= 0.2; m.position.z -= 0.1; });
+    roofSlabs(g, 3.9, 1.5, 3.5, 4.34, roof, wall, 3.1, -.2, -.1);
     g.add(box(1.7, 0.12, 0.9, '#fffaf2', 0.65, 2.42, 1.55, { r: 0.05 }));
     for (let i = 0; i < 5; i++) g.add(box(0.08, 0.5, 0.08, '#ffffff', -0.1 + i * 0.38, 2.5, 1.94, { r: 0.03 }));
     g.add(cbox(1.74, 0.09, 0.1, '#ffffff', 0.65, 3.06, 1.94, { r: 0.04 }));
@@ -304,60 +354,76 @@ export function cottage(o = {}) {
 }
 
 // ————————————————— 暖暖的家（三个等级）—————————————————
+function gardenWindow(w, h, x, z, shutters) {
+  const frame = windowBox(w, h);
+  frame.position.set(x, 1.67, z);
+  const flowers = flowerBox(w + .35, ['#ef6d89', '#fff4da', '#ffa966', '#f17b9b']);
+  flowers.position.set(0, -h / 2 - .27, .16);
+  frame.add(flowers);
+  for (const s of [-1, 1]) {
+    const cx = s * (w / 2 + .22);
+    frame.add(cbox(.21, h + .13, .105, shutters, cx, 0, .025, { r: .04 }));
+    for (const y of [-.27, 0, .27]) frame.add(cbox(.16, .048, .04, '#cef1d7', cx, y * h, .087, ns));
+  }
+  return frame;
+}
+
+function gardenCottage(g) {
+  const trim = '#fff9ec', shutters = '#56a392';
+  g.add(box(5.5, .3, 4.5, STONE_D, 0, 0, 0, { r: .1 }));
+  g.add(box(5, 2.6, 4, '#fff4e4', 0, .25, 0, { r: .14 }));
+  g.add(box(5.04, .33, 4.05, '#f4c9ac', 0, .25, 0, { r: .075 }));
+  roofSlabs(g, 6, 2.1, 4.9, 2.8, '#f6839c', '#fff0da', 5);
+
+  const chimney = group(1.5, 3.4, -.8);
+  chimney.add(box(.61, 1.6, .61, '#cd8b71', 0, 0, 0, { r: .065 }));
+  for (const y of [.69, .92, 1.15]) chimney.add(box(.64, .033, .64, '#ffcfb0', 0, y, 0, { r: .012 }));
+  chimney.add(box(.78, .16, .78, trim, 0, 1.37, 0), box(.83, .13, .83, '#d96e80', 0, 1.54, 0));
+  chimney.add(box(.45, .025, .45, '#775463', 0, 1.67, 0, ns));
+  g.add(chimney);
+
+  const port = group(0, 3.54, 2.08);
+  port.add(torus(.4, .09, trim), cyl(.375, .375, .08, WIN(), 0, -.04, 0, { seg: 22, rx: Math.PI / 2, ...ns }));
+  port.add(cbox(.06, .78, .08, trim, 0, 0, .07, ns), cbox(.78, .06, .08, trim, 0, 0, .07, ns));
+  g.add(port);
+
+  const d = door(1, 1.75, '#db6889', trim);
+  d.position.set(0, .28, 2.0);
+  g.add(d, awningSmall('#fd94a6', trim));
+  g.add(box(1.64, .17, .74, STONE, 0, .1, 2.5, { r: .065 }));
+  g.add(box(1.06, .022, .38, shutters, 0, .27, 2.46, { r: .01, cast: false }));
+  for (const side of [-1, 1]) {
+    g.add(gardenWindow(.85, .85, side * 1.6, 2.03, shutters));
+    g.add(box(.18, 2.37, .18, trim, side * 2.4, .25, 1.94, { r: .05 }));
+    const bay = gardenWindow(1.03, .85, side * 2.51, 0, shutters);
+    bay.rotation.y = side * Math.PI / 2;
+    g.add(bay);
+  }
+}
+
 export function house(tier = 1) {
   const g = group();
   if (tier === 1) {
-    g.add(box(5.5, 0.3, 4.5, STONE_D, 0, 0, 0, { r: 0.1 }));
-    g.add(box(5, 2.6, 4, '#fff4e4', 0, 0.25, 0, { r: 0.14 }));
-    roofSlabs(g, 6, 2.1, 4.9, 2.8, '#ff9fbd', '#fff4e4', 5);
-    g.add(box(0.6, 1.5, 0.6, '#f2e2d2', 1.5, 3.4, -0.8, { r: 0.08 }));
-    g.add(box(0.76, 0.2, 0.76, '#e58aa7', 1.5, 4.85, -0.8, { r: 0.06 }));
-    const d = door(1, 1.75, '#e08fa8');
-    d.position.set(0, 0.28, 2.0);
-    g.add(d);
-    for (const sx of [-1, 1]) {
-      const w = windowBox(0.85, 0.85);
-      w.position.set(sx * 1.6, 1.65, 2.0);
-      g.add(w);
-      const fb = flowerBox(1.05);
-      fb.position.set(sx * 1.6, 1.0, 2.12);
-      g.add(fb);
-    }
-    const ww = windowBox(0.7, 0.7);
-    ww.position.set(0, 3.65, 1.62);
-    g.add(ww);
-    g.add(cbox(0.3, 0.26, 0.05, '#ff6f91', 0, 2.75, 2.07, { r: 0.1, rz: Math.PI / 4 }));
-    g.add(box(1.5, 0.16, 0.7, STONE, 0, 0.1, 2.5, { r: 0.06 }));
+    gardenCottage(g);
   } else if (tier === 2) {
     g.add(box(6.6, 0.3, 4.8, STONE_D, 0, 0, 0, { r: 0.1 }));
     g.add(box(6.1, 2.8, 4.2, '#fff8ee', 0, 0.25, 0, { r: 0.14 }));
     g.add(box(6.3, 0.22, 4.4, '#ffd6e3', 0, 3.0, 0, { r: 0.08 }));
     g.add(box(4.2, 2.2, 3.6, '#fff8ee', -0.7, 3.15, -0.1, { r: 0.12 }));
-    roofSlabs(g, 5.2, 1.9, 4.4, 5.3, '#ff8fb1', '#fff8ee', 4.2);
-    g.children.slice(-4).forEach((m) => (m.position.x -= 0.7));
+    roofSlabs(g, 5.2, 1.9, 4.4, 5.3, '#ff8fb1', '#fff8ee', 4.2, -.7);
     // 阳台
     g.add(box(1.9, 0.14, 1.3, '#ffe9f0', 2.15, 3.2, 1.3, { r: 0.05 }));
     for (let i = 0; i < 5; i++) g.add(box(0.09, 0.6, 0.09, WHITE, 1.35 + i * 0.4, 3.3, 1.88, { r: 0.03 }));
     g.add(cbox(1.9, 0.1, 0.12, WHITE, 2.15, 3.94, 1.88, { r: 0.04 }));
-    const fb2 = flowerBox(1.5, ['#ff8fb1', '#c9b6f2', '#ffffff']);
-    fb2.position.set(2.15, 3.42, 2.0);
-    g.add(fb2);
+    const fb2 = flowerBox(1.5, ['#ff8fb1', '#c9b6f2', '#ffffff']); fb2.position.set(2.15, 3.42, 2.0); g.add(fb2);
     // 圆塔
     g.add(cyl(1.05, 1.05, 4.6, '#fff1f5', 3.05, 0.25, -1.2, { seg: 20 }));
     g.add(cyl(0.04, 1.35, 1.7, '#ff8fb1', 3.05, 4.85, -1.2, { seg: 20 }));
     g.add(sph(0.14, '#ffd76a', 3.05, 6.6, -1.2));
-    const d = door(1.1, 1.85, '#e77fa0');
-    d.position.set(0, 0.28, 2.1);
-    g.add(d);
-    for (const [x, y] of [[-2, 1.7], [2, 1.7], [-1.6, 4.25], [0.2, 4.25]]) {
-      const w = windowBox(0.9, 0.95);
-      w.position.set(x, y, y > 3 ? 1.7 : 2.1);
-      g.add(w);
-      if (y < 3) {
-        const fb = flowerBox(1.1, ['#ffe27a', '#ff8fb1', '#ffffff']);
-        fb.position.set(x, 1.02, 2.22);
-        g.add(fb);
-      }
+    const d = door(1.1, 1.85, '#e77fa0'); d.position.set(0, 0.28, 2.1); g.add(d);
+    for (const x of [-2, 2]) g.add(gardenWindow(.9, .95, x, 2.13, '#9c86c8'));
+    for (const x of [-1.6, .2]) {
+      const w = windowBox(.9, .95); w.position.set(x, 4.25, 1.7); g.add(w);
     }
     g.add(awningSmall('#ff8fb1', '#ffffff'));
     g.add(box(1.8, 0.16, 0.8, STONE, 0, 0.1, 2.6, { r: 0.06 }));
@@ -375,12 +441,8 @@ export function house(tier = 1) {
       g.add(cyl(1.3, 1.3, 0.3, '#ffe9a8', sx * 3, 5.8, 0.6, { seg: 22 }));
       g.add(cyl(0.04, 1.45, 2.3, sx < 0 ? '#b9a4f2' : '#8fd0f5', sx * 3, 6.1, 0.6, { seg: 22 }));
       g.add(sph(0.16, '#ffd76a', sx * 3, 8.45, 0.6));
-      const w1 = windowBox(0.6, 0.9);
-      w1.position.set(sx * 3, 3.9, 1.76);
-      g.add(w1);
-      const w2 = windowBox(0.6, 0.9);
-      w2.position.set(sx * 3, 1.9, 1.76);
-      g.add(w2);
+      const w1 = windowBox(0.6, 0.9); w1.position.set(sx * 3, 3.9, 1.76); g.add(w1);
+      const w2 = windowBox(0.6, 0.9); w2.position.set(sx * 3, 1.9, 1.76); g.add(w2);
     }
     // 云朵装饰
     const cm = mat('#ffffff', { rough: 1, emissive: '#ffffff', ei: 0.2 });
@@ -388,17 +450,11 @@ export function house(tier = 1) {
       g.add(cbox(1.2 * s, 0.6 * s, 0.8 * s, cm, x, y, z, { r: 0.28 * s }));
       g.add(cbox(0.7 * s, 0.6 * s, 0.7 * s, cm, x - 0.3 * s, y + 0.35 * s, z, { r: 0.28 * s }));
     }
-    const d = door(1.3, 2.1, '#e77fa0', '#ffe9a8');
-    d.position.set(0, 0.32, 2.02);
-    g.add(d);
+    const d = door(1.3, 2.1, '#e77fa0', '#ffe9a8'); d.position.set(0, 0.32, 2.02); g.add(d);
     g.add(cbox(0.6, 0.52, 0.08, glow('#ffd1df', '#ff8fb1', 0.3, 2.2), 0, 3.1, 2.03, { r: 0.2, rz: Math.PI / 4 }));
     for (const sx of [-1, 1]) {
-      const w = windowBox(0.75, 1.1);
-      w.position.set(sx * 1.6, 2.0, 2.02);
-      g.add(w);
-      const w3 = windowBox(0.6, 0.8);
-      w3.position.set(sx * 0.75, 5.2, 1.22);
-      g.add(w3);
+      const w = windowBox(0.75, 1.1); w.position.set(sx * 1.6, 2.0, 2.02); g.add(w);
+      const w3 = windowBox(0.6, 0.8); w3.position.set(sx * 0.75, 5.2, 1.22); g.add(w3);
     }
     g.add(box(2.2, 0.18, 0.9, '#ffe9f0', 0, 0.1, 2.7, { r: 0.07 }));
   }
@@ -445,7 +501,7 @@ export function shopCafe() {
   g.userData.spin = cup;
   // 蒸汽
   const steam = group(1.6, 5.6, -0.6);
-  for (let i = 0; i < 3; i++) steam.add(cbox(0.2, 0.2, 0.2, mat('#ffffff', { opacity: 0.7 }), (i - 1) * 0.3, i * 0.1, 0, { r: 0.08, ...ns }));
+  for (let i = 0; i < 3; i++) steam.add(cbox(0.2, 0.2, 0.2, mat('#ffffff', { opacity: 0.7 }).clone(), (i - 1) * 0.3, i * 0.1, 0, { r: 0.08, ...ns }));
   g.add(steam);
   g.userData.steam = steam;
   // 露天座位
@@ -479,7 +535,7 @@ export function shopCafe() {
 }
 let _wedge;
 function wedgeGeo() {
-  if (_wedge) return _wedge;
+  if (_wedge) return _wedge.clone();
   const s = new THREE.Shape();
   const a = Math.PI / 8, r = 1.5;
   s.moveTo(0, 0);
@@ -489,7 +545,7 @@ function wedgeGeo() {
   _wedge = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false });
   _wedge.rotateX(-Math.PI / 2 - 0.32);
   _wedge.translate(0, 0.25, 0);
-  return _wedge;
+  return _wedge.clone();
 }
 
 export function shopFlower() {
@@ -508,6 +564,7 @@ export function shopFlower() {
   w.position.set(1.1, 1.7, 2.3);
   g.add(w);
   const s = signBoard('花语小筑', '#5fbf85');
+  for (const x of [-.94, .94]) g.add(cbox(.13, .3, .41, WOOD_D, x, 4.15, 2.37, { r: .025 }));
   s.position.set(0, 4.15, 2.62);
   s.scale.setScalar(0.9);
   g.add(s);
@@ -594,6 +651,65 @@ export function shopTailor() {
   return g;
 }
 
+// 奇想染坊：门口晒着刚染好的布，三只染缸，屋顶一只线轴和一枚大纽扣
+export function shopDye() {
+  const g = group();
+  g.add(box(6.8, 0.3, 5.4, STONE_D, 0, 0, 0, { r: 0.1 }));
+  g.add(box(6.2, 3.2, 4.7, '#fff7f0', 0, 0.25, 0, { r: 0.16 }));
+  g.add(box(6.22, 0.8, 4.72, '#ffe3ef', 0, 0.25, 0, { r: 0.12 }));
+  g.add(frustum(5.4, 6.9, 1.4, '#ffb3cb', 0, 3.55, 0, { sz: 0.82 }));
+  g.add(box(5.6, 0.18, 4.2, '#ffd9e8', 0, 5.0, 0, { r: 0.08 }));
+  const a = awning(4.6, 1.2, '#ff8fb1', '#fff3b0', 8);
+  a.position.set(0.4, 2.75, 2.35);
+  g.add(a);
+  const d = door(1.2, 2.0, '#ff9fbd', '#fff3b0');
+  d.position.set(0.6, 0.28, 2.35);
+  g.add(d);
+  // 橱窗里挂着四色布条
+  g.add(cbox(2.6, 2.0, 0.12, WHITE, -1.9, 1.65, 2.35, { r: 0.08 }));
+  g.add(cbox(2.36, 1.76, 0.14, WIN(), -1.9, 1.65, 2.35, { r: 0.06, ...ns }));
+  const dyed = group(-1.9, 1.0, 2.5);
+  ['#ff9fbd', '#ffd76a', '#9fe0c5', '#b9a4f2'].forEach((c, i) => dyed.add(cbox(2, 0.3, 0.08, c, 0, i * 0.4, 0, { r: 0.03 })));
+  g.add(dyed);
+  // 门口三只染缸
+  const vats = group(3.4, 0, 2.6);
+  ['#ff8fb1', '#7fd0f0', '#ffd76a'].forEach((c, i) => {
+    vats.add(cyl(0.34, 0.3, 0.8, '#f2e5da', (i % 2) * 0.85, 0, -i * 0.75, { seg: 16 }));
+    vats.add(cyl(0.3, 0.3, 0.08, c, (i % 2) * 0.85, 0.78, -i * 0.75, { seg: 16 }));
+  });
+  g.add(vats);
+  // 晾布架
+  const rail = group(-3.4, 0, 2.7);
+  rail.add(box(0.1, 3, 0.1, '#e3c8a8', -0.7, 0, 0));
+  rail.add(box(0.1, 3, 0.1, '#e3c8a8', 0.7, 0, 0));
+  const cloth = cbox(1.7, 2.2, 0.06, '#ffd9e8', 0, 1.85, 0, { r: 0.03 });
+  rail.add(cloth);
+  rail.add(cbox(1.5, 0.4, 0.07, '#ff8fb1', 0, 2.7, 0, { r: 0.03 }));
+  g.add(rail);
+  g.userData.cloth = cloth;
+  const s = signBoard('奇想染坊', '#f0679a');
+  s.position.set(-0.6, 4.15, 2.55);
+  s.scale.setScalar(0.92);
+  s.rotation.x = -0.18;
+  g.add(s);
+  // 屋顶线轴
+  const sp = group(-1.9, 5.2, -0.4);
+  sp.add(cyl(0.65, 0.65, 0.12, WOOD, 0, 0, 0, { seg: 18 }));
+  sp.add(cyl(0.46, 0.46, 0.95, '#ffd76a', 0, 0.12, 0, { seg: 18 }));
+  sp.add(cyl(0.65, 0.65, 0.12, WOOD, 0, 1.07, 0, { seg: 18 }));
+  g.add(sp);
+  g.userData.spool = sp;
+  // 屋顶大纽扣：压在屋顶平台上，别悬在半空
+  const bt = group(1.9, 5.06, -0.3);
+  bt.add(cyl(0.72, 0.72, 0.16, '#8fd0f5', 0, -0.08, 0, { seg: 22 }));
+  bt.add(torus(0.66, 0.09, '#a9dcf7', 0, 0, 0, { rx: Math.PI / 2 }));
+  for (const [x, z] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) bt.add(cyl(0.085, 0.085, 0.18, '#5aa9d6', x, -0.085, z, { seg: 8, ...ns }));
+  bt.rotation.x = Math.PI / 2 - 0.3;
+  g.add(bt);
+  g.userData.spin3 = bt;
+  return g;
+}
+
 export function shopBoutique() {
   const g = group();
   g.add(box(6.8, 0.3, 5.2, STONE_D, 0, 0, 0, { r: 0.1 }));
@@ -663,90 +779,189 @@ export function windmill() {
   return g;
 }
 
+function fountainWater(clock) {
+  const parts = [
+    new THREE.CylinderGeometry(2.36, 2.36, .055, 48).translate(0, .56, 0),
+    new THREE.CylinderGeometry(1.18, 1.18, .055, 36).translate(0, 1.99, 0),
+  ];
+  for (let i = 0; i < 8; i++) {
+    const a = Math.PI * i / 4, x = Math.cos(a), z = Math.sin(a);
+    const point = (r, y) => new THREE.Vector3(x * r, y, z * r);
+    const arc = new THREE.QuadraticBezierCurve3(point(1.03, 2.01), point(1.72, 2.58), point(2.03, .56));
+    const jet = new THREE.QuadraticBezierCurve3(point(.16, 2.7), point(.67, 3.24), point(.93, 1.98));
+    parts.push(new THREE.TubeGeometry(arc, 10, .042, 5), new THREE.TubeGeometry(jet, 8, .027, 4));
+  }
+  const geo = mergeGeometries(parts);
+  for (const part of parts) part.dispose();
+  const water = mat('#4bc7d1', { rough: .4, emissive: '#51d8eb', ei: .18 }).clone();
+  water.userData.customShader = true;
+  water.customProgramCacheKey = () => 'nn-fountain';
+  water.onBeforeCompile = (shader) => {
+    shader.uniforms.uFountainTime = clock;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vBasin;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBasin = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFountainTime;\nvarying vec3 vBasin;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec2 p = vBasin.xz;
+        float r = length(p);
+        float t = uFountainTime;
+        float wave = sin(r * 19. - t * 3. + sin(p.x * 6. + t) * cos(p.y * 5. - t));
+        float rim = smoothstep(.90, 1., r / (vBasin.y < .6 ? 2.36 : 1.18));
+        float jet = step(.60, vBasin.y) * (1. - step(1.955, vBasin.y)) + step(2.025, vBasin.y);
+        float shine = .29 * smoothstep(.77, 1., wave) + .42 * rim + jet * (.5 + .22 * sin(t * 8. + vBasin.y * 8.));
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.81, 1., 1.), clamp(shine, 0., .98));`);
+  };
+  const mesh = new THREE.Mesh(geo, water);
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function fountainStar() {
+  const star = group(0, 3.47, 0);
+  const gold = glow('#ffd977', '#ffbf49', .22, 1.5);
+  const points = [[0,.68],[.135,.15],[.48,0],[.135,-.15],[0,-.68],[-.135,-.15],[-.48,0],[-.135,.15]];
+  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: .1, bevelThickness: .055, bevelSize: .036, bevelSegments: 1 });
+  const spark = new THREE.Mesh(geo.translate(0, 0, -.05), gold);
+  spark.castShadow = spark.receiveShadow = true;
+  // 两个交叉的星面在转至侧面时仍有四芒轮廓，和外圈共用同一块发光材质。
+  const cross = spark.clone();
+  cross.rotation.y = Math.PI / 2;
+  cross.scale.set(.92, .93, 1);
+  star.add(spark, cross, torus(.54, .044, gold));
+  return star;
+}
+
 export function fountainBig() {
-  const g = group();
-  g.add(cyl(2.5, 2.7, 0.55, STONE, 0, 0, 0, { seg: 32 }));
-  g.add(cyl(2.2, 2.2, 0.1, WATER, 0, 0.5, 0, { seg: 32, cast: false }));
-  g.add(cyl(0.5, 0.7, 1.3, STONE, 0, 0.3, 0, { seg: 16 }));
-  g.add(cyl(1.3, 0.6, 0.35, STONE, 0, 1.6, 0, { seg: 24 }));
-  g.add(cyl(1.15, 1.15, 0.08, WATER, 0, 1.92, 0, { seg: 24, cast: false }));
-  g.add(cyl(0.22, 0.3, 0.9, STONE, 0, 1.9, 0, { seg: 12 }));
-  const star = group(0, 3.2, 0);
-  star.add(cbox(0.5, 0.5, 0.2, glow('#ffe89a', '#ffd24f', 0.3, 2.5), 0, 0, 0, { r: 0.06, rz: Math.PI / 4 }));
-  star.add(cbox(0.5, 0.5, 0.2, glow('#ffe89a', '#ffd24f', 0.3, 2.5), 0, 0, 0, { r: 0.06 }));
+  const g = group(), clock = { value: 0 }, brass = mat('#eabe78', { rough: .48, metal: .21 });
+  const carve = (profile, material) => {
+    const lathe = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 48);
+    const mesh = new THREE.Mesh(lathe, material.isMaterial ? material : mat(material));
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+  };
+  carve([[2.69,0],[2.69,.14],[2.59,.2],[2.5,.27],[2.47,.48],[2.58,.56],[2.58,.63],[2.52,.69],[2.37,.69],[2.32,.62],[2.31,.41]], STONE);
+  carve([[.82,.5],[.82,.69],[.59,.82],[.4,1.36],[.48,1.49],[1.16,1.75],[1.31,1.95],[1.31,2.02],[1.24,2.08],[1.16,2.08],[1.12,1.92]], STONE);
+  carve([[2.6,.19],[2.6,.25],[2.52,.28]], brass);
+  carve([[1.27,1.88],[1.34,1.94],[1.34,1.99],[1.3,2.02]], brass);
+  g.add(cyl(.14, .3, .76, STONE, 0, 1.92, 0, { seg: 16 }));
+  g.add(cyl(.25, .17, .14, brass, 0, 2.58, 0, { seg: 16 }));
+  g.add(cyl(.55, .52, .1, brass, 0, 1.4, 0), fountainWater(clock));
+  const star = fountainStar();
   g.add(star);
   g.userData.star = star;
-  // 水滴
-  const drops = [];
-  const dm = mat('#c9f1fb', { rough: 0.1, opacity: 0.9 });
-  for (let i = 0; i < 28; i++) {
-    const m = cbox(0.11, 0.11, 0.11, dm, 0, 0, 0, { r: 0.04, ...ns });
-    m.userData = { a: (i / 28) * Math.PI * 2, t: i / 28, sp: 0.8 + (i % 5) * 0.06 };
-    g.add(m);
-    drops.push(m);
+  // 28 颗水滴合为单个 InstancedMesh（1 次绘制替代 28 次），直接写实例矩阵列分量，每帧零对象分配
+  const DROP_N = 28, dm = mat('#c9f1fb', { rough: 0.1, opacity: 0.9 });
+  const drops = new THREE.InstancedMesh(rboxGeo(0.11, 0.11, 0.11, 0.04), dm, DROP_N);
+  drops.castShadow = drops.receiveShadow = false;
+  drops.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.5, 0), 2.8);
+  const dropCos = new Float32Array(DROP_N), dropSin = new Float32Array(DROP_N);
+  const dropT0 = new Float32Array(DROP_N), dropSp = new Float32Array(DROP_N), dropTe = drops.instanceMatrix.array;
+  for (let i = 0; i < DROP_N; i++) {
+    const a = (i / DROP_N) * Math.PI * 2;
+    dropCos[i] = Math.cos(a); dropSin[i] = Math.sin(a);
+    dropT0[i] = i / DROP_N; dropSp[i] = (0.8 + (i % 5) * 0.06) * 0.6;
+    dropTe[i * 16 + 15] = 1;
   }
+  g.add(drops); g.userData.drops = drops;
   g.userData.tick = (t) => {
-    star.rotation.y = t * 0.8;
-    star.position.y = 3.2 + Math.sin(t * 2) * 0.08;
-    for (const m of drops) {
-      const u = (t * m.userData.sp * 0.6 + m.userData.t) % 1;
-      const r = 0.25 + u * 1.5;
-      m.position.set(Math.cos(m.userData.a) * r, 2.75 + Math.sin(u * Math.PI) * 0.6 - u * 2.1, Math.sin(m.userData.a) * r);
-      m.scale.setScalar(u > 0.95 ? 0.001 : 1 - u * 0.4);
+    clock.value = t;
+    star.rotation.y = t * .8; star.position.y = 3.56 + Math.sin(t * 2) * .07;
+    for (let i = 0; i < DROP_N; i++) {
+      const u = (t * dropSp[i] + dropT0[i]) % 1, r = .23 + u * 1.83, s = 1 - u * .36, o = i * 16;
+      dropTe[o] = dropTe[o + 5] = dropTe[o + 10] = s;
+      dropTe[o + 12] = dropCos[i] * r; dropTe[o + 13] = 2.7 + u * (1.77 - 3.89 * u); dropTe[o + 14] = dropSin[i] * r;
     }
+    drops.instanceMatrix.needsUpdate = true;
   };
+  g.userData.tick(0);
   return g;
 }
 
 export function shippingBox() {
   const g = group();
-  g.add(box(1.5, 0.9, 1.1, WOOD, 0, 0, 0, { r: 0.08 }));
-  g.add(cbox(1.56, 0.12, 1.16, WOOD_D, 0, 0.3, 0, { r: 0.04 }));
-  g.add(cbox(1.56, 0.12, 1.16, WOOD_D, 0, 0.75, 0, { r: 0.04 }));
-  g.add(cbox(1.5, 0.1, 1.1, WOOD_D, 0, 1.3, -0.72, { r: 0.04, rx: 1.1 }));
-  g.add(cbox(0.4, 0.34, 0.4, '#ff9a4a', -0.35, 1.0, 0.1, { r: 0.13 }));
-  g.add(cbox(0.3, 0.3, 0.3, '#f2546b', 0.2, 0.98, 0.2, { r: 0.1 }));
-  g.add(cbox(0.3, 0.26, 0.3, '#ff7f9f', 0.4, 0.96, -0.2, { r: 0.1 }));
-  g.add(cbox(0.3, 0.2, 0.3, LEAF, -0.1, 0.95, -0.25, { r: 0.08 }));
+  g.add(box(1.4, 0.7, 1.0, '#c4966d', 0, 0.04, 0, { r: 0.05 }), box(1.3, 0.04, 0.9, '#9c7458', 0, 0.76, 0, ns));
+  // 一块块横木板，四角用竖料和铜角包起来
+  for (let i = 0; i < 3; i++) {
+    const tone = i % 2 ? '#dbb48d' : WOOD, y = 0.17 + i * 0.27;
+    for (const side of [-1, 1]) g.add(cbox(1.46, 0.25, 0.07, tone, 0, y, side * 0.52, { r: 0.03 }), cbox(0.07, 0.25, 1.06, tone, side * 0.72, y, 0, { r: 0.03 }));
+  }
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(box(0.13, 0.88, 0.13, WOOD_D, sx * 0.71, 0, sz * 0.51, { r: 0.04 }), cbox(0.16, 0.09, 0.16, '#e7c676', sx * 0.71, 0.86, sz * 0.51, { r: 0.035 }));
+  // 箱盖向后掀开，内侧两道横档
+  const lid = group(0, 0.88, -0.54); lid.rotation.x = -1.25;
+  for (let i = 0; i < 4; i++) lid.add(cbox(1.5, 0.07, 0.26, i % 2 ? '#dbb48d' : WOOD, 0, 0.03, 0.14 + i * 0.265, { r: 0.028 }));
+  for (const x of [-0.5, 0.5]) lid.add(cbox(0.12, 0.05, 1.0, WOOD_D, x, -0.02, 0.54, { r: 0.02 }));
+  g.add(lid);
+  for (const [id, x, z, scale, ry] of [['pumpkin', -0.4, 0.06, 0.95, 0.3], ['strawberry', 0.05, 0.2, 1, 1], ['pumpkin', 0.42, -0.14, 0.7, 2]]) { const crop = cropModel(id, 3); crop.position.set(x, 0.76, z); crop.rotation.y = ry; crop.scale.setScalar(scale); g.add(crop); }
+  for (const [x, y, z, r, c] of [[0.42, 0.88, 0.24, 0.13, '#f2707f'], [0.22, 0.86, -0.12, 0.11, '#ffb06e'], [-0.06, 0.86, -0.22, 0.12, '#ff9fbd']]) g.add(sph(r, c, x, y, z), cyl(0.012, 0.012, 0.07, WOOD_D, x, y + r - 0.02, z, ns));
   const t = textPlane('出货箱', { color: '#ffffff', bg: '#f0679a', height: 0.36, size: 56 });
-  t.position.set(0, 0.52, 0.565);
+  t.position.set(0, 0.45, 0.565);
   g.add(t);
   return g;
 }
 
 export function boat() {
   const g = group();
-  g.add(frustum(2.6, 1.8, 0.7, '#fff6ea', 0, 0, 0, { sz: 0.5 }));
-  g.add(frustum(2.7, 2.7, 0.12, '#ff9fbd', 0, 0.7, 0, { sz: 0.5 }));
-  g.add(box(0.1, 2.6, 0.1, WOOD_D, 0, 0.6, 0));
-  const sail = gable(1.6, 2.1, 0.06, '#ffffff', 0.45, 0.95, 0);
-  sail.scale.x = 0.6;
-  g.add(sail);
-  g.add(cbox(0.4, 0.24, 0.04, '#ff6f91', 0.2, 3.25, 0, { r: 0.02 }));
+  const lagoon = '#39889d', cream = '#fff3d9', coral = '#ee7665';
+  g.add(frustum(2.58, 1.7, .86, lagoon, 0, -.22, 0, { sz: .5 }));
+  g.add(frustum(2.64, 2.64, .12, cream, 0, .6, 0, { sz: .5 }));
+  g.add(box(2.4, .045, 1.1, '#d9a979', 0, .71, 0));
+  for (const side of [-1, 1]) {
+    g.add(box(2.6, .1, .08, WOOD_D, 0, .72, side * .585, { r: .025 }));
+    g.add(box(.34, .08, 1.05, cream, side * .91, .77, 0));
+    for (const x of [-.74, 0, .74]) {
+      g.add(cyl(.097, .097, .08, cream, x, .39, side * .605, { seg: 10, rx: Math.PI / 2 }));
+      g.add(cyl(.06, .06, .09, lagoon, x, .385, side * .608, { seg: 10, rx: Math.PI / 2 }));
+    }
+  }
+  g.add(cyl(.04, .06, 2.68, WOOD_D, 0, .7, 0, { seg: 10 }));
+  g.add(box(2.44, .055, .055, WOOD_D, .02, .99, 0));
+  const cloth = (coords, color) => {
+    const shape = new THREE.Shape(coords.map(([x,y]) => new THREE.Vector2(x,y)));
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: .034, bevelEnabled: false });
+    const sail = new THREE.Mesh(geo.translate(0, 0, -.017), mat(color));
+    sail.castShadow = sail.receiveShadow = true;
+    g.add(sail);
+  };
+  cloth([[.04,3.08],[1.19,1.04],[.04,1.04]], cream);
+  cloth([[-.04,2.73],[-.04,1.41],[-.87,1.41]], '#a5d9de');
+  cloth([[-.04,1.41],[-.04,1.04],[-1.1,1.04],[-.87,1.41]], cream);
+  cloth([[0,3.4],[-.73,3.41],[-.54,3.26],[-.73,3.14],[0,3.11]], coral);
+  g.add(cbox(.33,.33,.047,coral,.4,1.67,0,{ rz: Math.PI / 4, r: .022 }));
   return g;
 }
 
 export function balloonAir() {
   const g = group();
+  // 气囊由十二瓣竖向鼓起的布面拼成，上圆下收
   const cols = ['#ff9fbd', '#fff6ea', '#ffe27a', '#fff6ea', '#b9a4f2', '#fff6ea'];
-  for (let i = 0; i < 6; i++) {
-    const m = cbox(0.95, 3.4, 3.4, cols[i], 0, 3.4, 0, { r: 0.45, ...ns });
-    m.position.x = (i - 2.5) * 0.56;
-    m.scale.y = m.scale.z = 1 - Math.abs(i - 2.5) * 0.1;
-    g.add(m);
+  const profile = [[0.34, -1.95], [0.72, -1.5], [1.24, -0.86], [1.6, -0.1], [1.66, 0.42], [1.44, 1.04], [0.96, 1.5], [0.4, 1.72], [0.02, 1.78]].map(([r, y]) => new THREE.Vector2(r, y));
+  for (let i = 0; i < 12; i++) {
+    const gore = new THREE.LatheGeometry(new THREE.SplineCurve(profile).getPoints(16), 5, i / 12 * Math.PI * 2, Math.PI / 6);
+    const p = gore.attributes.position;
+    for (let k = 0; k < p.count; k++) { const puff = 1 + 0.045 * Math.sin((Math.floor(k / 17) / 5) * Math.PI); p.setX(k, p.getX(k) * puff); p.setZ(k, p.getZ(k) * puff); }
+    gore.computeVertexNormals();
+    const m = new THREE.Mesh(gore, mat(cols[i % 6], { side: THREE.DoubleSide }));
+    m.position.y = 3.5; m.receiveShadow = false; g.add(m);
   }
-  g.add(box(1, 0.7, 1, WOOD, 0, 0, 0, { r: 0.12, ...ns }));
-  for (const [x, z] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) g.add(box(0.04, 1.4, 0.04, WOOD_D, x, 0.6, z, ns));
+  g.add(torus(0.36, 0.05, WOOD_D, 0, 1.56, 0, { rx: Math.PI / 2, ...ns }), sph(0.12, '#ff9fbd', 0, 5.3, 0, ns));
+  // 藤编吊篮：两道横纹、软包边，四根吊绳收到气囊下口
+  g.add(box(0.9, 0.62, 0.9, WOOD, 0, 0, 0, { r: 0.12, ...ns }), cbox(1.0, 0.13, 1.0, '#ffd0de', 0, 0.64, 0, { r: 0.06, ...ns }));
+  for (const y of [0.16, 0.36]) g.add(cbox(0.95, 0.06, 0.95, WOOD_D, 0, y, 0, { r: 0.028, ...ns }));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(cyl(0.018, 0.018, 0.98, WOOD_D, sx * 0.33, 0.64, sz * 0.33, { rz: sx * 0.16, rx: -sz * 0.16, ...ns }), cbox(0.16, 0.2, 0.14, '#fff1dc', sx * 0.5, 0.42, sz * 0.2, { r: 0.05, ...ns }));
   return g;
 }
 
 // 三角彩旗串（两点之间）
 export function bunting(ax, ay, az, bx, by, bz, n = 9) {
   const g = group();
-  const cols = ['#ff9fbd', '#ffe27a', '#9fe0c5', '#b9a4f2', '#8fd0f5'];
+  const cols = ['#f38693', '#ffc869', '#85d4ba', '#d6b4e6', '#85c4e0'];
+  const dip = Math.min(.81, Math.hypot(bx - ax, bz - az) * .1);
   for (let i = 0; i <= n; i++) {
     const t = i / n;
-    const sag = Math.sin(t * Math.PI) * 0.9;
+    const sag = Math.sin(t * Math.PI) * dip;
     const x = ax + (bx - ax) * t, y = ay + (by - ay) * t - sag, z = az + (bz - az) * t;
     if (i > 0 && i < n) {
       const f = frustum(0.4, 0.01, 0.42, cols[i % cols.length], x, y - 0.42, z, { sz: 0.12, ...ns });
@@ -756,7 +971,7 @@ export function bunting(ax, ay, az, bx, by, bz, n = 9) {
     }
     if (i < n) {
       const t2 = (i + 1) / n;
-      const x2 = ax + (bx - ax) * t2, y2 = ay + (by - ay) * t2 - Math.sin(t2 * Math.PI) * 0.9, z2 = az + (bz - az) * t2;
+      const x2 = ax + (bx - ax) * t2, y2 = ay + (by - ay) * t2 - Math.sin(t2 * Math.PI) * dip, z2 = az + (bz - az) * t2;
       const len = Math.hypot(x2 - x, y2 - y, z2 - z);
       const seg = cbox(0.03, 0.03, len, '#ffffff', (x + x2) / 2, (y + y2) / 2, (z + z2) / 2, { r: 0.01, ...ns });
       seg.lookAt(x2, y2, z2);
@@ -769,6 +984,8 @@ export function bunting(ax, ay, az, bx, by, bz, n = 9) {
 // ————————————————— 家园装饰（家具）—————————————————
 // 每个函数返回以占地中心为原点的 Group；userData.tick(t) 为可选动画
 export const DECOR_BUILD = {
+  // 四套风格家具与赞助专属家具（js/models/style-sets.js）
+  ...STYLE_SET_BUILD,
   ranch_coop: () => createRanchFurniture('ranch_coop'),
   ranch_barn: () => createRanchFurniture('ranch_barn'),
   ranch_hutch: () => createRanchFurniture('ranch_hutch'),
@@ -781,974 +998,53 @@ export const DECOR_BUILD = {
   ranch_cookstation: () => createRanchFurniture('ranch_cookstation'),
   ranch_flower: () => createRanchFurniture('ranch_flower'),
   ranch_lantern: () => createRanchFurniture('ranch_lantern'),
-  stone() {
+  // 金穗丰收车（丰收之年成就专属）：木轮推车满载南瓜、麦穗与向日葵，车头挂着「丰」字小旗
+  harvest_cart() {
     const g = group();
-    g.add(cbox(0.42, 0.08, 0.4, STONE, -0.2, 0.03, -0.2, { r: 0.03, ry: 0.2, cast: false }));
-    g.add(cbox(0.36, 0.08, 0.36, '#e6dcd0', 0.22, 0.03, -0.16, { r: 0.03, ry: -0.3, cast: false }));
-    g.add(cbox(0.4, 0.08, 0.36, '#e6dcd0', -0.18, 0.03, 0.24, { r: 0.03, ry: -0.1, cast: false }));
-    g.add(cbox(0.4, 0.08, 0.42, STONE, 0.22, 0.03, 0.22, { r: 0.03, ry: 0.15, cast: false }));
-    return g;
-  },
-  fence() {
-    const g = group();
-    // 栅栏段以格线为端点：相邻直段共享同一根立柱，横竖段在角点重合，
-    // 任意按格摆放时不会留下肉眼可见的断口。
-    for (const x of [-0.5, 0.5]) {
-      g.add(box(0.13, 0.62, 0.08, WHITE, x, 0, 0, { r: 0.03 }));
-      g.add(frustum(0.02, 0.13, 0.1, WHITE, x, 0.62, 0, { sz: 0.6 }));
+    g.add(cbox(1.5, 0.12, 0.82, WOOD_D, 0, 0.42, 0, { r: 0.04 }));
+    for (const sz of [-1, 1]) g.add(cbox(1.5, 0.26, 0.07, WOOD, 0, 0.6, sz * 0.38, { r: 0.03 }));
+    for (const sx of [-1, 1]) g.add(cbox(0.07, 0.26, 0.82, WOOD, sx * 0.72, 0.6, 0, { r: 0.03 }));
+    for (const sx of [-0.5, 0.5]) for (const sz of [-1, 1]) {
+      g.add(cyl(0.26, 0.26, 0.07, WOOD_D, sx, 0.26, sz * 0.46, { seg: 16, rx: Math.PI / 2 }));
+      g.add(cyl(0.08, 0.08, 0.09, '#f6c85f', sx, 0.26, sz * 0.46, { seg: 10, rx: Math.PI / 2 }));
     }
-    g.add(cbox(1.04, 0.08, 0.05, '#f3ece6', 0, 0.22, 0, { r: 0.02 }));
-    g.add(cbox(1.04, 0.08, 0.05, '#f3ece6', 0, 0.48, 0, { r: 0.02 }));
-    return g;
-  },
-  pot() {
-    const g = group();
-    g.add(frustum(0.5, 0.36, 0.4, '#f4b99a', 0, 0, 0));
-    g.add(cbox(0.56, 0.1, 0.56, '#f7c9ae', 0, 0.42, 0, { r: 0.03 }));
-    g.add(cbox(0.5, 0.3, 0.5, LEAF, 0, 0.58, 0, { r: 0.13 }));
-    for (const [x, y, z] of [[-0.14, 0.82, 0.1], [0.15, 0.78, -0.08], [0.02, 0.9, -0.02]]) {
-      g.add(cbox(0.2, 0.08, 0.2, WHITE, x, y, z, { r: 0.03 }));
-      g.add(cbox(0.09, 0.1, 0.09, '#ffd24f', x, y + 0.02, z, { r: 0.03 }));
-    }
-    return g;
-  },
-  tulips() {
-    const g = group();
-    g.add(box(0.92, 0.24, 0.92, WOOD, 0, 0, 0, { r: 0.06 }));
-    g.add(box(0.8, 0.06, 0.8, '#9c7458', 0, 0.21, 0, { r: 0.02 }));
-    const cols = ['#ff8fb1', '#ffd24f', '#ff9d6e', '#c9b6f2', '#ffffff'];
-    let i = 0;
-    for (const x of [-0.24, 0, 0.24]) for (const z of [-0.24, 0, 0.24]) {
-      const hgt = 0.3 + ((i * 7) % 3) * 0.06;
-      g.add(box(0.045, hgt, 0.045, '#7cc77a', x, 0.25, z));
-      g.add(cbox(0.15, 0.17, 0.15, cols[i % cols.length], x, 0.25 + hgt + 0.06, z, { r: 0.05 }));
-      i++;
-    }
-    return g;
-  },
-  mushroom() {
-    const g = group();
-    const cap = glow('#ff9fbd', '#ff7fa8', 0.1, 1.8);
-    g.add(box(0.26, 0.4, 0.26, '#fff6ea', 0, 0, 0, { r: 0.1 }));
-    g.add(cbox(0.72, 0.36, 0.72, cap, 0, 0.55, 0, { r: 0.17 }));
-    for (const [x, z] of [[-0.2, 0.2], [0.22, 0.05], [0, -0.22]]) g.add(cbox(0.14, 0.06, 0.14, WHITE, x, 0.73, z, { r: 0.03, ...ns }));
-    g.add(box(0.14, 0.22, 0.14, '#fff6ea', 0.36, 0, 0.26, { r: 0.05 }));
-    g.add(cbox(0.3, 0.16, 0.3, glow('#ffe27a', '#ffd24f', 0.1, 1.8), 0.36, 0.28, 0.26, { r: 0.07 }));
-    return g;
-  },
-  mailbox() {
-    const g = group();
-    g.add(box(0.12, 0.85, 0.12, WHITE, 0, 0, 0, { r: 0.04 }));
-    g.add(cbox(0.46, 0.4, 0.62, '#ff8fb1', 0, 1.02, 0, { r: 0.14 }));
-    g.add(cbox(0.2, 0.18, 0.04, '#ffffff', 0, 1.02, 0.31, { r: 0.07, rz: Math.PI / 4 }));
-    g.add(cbox(0.05, 0.26, 0.14, '#ffd76a', 0.25, 1.14, 0.1, { r: 0.02 }));
-    return g;
-  },
-  lamp() {
-    const g = group();
-    g.add(box(0.3, 0.14, 0.3, WHITE, 0, 0, 0, { r: 0.05 }));
-    g.add(box(0.1, 1.5, 0.1, WHITE, 0, 0.1, 0, { r: 0.04 }));
-    g.add(cbox(0.36, 0.08, 0.36, WHITE, 0, 1.62, 0, { r: 0.03 }));
-    g.add(cbox(0.3, 0.34, 0.3, LAMP(), 0, 1.83, 0, { r: 0.1, ...ns }));
-    g.add(frustum(0.08, 0.42, 0.16, '#ff9fbd', 0, 2.0, 0));
-    return g;
-  },
-  pinwheel() {
-    const g = group();
-    g.add(box(0.07, 1.3, 0.07, WHITE, 0, 0, 0));
-    const w = group(0, 1.3, 0.08);
-    const cols = ['#ff8fb1', '#ffe27a', '#9fe0c5', '#8fd0f5', '#c9b6f2', '#ffb38a'];
-    cols.forEach((c, i) => {
-      const b = group();
-      b.add(cbox(0.2, 0.4, 0.04, c, 0.06, 0.22, 0, { r: 0.02, rz: -0.25 }));
-      b.rotation.z = (i / cols.length) * Math.PI * 2;
-      w.add(b);
-    });
-    w.add(cbox(0.1, 0.1, 0.08, WHITE, 0, 0, 0.02, { r: 0.04 }));
-    g.add(w);
-    g.userData.tick = (t) => (w.rotation.z = -t * 3);
-    return g;
-  },
-  birdhouse() {
-    const g = group();
-    g.add(box(0.1, 1.2, 0.1, WOOD_D, 0, 0, 0, { r: 0.03 }));
-    g.add(box(0.5, 0.42, 0.44, '#fff6ea', 0, 1.2, 0, { r: 0.06 }));
-    g.add(cbox(0.4, 0.07, 0.56, '#8fd0f5', -0.14, 1.72, 0, { r: 0.03, rz: 0.75 }));
-    g.add(cbox(0.4, 0.07, 0.56, '#8fd0f5', 0.14, 1.72, 0, { r: 0.03, rz: -0.75 }));
-    g.add(cyl(0.08, 0.08, 0.04, '#6b5a66', 0, 1.42, 0.22, { seg: 10, rx: Math.PI / 2, ...ns }));
-    const bird = group(0.02, 1.92, 0);
-    bird.add(cbox(0.18, 0.15, 0.22, '#ffd24f', 0, 0, 0, { r: 0.06 }));
-    bird.add(cbox(0.06, 0.04, 0.06, '#ff9a4a', 0, 0, 0.13, { r: 0.015 }));
-    g.add(bird);
-    g.userData.tick = (t) => {
-      bird.position.y = 1.92 + Math.abs(Math.sin(t * 5)) * 0.05;
-      bird.rotation.y = Math.sin(t * 0.8) * 0.8;
-    };
+    for (const sz of [-1, 1]) g.add(cbox(0.6, 0.05, 0.05, WOOD_D, 1.02, 0.5, sz * 0.24, { r: 0.02, rz: 0.25 }));
+    const load = [['pumpkin', -0.42, -0.14, 0], ['pumpkin', 0.1, 0.16, 1.1], ['sunflower', 0.46, -0.16, 0.4], ['wheat', -0.06, -0.18, 0.8], ['wheat', 0.42, 0.18, 2.2], ['sunflower', -0.46, 0.2, 1.8]];
+    for (const [id, x, z, ry] of load) { const c = cropModel(id, 3); c.position.set(x, 0.48, z); c.rotation.y = ry; c.scale.setScalar(id === 'pumpkin' ? 1.15 : 0.95); g.add(c); }
+    g.add(box(0.04, 0.7, 0.04, WOOD_D, -0.74, 0.72, 0.4, { r: 0.015 }));
+    g.add(cbox(0.3, 0.2, 0.02, '#e84868', -0.6, 1.28, 0.4, { r: 0.03 }));
+    const flag = textPlane('丰', { color: '#fff6dc', height: 0.16, size: 72 }); flag.position.set(-0.6, 1.28, 0.415); g.add(flag);
     return g;
   },
   bench() {
     const g = group();
+    // 白漆铸件支架：前后腿、弯扶手和椅背立柱
     for (const sx of [-1, 1]) {
-      g.add(box(0.1, 0.42, 0.5, WHITE, sx * 0.78, 0, 0, { r: 0.03 }));
-      g.add(box(0.1, 0.5, 0.1, WHITE, sx * 0.78, 0.4, -0.2, { r: 0.03 }));
+      const x = sx * 0.8;
+      g.add(cyl(0.045, 0.032, 0.5, WHITE, x, 0, 0.2), cyl(0.045, 0.032, 0.5, WHITE, x, 0, -0.22, { rx: 0.05 }), cbox(0.07, 0.06, 0.52, WHITE, x, 0.47, 0, { r: 0.025 }));
+      g.add(cbox(0.07, 0.6, 0.07, WHITE, x, 0.74, -0.25, { r: 0.03, rx: -0.12 }), cyl(0.026, 0.026, 0.24, WHITE, x, 0.49, 0.19), cbox(0.09, 0.05, 0.5, WHITE, x, 0.75, -0.02, { r: 0.024 }), sph(0.045, WHITE, x, 0.75, 0.24));
     }
-    for (let i = 0; i < 3; i++) g.add(cbox(1.8, 0.07, 0.15, i % 2 ? '#ffd0de' : '#ffb3cb', 0, 0.44, -0.17 + i * 0.17, { r: 0.03 }));
-    g.add(cbox(1.8, 0.14, 0.06, '#ffb3cb', 0, 0.68, -0.23, { r: 0.03 }));
-    g.add(cbox(1.8, 0.14, 0.06, '#ffd0de', 0, 0.86, -0.25, { r: 0.03 }));
+    for (let i = 0; i < 4; i++) g.add(cbox(1.8, 0.055, 0.115, i % 2 ? '#ffd0de' : '#ffb3cb', 0, 0.53, -0.18 + i * 0.13, { r: 0.022 }));
+    for (let i = 0; i < 3; i++) g.add(cbox(1.8, 0.115, 0.05, i % 2 ? '#ffd0de' : '#ffb3cb', 0, 0.68 + i * 0.14, -0.22 - i * 0.017, { r: 0.022, rx: -0.12 }));
+    // 全镇的长椅只留三种材质，静态合并后每把三次绘制
+    g.add(setShadow(heart(0.14, WHITE, 0, 0.83, -0.2, 0.03)));
     return g;
   },
-  tree() {
-    const g = treeRound(0.62, '#9fdc9a', '#b9eaae');
-    return group(0, 0, 0, g);
-  },
-  catstatue() {
-    const g = group();
-    g.add(box(0.74, 0.22, 0.74, STONE, 0, 0, 0, { r: 0.06 }));
-    // 与随行大喵共用造型：白毛、黄兜帽、猫耳、红领结和半睁眼。
-    // 仅保留静态模型，不登记 update / tick，不创建第二只随行角色。
-    const momo = new Momo();
-    momo.root.name = 'momo-statue';
-    momo.root.position.y = 0.225;
-    momo.root.scale.setScalar(1.08);
-    g.add(momo.root);
-    return g;
-  },
-  picnic() {
-    const g = group();
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) g.add(cbox(0.46, 0.04, 0.46, (i + j) % 2 ? '#ff9fbd' : '#fff6ea', -0.69 + i * 0.46, 0.02, -0.69 + j * 0.46, { r: 0.01, cast: false }));
-    g.add(box(0.5, 0.3, 0.36, WOOD, -0.4, 0.04, -0.3, { r: 0.06 }));
-    g.add(torus(0.18, 0.03, WOOD_D, -0.4, 0.36, -0.3, {}));
-    g.add(cbox(0.2, 0.16, 0.2, '#f2546b', 0.3, 0.12, 0.2, { r: 0.07 }));
-    g.add(cyl(0.2, 0.2, 0.04, WHITE, 0.3, 0.04, -0.4, { seg: 14 }));
-    g.add(cbox(0.2, 0.12, 0.14, '#ffe27a', 0.3, 0.14, -0.4, { r: 0.04 }));
-    g.add(cyl(0.07, 0.06, 0.18, '#9fe0c5', -0.2, 0.04, 0.4, { seg: 10 }));
-    g.add(cyl(0.07, 0.06, 0.18, '#ffb3cb', 0.6, 0.04, 0.5, { seg: 10 }));
-    return g;
-  },
-  sakura() {
-    const g = group();
-    g.add(treeSakura(0.9));
-    for (const [x, z] of [[-0.6, 0.7], [0.7, 0.4], [0.1, -0.7], [-0.5, -0.4], [0.5, 0.85]]) g.add(cbox(0.12, 0.03, 0.1, '#ffc2d6', x, 0.02, z, { r: 0.01, ry: x * 5, ...ns }));
-    return g;
-  },
-  arch() {
-    const g = group();
-    for (const sx of [-1, 1]) {
-      g.add(box(0.14, 2.1, 0.5, WHITE, sx * 0.85, 0, 0, { r: 0.04 }));
-      for (let i = 0; i < 5; i++) {
-        g.add(cbox(0.3, 0.28, 0.3, i % 2 ? LEAF : LEAF_D, sx * 0.87, 0.3 + i * 0.42, i % 2 ? 0.18 : -0.16, { r: 0.1 }));
-        g.add(cbox(0.16, 0.16, 0.16, i % 2 ? '#ff8fb1' : '#ffffff', sx * 0.95, 0.42 + i * 0.42, i % 2 ? 0.26 : -0.2, { r: 0.06 }));
-      }
-    }
-    g.add(cbox(2.0, 0.14, 0.56, WHITE, 0, 2.15, 0, { r: 0.05 }));
-    for (let i = 0; i < 6; i++) {
-      const x = -0.75 + i * 0.3;
-      g.add(cbox(0.36, 0.3, 0.42, i % 2 ? LEAF : LEAF_D, x, 2.34, (i % 2 ? 0.08 : -0.08), { r: 0.11 }));
-      g.add(cbox(0.17, 0.17, 0.17, ['#ff8fb1', '#ffffff', '#ff6f91'][i % 3], x + 0.04, 2.44, 0.26, { r: 0.06 }));
-    }
-    return g;
-  },
-  swing() {
-    const g = group();
-    for (const sx of [-1, 1]) {
-      // 支脚向外分开、上端汇到横梁；只有座椅绕横梁摆动。
-      g.add(cbox(0.12, 2.3, 0.12, WHITE, sx * 0.85, 1.1, 0.32, { r: 0.04, rx: -0.3 }));
-      g.add(cbox(0.12, 2.3, 0.12, WHITE, sx * 0.85, 1.1, -0.32, { r: 0.04, rx: 0.3 }));
-      g.add(cbox(0.22, 0.2, 0.22, '#ff8fb1', sx * 0.85, 2.3, 0, { r: 0.08 }));
-    }
-    g.add(cbox(1.9, 0.12, 0.12, WHITE, 0, 2.2, 0, { r: 0.04 }));
-    for (let i = 0; i < 5; i++) g.add(cbox(0.24, 0.2, 0.22, i % 2 ? LEAF : '#ffc2d6', -0.6 + i * 0.3, 2.3, 0, { r: 0.08 }));
-    const seat = group(0, 2.2, 0);
-    seat.add(cbox(0.03, 1.5, 0.03, '#d9cfc5', -0.42, -0.75, 0, ns));
-    seat.add(cbox(0.03, 1.5, 0.03, '#d9cfc5', 0.42, -0.75, 0, ns));
-    seat.add(cbox(1.0, 0.08, 0.4, '#ffd0de', 0, -1.52, 0, { r: 0.03 }));
-    g.add(seat);
-    g.userData.tick = (t) => (seat.rotation.x = Math.sin(t * 1.6) * 0.28);
-    return g;
-  },
-  teaset() {
-    const g = group();
-    g.add(cyl(0.62, 0.62, 0.08, WHITE, 0, 0.72, 0, { seg: 24 }));
-    g.add(cyl(0.66, 0.7, 0.3, '#ffd0de', 0, 0.44, 0, { seg: 24 }));
-    g.add(cyl(0.07, 0.07, 0.72, WHITE, 0, 0, 0, { seg: 10 }));
-    g.add(cyl(0.3, 0.3, 0.05, WHITE, 0, 0, 0, { seg: 14 }));
-    g.add(cyl(0.14, 0.11, 0.2, '#fff6ea', 0, 0.8, 0, { seg: 12 }));
-    g.add(cbox(0.1, 0.05, 0.05, '#fff6ea', 0.18, 0.92, 0, { r: 0.02 }));
-    g.add(cyl(0.16, 0.16, 0.03, '#ffb3cb', -0.3, 0.8, 0.2, { seg: 12 }));
-    g.add(cbox(0.14, 0.1, 0.12, '#fff3e2', -0.3, 0.87, 0.2, { r: 0.03 }));
-    g.add(cbox(0.06, 0.06, 0.06, '#f2546b', -0.3, 0.94, 0.2, { r: 0.02 }));
-    g.add(cyl(0.07, 0.05, 0.1, WHITE, 0.3, 0.8, -0.24, { seg: 10 }));
-    for (const [x, z, ry] of [[-0.85, 0, Math.PI / 2], [0.85, 0, -Math.PI / 2]]) {
-      const c = group(x, 0, z);
-      c.rotation.y = ry;
-      c.add(box(0.46, 0.08, 0.46, '#ffb3cb', 0, 0.42, 0, { r: 0.03 }));
-      for (const [lx, lz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]]) c.add(box(0.06, 0.42, 0.06, WHITE, lx, 0, lz));
-      c.add(box(0.46, 0.5, 0.07, WHITE, 0, 0.5, -0.2, { r: 0.03 }));
-      c.add(cbox(0.2, 0.18, 0.08, '#ffb3cb', 0, 0.82, -0.2, { r: 0.07, rz: Math.PI / 4 }));
-      g.add(c);
-    }
-    return g;
-  },
-  fountain() {
-    const g = group();
-    g.add(cyl(0.92, 0.98, 0.36, STONE, 0, 0, 0, { seg: 24 }));
-    g.add(cyl(0.8, 0.8, 0.08, WATER, 0, 0.32, 0, { seg: 24, cast: false }));
-    g.add(cyl(0.16, 0.22, 0.8, STONE, 0, 0.2, 0, { seg: 12 }));
-    g.add(cyl(0.46, 0.2, 0.18, STONE, 0, 1.0, 0, { seg: 16 }));
-    g.add(cyl(0.4, 0.4, 0.05, WATER, 0, 1.16, 0, { seg: 16, cast: false }));
-    const heart = group(0, 1.5, 0);
-    const hm = glow('#ffb3cb', '#ff7fa8', 0.25, 2);
-    heart.add(cbox(0.2, 0.2, 0.12, hm, 0, 0, 0, { r: 0.04, rz: Math.PI / 4 }));
-    heart.add(cbox(0.17, 0.17, 0.12, hm, -0.07, 0.07, 0, { r: 0.07 }));
-    heart.add(cbox(0.17, 0.17, 0.12, hm, 0.07, 0.07, 0, { r: 0.07 }));
-    g.add(heart);
-    const drops = [];
-    const dm = mat('#c9f1fb', { rough: 0.1, opacity: 0.9 });
-    for (let i = 0; i < 12; i++) {
-      const m = cbox(0.07, 0.07, 0.07, dm, 0, 0, 0, { r: 0.025, ...ns });
-      m.userData = { a: (i / 12) * Math.PI * 2, t: i / 12 };
-      g.add(m);
-      drops.push(m);
-    }
-    g.userData.tick = (t) => {
-      heart.rotation.y = t;
-      for (const m of drops) {
-        const u = (t * 0.6 + m.userData.t) % 1;
-        const r = 0.1 + u * 0.55;
-        m.position.set(Math.cos(m.userData.a) * r, 1.25 + Math.sin(u * Math.PI) * 0.3 - u * 0.85, Math.sin(m.userData.a) * r);
-      }
-    };
-    return g;
-  },
-  carousel() {
-    const g = group();
-    g.add(cyl(1.4, 1.45, 0.24, '#ffe9f0', 0, 0, 0, { seg: 28 }));
-    g.add(cyl(1.3, 1.3, 0.06, '#ffd76a', 0, 0.22, 0, { seg: 28 }));
-    g.add(cyl(0.2, 0.2, 2.2, '#fff6ea', 0, 0.24, 0, { seg: 14 }));
-    const top = group(0, 2.4, 0);
-    top.add(cyl(1.5, 1.5, 0.2, '#ffe9a8', 0, 0, 0, { seg: 28 }));
-    for (let i = 0; i < 12; i++) {
-      const w = frustum(0.02, 0.9, 0.55, i % 2 ? '#ff8fb1' : WHITE, 0, 0, 0);
-      w.geometry = roofWedge();
-      w.position.y = 0.2;
-      w.rotation.y = (i / 12) * Math.PI * 2;
-      top.add(w);
-    }
-    top.add(sph(0.14, glow('#ffe89a', '#ffd24f', 0.3, 2.5), 0, 1.18, 0));
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      top.add(cbox(0.1, 0.1, 0.1, glow('#fff3c4', '#ffc864', 0.2, 3), Math.sin(a) * 1.5, 0.02, Math.cos(a) * 1.5, { r: 0.04, ...ns }));
-    }
-    g.add(top);
-    const ring = group(0, 0, 0);
-    const cols = ['#ffffff', '#ffd0de', '#cfe9f7', '#fff3c4'];
-    const horses = [];
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      const hgrp = group(Math.sin(a) * 0.92, 0, Math.cos(a) * 0.92);
-      hgrp.rotation.y = a + Math.PI / 2;
-      hgrp.add(cbox(0.04, 2.1, 0.04, '#ffd76a', 0, 1.3, 0, ns));
-      const hs = group(0, 0.9, 0);
-      hs.add(cbox(0.22, 0.24, 0.5, cols[i], 0, 0, 0, { r: 0.08 }));
-      hs.add(cbox(0.18, 0.3, 0.2, cols[i], 0, 0.2, 0.24, { r: 0.07, rx: 0.4 }));
-      hs.add(cbox(0.16, 0.16, 0.26, cols[i], 0, 0.33, 0.36, { r: 0.06 }));
-      hs.add(cbox(0.06, 0.26, 0.08, '#ff8fb1', 0, 0.3, 0.16, { r: 0.02, rx: 0.4 }));
-      hs.add(cbox(0.24, 0.07, 0.2, '#ff8fb1', 0, 0.13, 0, { r: 0.03 }));
-      for (const [lx, lz] of [[-0.07, 0.17], [0.07, 0.17], [-0.07, -0.17], [0.07, -0.17]]) hs.add(cbox(0.07, 0.24, 0.07, cols[i], lx, -0.2, lz, { r: 0.025 }));
-      hgrp.add(hs);
-      ring.add(hgrp);
-      horses.push(hs);
-    }
-    g.add(ring);
-    g.userData.tick = (t) => {
-      ring.rotation.y = t * 0.7;
-      top.rotation.y = t * 0.7;
-      horses.forEach((hs, i) => (hs.position.y = 0.95 + Math.sin(t * 2.4 + i * 1.6) * 0.2));
-    };
-    return g;
-  },
-};
-let _rw;
-function roofWedge() {
-  if (_rw) return _rw;
-  const a = Math.PI / 12, r = 1.6, hgt = 0.95;
-  const g = new THREE.BufferGeometry();
-  const p = [0, hgt, 0, Math.sin(-a) * r, 0, Math.cos(-a) * r, Math.sin(a) * r, 0, Math.cos(a) * r];
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setIndex([0, 1, 2]);
-  g.computeVertexNormals();
-  _rw = g;
-  return g;
-}
-
-Object.assign(DECOR_BUILD, {
-  // 田地：2×2 格，作物由 farm.js 种在上面
-  bigplot() {
-    const g = group();
-    g.add(box(2.92, 0.16, 2.92, '#dcb590', 0, 0, 0, { r: 0.06 }));
-    const soil = box(2.62, 0.2, 2.62, '#b08566', 0, 0.02, 0, { r: 0.08 });
-    g.add(soil);
-    for (const [x, z] of [[-1.31, -1.31], [1.31, -1.31], [-1.31, 1.31], [1.31, 1.31]]) g.add(box(0.2, 0.4, 0.2, '#c9a27a', x, 0, z, { r: 0.05 }));
-    // 中间一圈树坑，图标上一眼能和普通田区分开
-    g.add(cbox(1.5, 0.05, 1.5, '#9c7458', 0, 0.235, 0, { r: 0.6, cast: false }), cbox(1.1, 0.05, 1.1, '#b08566', 0, 0.245, 0, { r: 0.5, cast: false }));
-    g.userData.soil = soil;
-    return g;
-  },
-  sprinkler() {
-    // 占 2×2：石头底座 + 一圈水槽 + 中间旋转的喷头
-    const g = group();
-    g.add(box(1.86, 0.14, 1.86, '#cfd9e2', 0, 0, 0, { r: 0.08 }));
-    g.add(box(1.5, 0.1, 1.5, '#9fd6f2', 0, 0.12, 0, { r: 0.3, cast: false }));
-    g.add(box(0.7, 0.26, 0.7, '#b9c8d6', 0, 0.12, 0, { r: 0.12 }));
-    g.add(box(0.2, 0.9, 0.2, '#dfe8ef', 0, 0.36, 0, { r: 0.05 }));
-    const head = group(0, 1.32, 0);
-    head.add(cbox(1.2, 0.12, 0.16, '#7fc4f5', 0, 0, 0, { r: 0.05 }), cbox(0.16, 0.12, 1.2, '#7fc4f5', 0, 0, 0, { r: 0.05 }), cbox(0.3, 0.22, 0.3, '#ffffff', 0, 0.03, 0, { r: 0.1 }));
-    for (const [x, z] of [[0.62, 0], [-0.62, 0], [0, 0.62], [0, -0.62]]) head.add(cbox(0.13, 0.13, 0.13, '#cfeeff', x, 0.05, z, { r: 0.045 }));
-    g.add(head);
-    g.userData.tick = (time) => { head.rotation.y = time * 2.4; };
-    return g;
-  },
-  plot() {
-    const g = group();
-    g.add(box(1.92, 0.16, 1.92, '#dcb590', 0, 0, 0, { r: 0.06 }));
-    const soil = box(1.66, 0.2, 1.66, '#b08566', 0, 0.02, 0, { r: 0.07 });
-    g.add(soil);
-    for (const x of [-0.56, -0.19, 0.19, 0.56]) g.add(cbox(0.1, 0.03, 1.4, '#9c7458', x, 0.225, 0, { r: 0.012, cast: false }));
-    g.userData.soil = soil;
-    return g;
-  },
-  bed() {
-    const g = group();
-    g.add(box(1.8, 0.4, 2.8, '#fff6ea', 0, 0, 0, { r: 0.1 }));
-    g.add(box(1.7, 0.26, 2.6, '#ffffff', 0, 0.4, 0.05, { r: 0.1 }));
-    g.add(box(1.72, 0.2, 1.7, '#ffb3cb', 0, 0.56, 0.5, { r: 0.09 }));
-    g.add(box(1.74, 0.06, 0.3, '#ffffff', 0, 0.72, -0.3, { r: 0.03 }));
-    g.add(box(1.9, 1.3, 0.24, '#ff9fbd', 0, 0, -1.32, { r: 0.12 }));
-    g.add(cbox(0.5, 0.44, 0.1, '#ffd0de', 0, 1.2, -1.2, { r: 0.16, rz: Math.PI / 4 }));
-    for (const sx of [-1, 1]) g.add(cbox(0.66, 0.2, 0.46, '#ffffff', sx * 0.42, 0.76, -0.9, { r: 0.09 }));
-    return g;
-  },
-  sofa() {
-    const g = group();
-    g.add(box(2.8, 0.5, 0.86, '#fff1e2', 0, 0.1, 0, { r: 0.14 }));
-    g.add(box(2.8, 0.8, 0.26, '#ffe2cf', 0, 0.4, -0.32, { r: 0.12 }));
-    for (const sx of [-1, 1]) g.add(box(0.3, 0.66, 0.9, '#ffe2cf', sx * 1.3, 0.1, 0, { r: 0.12 }));
-    for (const [x, c] of [[-0.7, '#ffb3cb'], [0.7, '#b9a4f2']]) g.add(cbox(0.5, 0.44, 0.2, c, x, 0.82, -0.12, { r: 0.1, rx: -0.2 }));
-    for (const x of [-1.2, 1.2]) g.add(box(0.12, 0.12, 0.12, '#b98b6b', x, 0, 0.3));
-    return g;
-  },
-  coffee() {
-    const g = group();
-    g.add(box(1.7, 0.1, 0.8, '#ffffff', 0, 0.42, 0, { r: 0.05 }));
-    for (const [x, z] of [[-0.7, -0.28], [0.7, -0.28], [-0.7, 0.28], [0.7, 0.28]]) g.add(box(0.09, 0.42, 0.09, '#d2a67e', x, 0, z, { r: 0.03 }));
-    g.add(cyl(0.14, 0.1, 0.2, '#ffd0de', -0.4, 0.52, 0, { seg: 12 }));
-    g.add(cbox(0.4, 0.05, 0.3, '#b9a4f2', 0.35, 0.55, 0.05, { r: 0.02, ry: 0.3 }));
-    return g;
-  },
-  bookshelf() {
-    const g = group();
-    g.add(box(1.8, 2.6, 0.5, '#d2a67e', 0, 0, 0, { r: 0.06 }));
-    const cols = ['#ff8fb1', '#8fd0f5', '#ffe27a', '#9fe0c5', '#b9a4f2', '#ffb38a'];
-    for (let r = 0; r < 3; r++) {
-      g.add(box(1.6, 0.7, 0.1, '#b3855f', 0, 0.15 + r * 0.82, 0.2, { r: 0.02, cast: false }));
-      for (let i = 0; i < 6; i++) g.add(box(0.2, 0.5 + ((i + r) % 3) * 0.06, 0.3, cols[(i + r * 2) % 6], -0.62 + i * 0.25, 0.16 + r * 0.82, 0.12, { r: 0.03 }));
-    }
-    return g;
-  },
-  vanity() {
-    const g = group();
-    g.add(box(1.7, 0.8, 0.6, '#ffffff', 0, 0, 0, { r: 0.08 }));
-    g.add(box(1.74, 0.08, 0.64, '#ffd0de', 0, 0.8, 0, { r: 0.03 }));
-    // 镜子：底座 + 支杆 + 圆镜框，镜面是贴在镜框正面的一层
-    g.add(cbox(0.5, 0.06, 0.2, '#ffd76a', 0, 0.91, -0.18, { r: 0.025 }));
-    g.add(cbox(0.07, 0.2, 0.07, '#ffd76a', 0, 1.0, -0.2, { r: 0.02 }));
-    const mir = group(0, 1.56, -0.2);
-    const fr = cyl(0.5, 0.5, 0.07, '#ffd76a', 0, 0, 0, { seg: 28 }); fr.rotation.x = Math.PI / 2; fr.position.set(0, 0, 0);
-    const gl = cyl(0.42, 0.42, 0.02, mat('#dff3ff', { rough: 0.1, emissive: '#cfeaff', ei: 0.3 }), 0, 0, 0, { seg: 28, cast: false }); gl.rotation.x = Math.PI / 2; gl.position.set(0, 0, 0.05);
-    mir.add(fr, gl);
-    mir.add(cbox(0.16, 0.05, 0.02, '#ffffff', -0.14, 0.14, 0.066, { r: 0.01, rz: 0.6, opacity: 0.7, cast: false }));
-    g.add(mir);
-    for (const [x, c] of [[-0.5, '#ff8fb1'], [-0.3, '#b9a4f2'], [0.5, '#9fe0c5']]) g.add(box(0.12, 0.22, 0.12, c, x, 0.88, 0.1, { r: 0.04 }));
-    for (const x of [-0.4, 0.4]) g.add(cbox(0.14, 0.06, 0.04, '#ffd76a', x, 0.45, 0.31, { r: 0.02 }));
-    return g;
-  },
-  rug() {
-    const g = group();
-    g.add(box(2.8, 0.04, 1.8, '#ffd0de', 0, 0, 0, { r: 0.02, cast: false }));
-    g.add(box(2.4, 0.045, 1.4, '#fff6ea', 0, 0, 0, { r: 0.02, cast: false }));
-    g.add(cbox(0.7, 0.05, 0.7, '#ffb3cb', 0, 0.03, 0, { r: 0.02, ry: Math.PI / 4, cast: false }));
-    return g;
-  },
-  plant() {
-    const g = group();
-    g.add(frustum(0.5, 0.36, 0.44, '#ffffff', 0, 0, 0));
-    g.add(box(0.07, 0.7, 0.07, '#7cc77a', 0, 0.4, 0));
-    for (const [x, y, z, r] of [[-0.28, 0.9, 0, 0.5], [0.3, 1.05, 0.05, -0.5], [0, 1.3, -0.1, 0.1], [0.1, 0.75, 0.25, -0.2]]) g.add(cbox(0.46, 0.08, 0.36, '#6fc587', x, y, z, { r: 0.03, rz: r }));
-    return g;
-  },
-  floorlamp() {
-    const g = group();
-    g.add(cyl(0.28, 0.3, 0.06, '#ffffff', 0, 0, 0, { seg: 16 }));
-    g.add(box(0.07, 1.7, 0.07, '#ffd76a', 0, 0.05, 0));
-    g.add(frustum(0.4, 0.66, 0.5, glow('#fff3c4', '#ffd27a', 0.8, 2.2), 0, 1.7, 0));
-    return g;
-  },
-  desk() {
-    const g = group();
-    g.add(box(1.8, 0.1, 0.8, '#f3dcc0', 0, 0.78, 0, { r: 0.04 }));
-    for (const sx of [-1, 1]) g.add(box(0.1, 0.78, 0.7, '#d2a67e', sx * 0.8, 0, 0, { r: 0.03 }));
-    g.add(box(0.5, 0.36, 0.06, '#5c4558', 0.3, 0.9, -0.2, { r: 0.03, rx: -0.15 }));
-    g.add(box(0.5, 0.04, 0.34, '#d9cfc5', 0.3, 0.88, 0.1, { r: 0.015 }));
-    g.add(cyl(0.1, 0.08, 0.2, '#ff9fbd', -0.5, 0.88, -0.1, { seg: 10 }));
-    g.add(box(0.03, 0.26, 0.03, '#8fd0f5', -0.5, 0.98, -0.1, { rz: 0.2 }));
-    return g;
-  },
-  chair() {
-    const g = group();
-    g.add(box(0.56, 0.1, 0.56, '#ffb3cb', 0, 0.46, 0, { r: 0.05 }));
-    for (const [x, z] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) g.add(box(0.07, 0.46, 0.07, '#ffffff', x, 0, z));
-    g.add(box(0.56, 0.6, 0.08, '#ffffff', 0, 0.56, -0.24, { r: 0.04 }));
-    return g;
-  },
-  piano() {
-    const g = group();
-    g.add(box(1.8, 0.9, 1.5, '#ffffff', 0, 0.5, -0.1, { r: 0.12 }));
-    g.add(box(1.7, 0.1, 0.4, '#fffdf8', 0, 0.86, 0.72, { r: 0.03 }));
-    for (let i = 0; i < 9; i++) g.add(box(0.07, 0.04, 0.22, '#3d3550', -0.72 + i * 0.18, 0.96, 0.66, { cast: false }));
-    g.add(box(1.84, 0.08, 1.54, '#ffd0de', 0, 1.4, -0.1, { r: 0.04, rx: -0.5 }));
-    for (const [x, z] of [[-0.75, 0.5], [0.75, 0.5], [0, -0.7]]) g.add(box(0.12, 0.5, 0.12, '#ffd76a', x, 0, z, { r: 0.04 }));
-    g.add(box(0.8, 0.1, 0.4, '#ffb3cb', 0, 0.44, 1.3, { r: 0.04 }));
-    for (const x of [-0.3, 0.3]) g.add(box(0.07, 0.44, 0.07, '#ffffff', x, 0, 1.3));
-    return g;
-  },
-  // 云朵飘窗：加厚坐垫、靠枕与小窗框，作为室内休闲角落。
-  windowseat() {
-    const g = group();
-    g.add(box(1.85, 0.48, 0.82, '#fff6ea', 0, 0.12, 0, { r: 0.13 }));
-    g.add(box(1.72, 0.18, 0.75, '#cfe6fb', 0, 0.42, 0.02, { r: 0.12 }));
-    g.add(box(1.9, 0.9, 0.14, '#dfe8ef', 0, 0.58, -0.34, { r: 0.06 }));
-    for (const [x, c] of [[-0.56, '#ffb3cb'], [0.56, '#b9a4f2']]) g.add(cbox(0.42, 0.28, 0.14, c, x, 0.65, -0.21, { r: 0.08, rz: x < 0 ? -0.12 : 0.12 }));
-    g.add(box(1.95, 0.08, 0.08, '#ffffff', 0, 1.08, 0.22, { r: 0.03 }));
-    return g;
-  },
-  // 花漾茶车：可移动的小车、双层托盘和一壶热茶。
-  teacart() {
-    const g = group();
-    for (const x of [-0.34, 0.34]) g.add(box(0.08, 0.9, 0.08, '#d2a67e', x, 0, 0));
-    g.add(box(0.82, 0.08, 0.52, '#fff6ea', 0, 0.42, 0, { r: 0.05 }));
-    g.add(box(0.72, 0.06, 0.44, '#ffd0de', 0, 0.12, 0, { r: 0.04 }));
-    g.add(cyl(0.13, 0.11, 0.16, '#ffffff', -0.16, 0.55, 0.02, { seg: 12 }));
-    g.add(cbox(0.05, 0.03, 0.08, '#b9a4f2', -0.16, 0.65, 0.08, { r: 0.02 }));
-    g.add(cyl(0.07, 0.07, 0.28, '#ffffff', 0.18, 0.55, -0.08, { seg: 12 }));
-    g.add(cbox(0.06, 0.08, 0.06, '#ffb3cb', 0.18, 0.7, -0.08, { r: 0.02 }));
-    for (const x of [-0.42, 0.42]) g.add(cyl(0.1, 0.1, 0.06, '#d2a67e', x, -0.03, 0.24, { seg: 12, rx: Math.PI / 2 }));
-    return g;
-  },
-  // 星光八音盒：旋转底座、玻璃罩与会闪烁的小星星。
-  musicbox() {
-    const g = group();
-    g.add(box(0.82, 0.22, 0.82, '#b9a4f2', 0, 0.1, 0, { r: 0.1 }));
-    g.add(cbox(0.55, 0.6, 0.55, mat('#dff3ff', { transparent: true, opacity: 0.5, rough: 0.1 }), 0, 0.45, 0, { r: 0.25, cast: false }));
-    const star = cbox(0.18, 0.18, 0.08, glow('#ffe27a', '#ffd24f', 0.5, 2.2), 0, 0.52, 0.02, { r: 0.03, rz: Math.PI / 4, cast: false });
-    g.add(star);
-    g.add(torus(0.27, 0.025, '#ffd76a', 0, 0.23, 0, { rx: Math.PI / 2 }));
-    g.userData.tick = (t) => { star.rotation.y = t * 1.5; star.position.y = 0.52 + Math.sin(t * 2.4) * 0.04; };
-    return g;
-  },
-  catbed() {
-    const g = group();
-    g.add(cyl(0.48, 0.5, 0.26, '#f6c544', 0, 0, 0, { seg: 18 }));
-    g.add(cyl(0.38, 0.38, 0.1, '#fffdf8', 0, 0.2, 0, { seg: 18 }));
-    for (const sx of [-1, 1]) g.add(frustum(0.04, 0.2, 0.2, '#f6c544', sx * 0.3, 0.26, -0.3, { sz: 0.5 }));
-    g.add(cbox(0.16, 0.14, 0.16, '#e8425e', 0.3, 0.33, 0.2, { r: 0.06 }));
-    return g;
-  },
-  fireplace() {
-    const g = group();
-    g.add(box(1.9, 1.5, 0.6, '#f1e9df', 0, 0, 0, { r: 0.08 }));
-    g.add(box(2.1, 0.14, 0.72, '#ffffff', 0, 1.5, 0, { r: 0.05 }));
-    g.add(box(1.1, 0.9, 0.3, '#5c4558', 0, 0, 0.18, { r: 0.06, cast: false }));
-    const fm = glow('#ffb347', '#ff7a3c', 1.6, 2.6);
-    const fl = group(0, 0.1, 0.3);
-    fl.add(cbox(0.4, 0.5, 0.14, fm, 0, 0.25, 0, { r: 0.1, cast: false }));
-    fl.add(cbox(0.24, 0.3, 0.14, glow('#ffe27a', '#ffd24f', 1.8, 2.8), 0.02, 0.2, 0.03, { r: 0.08, cast: false }));
-    g.add(fl);
-    g.add(cbox(0.3, 0.3, 0.2, '#ff8fb1', -0.6, 1.8, 0, { r: 0.1 }));
-    g.add(cbox(0.2, 0.4, 0.2, '#9fe0c5', 0.6, 1.84, 0, { r: 0.07 }));
-    g.userData.tick = (t) => { fl.scale.y = 1 + Math.sin(t * 9) * 0.14; fl.scale.x = 1 + Math.sin(t * 7 + 1) * 0.08; };
-    return g;
-  },
-  dining() {
-    const g = group();
-    // 两把椅子朝向桌心；桌子留出椅背空间，整套家具仍在旧存档的 2×2 占地内。
-    g.add(box(1.6, 0.1, 1.2, '#ffffff', 0, 0.74, 0, { r: 0.08 }));
-    g.add(box(0.2, 0.74, 0.2, '#d2a67e', 0, 0, 0, { r: 0.06 }));
-    g.add(box(0.78, 0.02, 0.78, '#ffd0de', 0, 0.84, 0, { r: 0.01, cast: false, ry: Math.PI / 4 }));
-    g.add(cyl(0.12, 0.09, 0.26, '#8fd0f5', 0, 0.85, 0, { seg: 10 }));
-    g.add(cbox(0.2, 0.16, 0.2, '#ff8fb1', 0, 1.2, 0, { r: 0.07 }));
-    for (const [z, ry] of [[0.6, Math.PI], [-0.6, 0]]) {
-      const c = DECOR_BUILD.chair();
-      c.position.set(0, 0, z);
-      c.rotation.y = ry;
-      g.add(c);
-    }
-    return g;
-  },
-  tv() {
-    const g = group();
-    g.add(box(1.8, 0.5, 0.5, '#fff6ea', 0, 0, 0, { r: 0.07 }));
-    for (const x of [-0.45, 0.45]) g.add(cbox(0.7, 0.3, 0.04, '#ffd0de', x, 0.25, 0.26, { r: 0.04 }));
-    g.add(box(1.3, 0.8, 0.1, '#3d3550', 0, 0.56, 0, { r: 0.05 }));
-    g.add(box(1.16, 0.66, 0.11, glow('#bfe0fb', '#8fd0f5', 0.9, 1.6), 0, 0.63, 0.01, { r: 0.03, cast: false }));
-    return g;
-  },
-});
-
-// 美化度阶段奖励的三件摆设
-Object.assign(DECOR_BUILD, {
-  // 大喵的小窝：黄色猫耳小木屋，门口一只小鱼碗
-  momohut() {
-    const g = group();
-    g.add(cbox(0.86, 0.1, 0.86, '#f3d9a0', 0, 0, 0, { r: 0.04 }));
-    g.add(box(0.74, 0.5, 0.7, '#fff6e6', 0, 0.1, -0.02, { r: 0.08 }));
-    g.add(box(0.34, 0.36, 0.06, '#7a5a46', 0, 0.1, 0.33, { r: 0.1 }));
-    g.add(gable(0.92, 0.36, 0.86, '#f6c544', 0, 0.6, -0.02));
-    for (const sx of [-1, 1]) g.add(frustum(0.03, 0.2, 0.26, '#f6c544', sx * 0.26, 0.86, 0.1, { sz: 0.5 }));
-    g.add(cbox(0.2, 0.1, 0.06, '#e8425e', 0, 0.58, 0.42, { r: 0.04 }));
-    g.add(cbox(0.08, 0.08, 0.07, '#ffffff', 0, 0.58, 0.425, { r: 0.03 }));
-    g.add(cyl(0.13, 0.1, 0.08, '#8fd0f5', 0.34, 0.1, 0.36, { seg: 12 }));
-    g.add(cbox(0.1, 0.03, 0.05, '#ff9fbd', 0.34, 0.18, 0.36, { r: 0.012 }));
-    return g;
-  },
-  // 金色许愿喷泉：双层水盘，顶上一颗会转的星
-  goldfountain() {
-    const g = group();
-    const gold = mat('#f2c85a', { rough: 0.28, metal: 0.55 }), gold2 = mat('#ffe9a8', { rough: 0.25, metal: 0.5 });
-    g.add(cyl(0.94, 1.0, 0.34, gold, 0, 0, 0, { seg: 24 }));
-    g.add(cyl(0.98, 0.98, 0.06, gold2, 0, 0.3, 0, { seg: 24 }));
-    g.add(cyl(0.82, 0.82, 0.08, WATER, 0, 0.3, 0, { seg: 24, cast: false }));
-    g.add(cyl(0.14, 0.2, 0.82, gold, 0, 0.2, 0, { seg: 12 }));
-    g.add(cyl(0.5, 0.2, 0.16, gold2, 0, 0.98, 0, { seg: 16 }));
-    g.add(cyl(0.44, 0.44, 0.05, WATER, 0, 1.12, 0, { seg: 16, cast: false }));
-    g.add(cyl(0.08, 0.12, 0.4, gold, 0, 1.12, 0, { seg: 10 }));
-    g.add(cyl(0.24, 0.1, 0.1, gold2, 0, 1.5, 0, { seg: 12 }));
-    const star = group(0, 1.86, 0);
-    const sm = glow('#fff3a8', '#ffd24f', 0.5, 2.4);
-    for (const rz of [0, Math.PI / 4]) star.add(cbox(0.24, 0.24, 0.1, sm, 0, 0, 0, { r: 0.03, rz }));
-    g.add(star);
-    const drops = [];
-    const dm = mat('#fff3c4', { rough: 0.1, opacity: 0.9, emissive: '#ffe27a', ei: 0.4 });
-    for (let i = 0; i < 14; i++) {
-      const m = cbox(0.07, 0.07, 0.07, dm, 0, 0, 0, { r: 0.025, ...ns });
-      m.userData = { a: (i / 14) * Math.PI * 2, t: i / 14 };
-      g.add(m);
-      drops.push(m);
-    }
-    g.userData.tick = (t) => {
-      star.rotation.y = t * 1.2;
-      star.position.y = 1.86 + Math.sin(t * 2) * 0.04;
-      for (const m of drops) {
-        const u = (t * 0.6 + m.userData.t) % 1, r = 0.1 + u * 0.6;
-        m.position.set(Math.cos(m.userData.a) * r, 1.3 + Math.sin(u * Math.PI) * 0.36 - u * 0.9, Math.sin(m.userData.a) * r);
-      }
-    };
-    return g;
-  },
-  // 风向标：金色小公鸡跟着风转
-  vane() {
-    const g = group();
-    const gold = mat('#f2c85a', { rough: 0.3, metal: 0.5 });
-    g.add(cyl(0.2, 0.26, 0.12, STONE_D, 0, 0, 0, { seg: 12 }));
-    g.add(cyl(0.035, 0.035, 1.5, '#8a8f9c', 0, 0.1, 0, { seg: 8 }));
-    for (const [w, d, t] of [[0.6, 0.04, 'N'], [0.04, 0.6, 'E']]) g.add(cbox(w, 0.04, d, '#8a8f9c', 0, 1.2, 0, { r: 0.015 }));
-    for (const [x, z] of [[0.33, 0], [-0.33, 0], [0, 0.33], [0, -0.33]]) g.add(cbox(0.09, 0.09, 0.09, gold, x, 1.17, z, { r: 0.03 }));
-    const top = group(0, 1.62, 0);
-    top.add(cbox(0.7, 0.04, 0.04, gold, 0, 0, 0, { r: 0.015 }));
-    top.add(frustum(0.02, 0.14, 0.18, gold, 0.42, -0.07, 0, { sz: 0.3, rz: -Math.PI / 2 }));
-    top.add(cbox(0.3, 0.24, 0.07, gold, -0.06, 0.16, 0, { r: 0.08 }));
-    top.add(cbox(0.14, 0.14, 0.07, gold, 0.1, 0.34, 0, { r: 0.05 }));
-    top.add(cbox(0.08, 0.05, 0.05, '#f0935a', 0.2, 0.33, 0, { r: 0.015 }));
-    top.add(cbox(0.1, 0.07, 0.05, '#e8425e', 0.1, 0.44, 0, { r: 0.02 }));
-    top.add(cbox(0.2, 0.2, 0.05, gold, -0.28, 0.24, 0, { r: 0.03, rz: 0.5 }));
-    g.add(top);
-    g.userData.tick = (t) => { top.rotation.y = Math.sin(t * 0.5) * 1.1 + Math.sin(t * 1.7) * 0.25; };
-    return g;
-  },
-});
-
-// 诺诺伊家的特有家具与玩偶：只送不卖
-Object.assign(DECOR_BUILD, {
-  // 纸鹤风铃：小木架上挂着一串折纸鹤
-  n_mobile() {
-    const g = group();
-    g.add(cyl(0.26, 0.3, 0.08, '#d2a67e', 0, 0, 0, { seg: 14 }));
-    g.add(box(0.06, 1.7, 0.06, '#c99d77', 0, 0.08, 0, { r: 0.02 }));
-    g.add(cbox(0.7, 0.05, 0.05, '#c99d77', 0.26, 1.72, 0, { r: 0.02 }));
-    const spin = group(0.5, 1.7, 0);
-    spin.add(torus(0.24, 0.018, '#d9b46a', 0, -0.08, 0, { rx: Math.PI / 2 }));
-    const birds = [];
-    ['#ffffff', '#ffe9a8', '#ffc2d6', '#cfe6fb', '#ffffff'].forEach((c, i) => {
-      const a = (i / 5) * Math.PI * 2, len = 0.3 + (i % 3) * 0.14;
-      const b = group(Math.cos(a) * 0.24, -0.08 - len, Math.sin(a) * 0.24);
-      b.add(cbox(0.01, len, 0.01, '#d9b46a', 0, 0, 0, ns));
-      b.add(cbox(0.16, 0.05, 0.06, c, 0, -0.03, 0, { r: 0.015 }));
-      b.add(cbox(0.07, 0.02, 0.2, c, 0, 0, 0, { r: 0.008, rx: 0.3 }));
-      b.add(cbox(0.08, 0.03, 0.03, c, 0.1, 0.03, 0, { r: 0.01, rz: 0.7 }));
-      spin.add(b); birds.push(b);
-    });
-    g.add(spin);
-    g.userData.tick = (t) => { spin.rotation.y = t * 0.5; birds.forEach((b, i) => { b.rotation.z = Math.sin(t * 1.4 + i) * 0.15; }); };
-    return g;
-  },
-  // 愿望瓶小夜灯：玻璃瓶里一团暖光，瓶口系着红绳
-  n_lamp() {
-    const g = group();
-    g.add(cyl(0.2, 0.24, 0.07, '#d2a67e', 0, 0, 0, { seg: 12 }));
-    g.add(cyl(0.2, 0.2, 0.36, mat('#dff3ff', { rough: 0.1, opacity: 0.45 }), 0, 0.07, 0, { seg: 12, cast: false }));
-    g.add(cyl(0.1, 0.19, 0.12, mat('#dff3ff', { rough: 0.1, opacity: 0.45 }), 0, 0.43, 0, { seg: 12, cast: false }));
-    g.add(cyl(0.1, 0.1, 0.07, '#b3855f', 0, 0.55, 0, { seg: 10 }));
-    g.add(torus(0.105, 0.016, '#e8425e', 0, 0.52, 0, { rx: Math.PI / 2 }));
-    const core = cbox(0.16, 0.16, 0.16, glow('#fff3c4', '#ffd76a', 0.9, 2.6), 0, 0.2, 0, { r: 0.06, ...ns });
-    g.add(core);
-    for (const [x, y, z] of [[0.07, 0.34, 0.03], [-0.06, 0.3, -0.05], [0.02, 0.4, -0.06]]) g.add(cbox(0.04, 0.04, 0.04, glow('#ffffff', '#fff3a8', 1, 2), x, y, z, { r: 0.012, ...ns }));
-    g.userData.tick = (t) => { core.position.y = 0.2 + Math.sin(t * 1.6) * 0.03; core.rotation.y = t; };
-    return g;
-  },
-  // 大喵玩偶：坐着的布偶，黄色猫耳兜帽和红领结
-  n_momo() {
-    const g = group(0, 0.21, 0);
-    g.add(cbox(0.5, 0.42, 0.42, '#fffdf8', 0, 0, 0, { r: 0.16 }));
-    g.add(cbox(0.56, 0.44, 0.48, '#fffdf8', 0, 0.36, 0, { r: 0.18 }));
-    g.add(cbox(0.6, 0.3, 0.5, '#f6c544', 0, 0.56, -0.03, { r: 0.14 }));
-    for (const sx of [-1, 1]) {
-      g.add(frustum(0.04, 0.2, 0.2, '#f6c544', sx * 0.2, 0.68, -0.02, { sz: 0.5 }));
-      g.add(cbox(0.07, 0.035, 0.02, '#5b4a48', sx * 0.12, 0.52, 0.245, { r: 0.012, ...ns }));
-      g.add(cbox(0.14, 0.14, 0.16, '#fffdf8', sx * 0.24, 0.02, 0.2, { r: 0.06 }));
-      g.add(cbox(0.12, 0.2, 0.12, '#fffdf8', sx * 0.3, 0.2, 0.08, { r: 0.05 }));
-    }
-    g.add(cbox(0.06, 0.03, 0.02, '#e88a7a', 0, 0.44, 0.245, { r: 0.01, ...ns }));
-    g.add(cbox(0.2, 0.1, 0.06, '#e8425e', 0, 0.36, 0.23, { r: 0.04 }));
-    g.add(cbox(0.1, 0.1, 0.03, '#b98b6b', 0, 0.16, 0.215, { r: 0.012, rz: 0.78, ...ns }));
-    const w = group(); w.add(g);
-    return w;
-  },
-  // 齿轮工具架：洞洞板上挂着扳手、锤子和几枚会转的齿轮
-  n_shelf() {
-    const g = group();
-    for (const sx of [-1, 1]) g.add(box(0.07, 1.5, 0.07, '#a67c58', sx * 0.4, 0, 0, { r: 0.02 }));
-    g.add(box(0.86, 0.9, 0.05, '#e9dcc6', 0, 0.56, 0, { r: 0.02 }));
-    g.add(cbox(0.9, 0.06, 0.26, '#c99d77', 0, 0.44, 0.1, { r: 0.02 }));
-    const gears = [];
-    for (const [x, y, r, c] of [[-0.2, 1.14, 0.13, '#d9b46a'], [0.02, 1.02, 0.1, '#cfd6e0'], [0.22, 1.2, 0.09, '#d9b46a']]) {
-      const w = group(x, y, 0.05);
-      w.add(cyl(r, r, 0.05, mat(c, { rough: 0.3, metal: 0.5 }), 0, -0.025, 0, { seg: 10, rx: Math.PI / 2 }));
-      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; w.add(cbox(0.05, 0.05, 0.05, c, Math.cos(a) * (r + 0.02), Math.sin(a) * (r + 0.02), 0, { r: 0.01, rz: a })); }
-      g.add(w); gears.push(w);
-    }
-    g.add(cbox(0.05, 0.3, 0.04, '#cfd6e0', -0.26, 0.66, 0.05, { r: 0.015, rz: 0.2 }));
-    g.add(cbox(0.12, 0.08, 0.04, '#cfd6e0', -0.29, 0.84, 0.05, { r: 0.02, rz: 0.2 }));
-    g.add(cbox(0.04, 0.28, 0.04, '#a67c58', 0.24, 0.66, 0.05, { r: 0.012 }));
-    g.add(cbox(0.16, 0.09, 0.07, '#8a8f9c', 0.24, 0.83, 0.05, { r: 0.02 }));
-    for (const [x, c] of [[-0.26, '#e8425e'], [-0.06, '#7fc4f5'], [0.14, '#ffd76a']]) g.add(cbox(0.14, 0.14, 0.14, c, x, 0.5, 0.12, { r: 0.04 }));
-    g.userData.tick = (t) => gears.forEach((w, i) => { w.rotation.z = t * (i % 2 ? -1.2 : 0.9); });
-    return g;
-  },
-  // 花格屏风：三扇，木框里是镂空的格子和一片浅色纱
-  n_screen() {
-    const g = group();
-    const PW = 0.52, HH = 1.86, FR = '#a67c58', LAT = '#c99d77';
-    const panel = () => {
-      const p = group();
-      for (const x of [0, PW]) p.add(box(0.055, HH, 0.055, FR, x, 0, 0, { r: 0.018 }));
-      for (const y of [0.1, 0.62, HH - 0.03]) p.add(cbox(PW, 0.055, 0.05, FR, PW / 2, y, 0, { r: 0.015 }));
-      p.add(cbox(PW - 0.06, 0.46, 0.028, '#f6e6d0', PW / 2, 0.36, 0, { r: 0.008 }));
-      p.add(cbox(0.13, 0.13, 0.034, '#e8425e', PW / 2, 0.36, 0, { r: 0.02, rz: Math.PI / 4 }));
-      p.add(cbox(PW - 0.06, HH - 0.7, 0.014, mat('#fff8ee', { opacity: 0.62 }), PW / 2, (HH + 0.62) / 2 - 0.02, 0, { cast: false }));
-      for (const x of [PW / 3, (PW * 2) / 3]) p.add(cbox(0.022, HH - 0.7, 0.03, LAT, x, (HH + 0.62) / 2 - 0.02, 0, { cast: false }));
-      for (const y of [0.95, 1.28, 1.6]) p.add(cbox(PW - 0.06, 0.022, 0.03, LAT, PW / 2, y, 0, { cast: false }));
-      return p;
-    };
-    // 沿着折线一扇扇接起来，折角一正一反
-    let x = -0.95, z = 0.1;
-    [0.42, -0.42, 0.42, -0.42].forEach((ang) => {
-      const p = panel();
-      p.position.set(x, 0, z);
-      p.rotation.y = ang;
-      g.add(p);
-      x += Math.cos(ang) * PW; z -= Math.sin(ang) * PW;
-    });
-    return g;
-  },
-  // 纸鹤玩偶：软乎乎的白色布纸鹤，腮上两点红晕
-  n_crane() {
-    const g = group(0, 0.13, 0);
-    g.add(cbox(0.56, 0.3, 0.34, '#ffffff', 0, 0.02, 0, { r: 0.13 }));
-    g.add(cbox(0.16, 0.44, 0.16, '#ffffff', 0.26, 0.2, 0, { r: 0.07, rz: -0.5 }));
-    g.add(cbox(0.2, 0.18, 0.18, '#ffffff', 0.42, 0.54, 0, { r: 0.07 }));
-    g.add(cbox(0.14, 0.06, 0.07, '#ffd76a', 0.56, 0.6, 0, { r: 0.02 }));
-    g.add(cbox(0.14, 0.34, 0.12, '#f3f0ea', -0.3, 0.22, 0, { r: 0.05, rz: 0.6 }));
-    for (const sz of [-1, 1]) {
-      g.add(cbox(0.34, 0.07, 0.3, '#f3f0ea', -0.02, 0.24, sz * 0.26, { r: 0.03, rx: -sz * 0.5 }));
-      g.add(cbox(0.03, 0.03, 0.02, '#5b4a48', 0.47, 0.64, sz * 0.095, { r: 0.01, ...ns }));
-      g.add(cbox(0.05, 0.03, 0.02, '#ffb3cb', 0.42, 0.58, sz * 0.095, { r: 0.01, ...ns }));
-    }
-    const w = group(); w.add(g);
-    return w;
-  },
-  // 诺诺伊的工作台：台钳、图纸、台灯和一只修到一半的小纸鹤
-  n_bench() {
-    const g = group();
-    g.add(box(1.8, 0.1, 0.8, '#c99d77', 0, 0.74, 0, { r: 0.03 }));
-    for (const [x, z] of [[-0.8, 0.3], [0.8, 0.3], [-0.8, -0.3], [0.8, -0.3]]) g.add(box(0.1, 0.76, 0.1, '#a67c58', x, 0, z, { r: 0.03 }));
-    g.add(box(1.5, 0.06, 0.6, '#b3855f', 0, 0.2, 0, { r: 0.02 }));
-    g.add(box(0.4, 0.26, 0.4, '#3d4f7a', -0.5, 0.26, 0, { r: 0.05 }));
-    g.add(cbox(0.6, 0.02, 0.44, '#cfe6fb', 0.1, 0.845, 0.04, { r: 0.008, ry: 0.15 }));
-    for (const [x, z, w] of [[0.02, 0.0, 0.3], [0.12, 0.1, 0.2], [0.2, -0.08, 0.24]]) g.add(cbox(w, 0.006, 0.012, '#ffffff', x, 0.858, z, { ry: 0.15, ...ns }));
-    g.add(cbox(0.2, 0.14, 0.16, '#8a8f9c', -0.68, 0.84, 0.18, { r: 0.03 }));
-    g.add(cbox(0.06, 0.1, 0.24, '#5b6272', -0.68, 0.98, 0.18, { r: 0.02 }));
-    g.add(cyl(0.08, 0.1, 0.04, '#e8425e', 0.68, 0.84, -0.2, { seg: 10 }));
-    g.add(cbox(0.03, 0.4, 0.03, '#e8425e', 0.68, 0.88, -0.2, { rz: 0.3 }));
-    g.add(cbox(0.2, 0.08, 0.14, '#e8425e', 0.58, 1.26, -0.2, { r: 0.04, rz: 0.3 }));
-    g.add(cbox(0.12, 0.03, 0.1, glow('#fff3c4', '#ffd76a', 0.6, 2.2), 0.56, 1.22, -0.2, { r: 0.01, ...ns }));
-    g.add(cbox(0.26, 0.08, 0.12, '#ffffff', -0.2, 0.86, -0.18, { r: 0.03 }));
-    g.add(cbox(0.14, 0.04, 0.04, '#ffffff', -0.06, 0.94, -0.18, { r: 0.012, rz: 0.7 }));
-    g.add(cbox(0.12, 0.012, 0.22, '#ffffff', -0.2, 0.91, -0.18, { r: 0.006 }));
-    const gm = mat('#d9b46a', { rough: 0.3, metal: 0.5 });
-    for (const [x, z] of [[0.36, 0.24], [0.5, 0.16]]) g.add(cyl(0.07, 0.07, 0.03, gm, x, 0.84, z, { seg: 8 }));
-    return g;
-  },
-  // 拼布懒人沙发：一只大大的豆袋，几块不同花色的布拼起来
-  n_bean() {
-    const g = group(0, 0.2, 0);
-    g.add(cbox(1.1, 0.4, 1.0, '#ffd0de', 0, 0, 0, { r: 0.18 }));
-    g.add(cbox(1.0, 0.56, 0.5, '#ffc2d6', 0, 0.26, -0.3, { r: 0.2 }));
-    g.add(cbox(0.5, 0.06, 0.46, '#cfe6fb', -0.24, 0.38, 0.16, { r: 0.03 }));
-    g.add(cbox(0.46, 0.06, 0.46, '#ffe9a8', 0.26, 0.38, 0.16, { r: 0.03 }));
-    g.add(cbox(0.42, 0.06, 0.26, '#c9ecd2', -0.2, 0.55, -0.3, { r: 0.03 }));
-    g.add(cbox(0.4, 0.06, 0.26, '#ffffff', 0.24, 0.55, -0.3, { r: 0.03 }));
-    g.add(cbox(0.34, 0.3, 0.14, '#fff6ea', 0.0, 0.48, -0.08, { r: 0.1, rx: -0.3 }));
-    g.add(cbox(0.1, 0.1, 0.02, '#e8425e', 0, 0.5, 0.0, { r: 0.02, rz: 0.78, rx: -0.3 }));
-    const w = group(); w.add(g);
-    return w;
-  },
-});
-
-// 新增的庭院与室内家具：保持 1～2 格占地，模型轮廓留出正面通道，避免扩建后再次堵门。
-Object.assign(DECOR_BUILD, {
-  hammock() {
-    const g = group();
-    for (const x of [-0.78, 0.78]) {
-      g.add(box(0.12, 1.42, 0.12, WOOD_D, x, 0.68, 0, { r: 0.04 }));
-      g.add(cbox(0.34, 0.1, 0.34, '#ffd0de', x, 1.42, 0, { r: 0.05 }));
-    }
-    const cloth = cbox(1.32, 0.12, 0.5, '#ffb3cb', 0, 0.78, 0, { r: 0.14, rz: -0.06 });
-    g.add(cloth);
-    for (const x of [-0.68, 0.68]) g.add(cbox(0.05, 0.08, 0.08, '#ffffff', x, 1.12, 0, { r: 0.02 }));
-    return g;
-  },
-  pond() {
-    const g = group();
-    g.add(box(1.86, 0.12, 1.86, '#c9a27a', 0, 0.03, 0, { r: 0.16 }));
-    g.add(cbox(1.56, 0.06, 1.42, mat('#9be0f0', { rough: 0.12, opacity: 0.9 }), 0, 0.14, 0, { r: 0.34, cast: false, receive: false }));
-    for (const [x, z, s] of [[-0.45, -0.18, 0.24], [0.35, 0.36, 0.2], [0.5, -0.45, 0.16]]) {
-      const leaf = cbox(s, 0.035, s, '#8fd694', x, 0.19, z, { r: s * 0.35, ry: 0.35, cast: false });
-      g.add(leaf);
-    }
-    g.add(cbox(0.12, 0.36, 0.12, '#72c58a', -0.42, 0.34, 0.32, { r: 0.05 }), cbox(0.22, 0.16, 0.22, '#ffd0de', -0.42, 0.56, 0.32, { r: 0.12 }));
-    return g;
-  },
-  garden_table() {
-    const g = group();
-    g.add(cyl(0.72, 0.72, 0.12, '#d2a67e', 0, 0.8, 0, { seg: 18 }), cyl(0.16, 0.16, 0.78, WOOD_D, 0, 0.4, 0, { seg: 12 }));
-    for (const [x, z] of [[-0.72, -0.72], [0.72, -0.72], [-0.72, 0.72], [0.72, 0.72]]) {
-      const c = DECOR_BUILD.chair(); c.position.set(x, 0, z); c.scale.setScalar(0.82); g.add(c);
-    }
-    g.add(cbox(0.22, 0.16, 0.22, '#ffb3cb', 0, 0.93, 0, { r: 0.06 }), cbox(0.14, 0.22, 0.14, '#9be0f0', 0, 1.08, 0, { r: 0.05 }));
-    return g;
-  },
-  wardrobe() {
-    const g = group();
-    // box 的 y 是底部高度，门板/装饰的 y 是中心高度。
-    g.add(box(1.74, 2.55, 0.58, '#fff6ea', 0, 0, 0, { r: 0.08 }), cbox(1.58, 2.18, 0.08, '#ffd0de', 0, 1.28, -0.31, { r: 0.03, cast: false }));
-    g.add(cbox(0.04, 2.2, 0.05, '#f2a0bb', 0, 1.27, -0.36, { r: 0.01 }), cbox(0.08, 0.08, 0.08, '#ffd76a', -0.18, 1.26, -0.4, { r: 0.03 }), cbox(0.08, 0.08, 0.08, '#ffd76a', 0.18, 1.26, -0.4, { r: 0.03 }));
-    g.add(cbox(0.66, 0.18, 0.04, '#ffffff', 0, 2.05, -0.4, { r: 0.02, cast: false }), cbox(0.18, 0.3, 0.04, '#b9a4f2', -0.42, 1.18, -0.4, { r: 0.02, cast: false }), cbox(0.18, 0.28, 0.04, '#9fe0c5', 0.42, 1.2, -0.4, { r: 0.02, cast: false }));
-    return g;
-  },
-  ottoman() {
-    const g = group();
-    g.add(cbox(0.78, 0.42, 0.72, '#cfe6fb', 0, 0.28, 0, { r: 0.17 }), cbox(0.58, 0.09, 0.56, '#ffd0de', 0, 0.5, -0.02, { r: 0.14 }));
-    for (const [x, z] of [[-0.25, -0.2], [0.25, -0.2], [-0.25, 0.2], [0.25, 0.2]]) g.add(cbox(0.08, 0.12, 0.08, '#ffffff', x, 0.05, z, { r: 0.03 }));
-    return g;
-  },
-  sideboard() {
-    const g = group();
-    g.add(box(1.8, 0.78, 0.6, '#fff6ea', 0, 0.38, 0, { r: 0.06 }), box(1.9, 0.1, 0.68, '#ffd0de', 0, 0.82, 0, { r: 0.04 }));
-    for (const x of [-0.62, 0, 0.62]) {
-      g.add(box(0.48, 0.52, 0.05, '#ffffff', x, 0.38, -0.33, { r: 0.025, cast: false }), cbox(0.06, 0.06, 0.04, '#ffd76a', x, 0.4, -0.38, { r: 0.02 }));
-    }
-    g.add(cbox(0.34, 0.16, 0.28, '#b9a4f2', -0.48, 0.96, 0, { r: 0.06 }), cbox(0.22, 0.24, 0.22, '#9fe0c5', 0.12, 1.0, 0, { r: 0.05 }), cbox(0.18, 0.2, 0.18, '#ffb3cb', 0.48, 0.98, 0, { r: 0.05 }));
-    return g;
-  },
-  // 甜心蜂箱（I2）：奶油黄圆角层叠木箱与蜂蜜滴落装饰，带两只轻盈环绕的小蜜蜂
-  beehive() {
-    const g = group();
-    for (const [x, z] of [[-0.24, -0.2], [0.24, -0.2], [-0.24, 0.2], [0.24, 0.2]]) g.add(box(0.08, 0.28, 0.08, WOOD_D, x, 0, z, { r: 0.02 }));
-    g.add(box(0.68, 0.32, 0.58, '#fff4d2', 0, 0.24, 0, { r: 0.08 }));
-    g.add(box(0.62, 0.3, 0.54, '#ffe596', 0, 0.54, 0, { r: 0.08 }));
-    g.add(cbox(0.76, 0.16, 0.66, '#f6b94e', 0, 0.88, 0, { r: 0.07 }));
-    g.add(cbox(0.16, 0.16, 0.06, '#5b4232', 0, 0.44, 0.28, { r: 0.07 }));
-    g.add(cbox(0.24, 0.06, 0.14, WOOD, 0, 0.33, 0.32, { r: 0.02 }));
-    const bees = [-1, 1].map((s, i) => {
-      const b = group(s * 0.38, 0.95 + i * 0.14, 0.18);
-      b.add(cbox(0.11, 0.08, 0.08, '#ffd24f', 0, 0, 0, { r: 0.035 }));
-      b.add(cbox(0.03, 0.085, 0.085, '#4a3b32', 0, 0, 0, { r: 0.01 }));
-      b.add(cbox(0.05, 0.04, 0.13, WHITE, 0, 0.05, 0, { r: 0.015, ...ns }));
-      g.add(b);
-      return b;
-    });
-    g.userData.tick = (t) => bees.forEach((b, i) => {
-      const a = t * 2.2 + i * Math.PI;
-      b.position.set(Math.cos(a) * 0.38, 0.96 + Math.sin(t * 4 + i) * 0.06, Math.sin(a) * 0.34);
-      b.rotation.y = -a;
-    });
-    return g;
-  },
-  // 大喵稻草人（I2）：戴草帽、穿背带裤的圆角方块大喵守护者
-  scarecrow() {
-    const g = group();
-    g.add(cyl(0.28, 0.32, 0.08, WOOD_D, 0, 0, 0, { seg: 14 }));
-    g.add(box(0.09, 1.35, 0.09, WOOD, 0, 0.06, 0, { r: 0.03 }));
-    g.add(cbox(0.92, 0.08, 0.08, WOOD, 0, 0.92, 0, { r: 0.03 }));
-    g.add(cbox(0.46, 0.44, 0.32, '#8fb8ed', 0, 0.78, 0, { r: 0.12 }));
-    g.add(cbox(0.52, 0.22, 0.24, '#ff9fbd', 0, 0.94, 0, { r: 0.08 }));
-    g.add(cbox(0.44, 0.38, 0.38, '#fffaf2', 0, 1.24, 0, { r: 0.14 }));
-    for (const sx of [-1, 1]) {
-      g.add(frustum(0.03, 0.14, 0.14, '#f6c85f', sx * 0.15, 1.44, 0, { sz: 0.6 }));
-      g.add(cbox(0.05, 0.03, 0.02, '#4a3b32', sx * 0.1, 1.26, 0.195, { r: 0.01, ...ns }));
-      g.add(cbox(0.06, 0.03, 0.02, '#ffb3cb', sx * 0.15, 1.2, 0.195, { r: 0.01, ...ns }));
-    }
-    g.add(cyl(0.38, 0.42, 0.06, '#f2cc76', 0, 1.42, 0, { seg: 16 }));
-    g.add(cyl(0.22, 0.25, 0.16, '#f2cc76', 0, 1.48, 0, { seg: 16 }));
-    g.add(cyl(0.23, 0.255, 0.04, '#e84868', 0, 1.49, 0, { seg: 16 }));
-    return g;
-  },
-  // 青苔汀步石（J2）：自然错落的圆润石板配嫩绿青苔，under 层可走人可叠放
-  step_moss() {
-    const g = group();
-    g.add(cbox(0.56, 0.045, 0.44, STONE, -0.08, 0.022, -0.06, { r: 0.14, ry: 0.2, ...ns }));
-    g.add(cbox(0.38, 0.04, 0.32, STONE_D, 0.18, 0.02, 0.18, { r: 0.11, ry: -0.35, ...ns }));
-    g.add(cbox(0.18, 0.05, 0.14, LEAF, -0.22, 0.03, 0.12, { r: 0.05, ...ns }));
-    g.add(cbox(0.14, 0.045, 0.12, LEAF_L, 0.22, 0.028, -0.14, { r: 0.04, ...ns }));
-    return g;
-  },
-  // 大喵圆绒垫（J2，1×1）
-  rug_cat() {
-    const g = group();
-    g.add(cyl(0.44, 0.44, 0.03, '#fff6e4', 0, 0, 0, { seg: 20, ...ns }));
-    g.add(cyl(0.38, 0.38, 0.034, '#ffe5a3', 0, 0.002, 0, { seg: 20, ...ns }));
-    for (const sx of [-1, 1]) {
-      g.add(cbox(0.16, 0.032, 0.16, '#f6c85f', sx * 0.26, 0.016, -0.28, { r: 0.05, ry: sx * 0.35, ...ns }));
-      g.add(cbox(0.08, 0.036, 0.05, '#ff9fbd', sx * 0.18, 0.019, 0.06, { r: 0.02, ...ns }));
-    }
-    return g;
-  },
-  // 云朵长绒毯（J2，2×1）
-  rug_cloud() {
-    const g = group();
-    g.add(cbox(1.76, 0.03, 0.84, '#d8eeff', 0, 0.015, 0, { r: 0.26, ...ns }));
-    g.add(cbox(1.52, 0.035, 0.64, WHITE, 0, 0.019, 0, { r: 0.22, ...ns }));
-    for (const x of [-0.46, 0, 0.46]) g.add(cbox(0.46, 0.038, 0.46, '#fffaf4', x, 0.021, 0, { r: 0.18, ...ns }));
-    return g;
-  },
-  // 花瓣茶几毯（J2，2×2）
-  rug_petal() {
-    const g = group();
-    g.add(cbox(1.82, 0.028, 1.82, '#ffd6e5', 0, 0.014, 0, { r: 0.36, ...ns }));
-    g.add(cbox(1.48, 0.032, 1.48, '#fff3f7', 0, 0.018, 0, { r: 0.28, ...ns }));
-    g.add(cyl(0.32, 0.32, 0.036, '#ffe27a', 0, 0.002, 0, { seg: 18, ...ns }));
-    return g;
-  },
-  // 樱花编织大毯（J2，3×3）
-  rug_sakura() {
-    const g = group();
-    g.add(cbox(2.82, 0.028, 2.82, '#ffc2d6', 0, 0.014, 0, { r: 0.32, ...ns }));
-    g.add(cbox(2.48, 0.032, 2.48, '#fff7fa', 0, 0.017, 0, { r: 0.24, ...ns }));
-    g.add(cbox(1.68, 0.035, 1.68, '#ffe6ef', 0, 0.019, 0, { r: 0.18, ...ns }));
-    for (const [x, z] of [[-0.95, -0.95], [0.95, -0.95], [-0.95, 0.95], [0.95, 0.95]]) {
-      g.add(cbox(0.24, 0.038, 0.24, '#ff8fb1', x, 0.021, z, { r: 0.08, ry: Math.PI / 4, ...ns }));
-    }
-    return g;
-  },
-  // 玻璃插花瓶（J3，1×1）：通透圆角玻璃瓶 + 原木小底座 + 可切换插花
-  flower_vase() {
-    const g = group();
-    g.add(cyl(0.26, 0.28, 0.06, WOOD, 0, 0, 0, { seg: 16 }));
-    const glass = mat('#d8f2ff', { rough: 0.15, opacity: 0.72, transparent: true });
-    g.add(cyl(0.18, 0.22, 0.34, glass, 0, 0.06, 0, { seg: 16 }));
-    g.add(cyl(0.12, 0.18, 0.14, glass, 0, 0.4, 0, { seg: 16 }));
-    g.add(torus(0.12, 0.025, '#ffffff', 0, 0.54, 0, { rx: Math.PI / 2 }));
-    const holder = group(0, 0.18, 0);
-    holder.name = 'vase-flower-holder';
-    holder.add(vaseBouquet('rose'));
-    g.add(holder);
-    return g;
-  },
-  // 回忆画架（J3，1×1）：原木三角画架 + 暖暖小镇风景相框（支持切换画作主题）
-  photo_frame() {
-    const g = group();
-    for (const sx of [-1, 1]) g.add(box(0.06, 1.38, 0.06, WOOD_D, sx * 0.26, 0, 0.08, { r: 0.02, rz: -sx * 0.08, rx: -0.14 }));
-    g.add(box(0.06, 1.32, 0.06, WOOD_D, 0, 0, -0.24, { r: 0.02, rx: 0.24 }));
-    g.add(cbox(0.72, 0.06, 0.12, WOOD, 0, 0.58, 0.14, { r: 0.02 }));
-    const canvas = group(0, 0.92, 0.08);
-    canvas.name = 'frame-canvas';
-    canvas.rotation.x = -0.14;
-    canvas.add(cbox(0.68, 0.56, 0.06, '#fff8ee', 0, 0, 0, { r: 0.04 }));
-    const sky = cbox(0.58, 0.46, 0.02, '#bfe6ff', 0, 0, 0.032, { r: 0.02, ...ns });
-    sky.name = 'frame-sky';
-    const hill = cbox(0.56, 0.18, 0.025, '#98de9b', 0, -0.13, 0.036, { r: 0.02, ...ns });
-    hill.name = 'frame-hill';
-    const sun = cbox(0.14, 0.14, 0.03, '#ffe066', 0.16, 0.1, 0.04, { r: 0.05, ...ns });
-    sun.name = 'frame-sun';
-    canvas.add(sky, hill, sun);
-    g.add(canvas);
-    return g;
-  },
-});
-
-// 巨大作物摆件共用成熟作物模型，缩放只发生在摆件本身，不复制纹理或材质。
-for (const cropId of ['pumpkin', 'sunflower', 'rose', 'moonflower']) DECOR_BUILD['giant_' + cropId] = () => {
-  const g = group();
-  const base = cbox(0.72, 0.12, 0.72, '#d2a67e', 0, 0.06, 0, { r: 0.08 });
-  const crop = cropModel(cropId, 3);
-  crop.position.y = 0.08;
-  crop.scale.setScalar(2.45);
-  g.add(base, crop);
-  g.userData.giantCrop = cropId;
-  return g;
+  ...HOUSE_FURNITURE_BUILD,
 };
 
 export function buildDecor(id) {
-  const g = id.startsWith('yard_') ? buildYardBuilding(id) : (HOUSE_FURNITURE_BUILD[id] || DECOR_BUILD[id])();
+  const baseId=FABRIC_DECOR_MAP[id]||id;
+  const g = baseId.startsWith('yard_') ? buildYardBuilding(baseId) : (HOUSE_FURNITURE_BUILD[baseId] || DECOR_BUILD[baseId])();
+  if(baseId==='rug'||baseId==='picnic') {
+    const plane=new THREE.Mesh(new THREE.PlaneGeometry(baseId==='rug'?2.4:1.84,baseId==='rug'?1.4:1.84),new THREE.MeshStandardMaterial({color:'#fff8ee',roughness:1,side:THREE.DoubleSide}));
+    plane.rotation.x=-Math.PI/2;plane.position.y=baseId==='rug'?0.085:0.065;plane.name='dye-textile-surface';plane.visible=false;g.add(plane);
+    if(baseId==='rug')for(const child of g.children)if(child!==plane&&child.position.y>0.04)child.name='dye-textile-detail';
+  }
+  g.userData.fabricDefault=dyeDecorPreset(id);
+  if(g.userData.fabricDefault)applyDecorFabric(g,{id});
   g.userData.decorId = id;
   g.userData.applyVariant = (entry) => applyDecorVariant(g, entry);
-  return g;
-}
-
-const VASE_TONES = {
-  daisy: ['#ffffff', '#ffd34e'],
-  tulip: ['#ff8fb1', '#ff5d88'],
-  lavender: ['#b9a4f2', '#957be3'],
-  rose: ['#f2546b', '#ffd6e2'],
-  sunflower: ['#ffd24f', '#7a4d2b'],
-  wreath: ['#ff9fbd', '#ffe27a'],
-};
-function vaseBouquet(kind = 'rose') {
-  const [c1, c2] = VASE_TONES[kind] || VASE_TONES.rose;
-  const g = group();
-  for (const [dx, dz, hgt, col] of [[-0.06, 0.03, 0.42, c1], [0.06, -0.03, 0.46, c2], [0, 0.05, 0.38, c1]]) {
-    g.add(box(0.035, hgt, 0.035, LEAF_D, dx, 0, dz, { r: 0.01 }));
-    g.add(cbox(0.14, 0.12, 0.14, col, dx, hgt + 0.04, dz, { r: 0.05 }));
-  }
   return g;
 }
 
@@ -1756,21 +1052,26 @@ function vaseBouquet(kind = 'rose') {
 const SWATCH_HEX = [null, '#ff9fbd', '#8fd6b8'];
 export function applyDecorVariant(root, entry) {
   if (!root || !entry) return;
+  if(applyDecorFabric(root,entry))return;
   if (entry.id === 'flower_vase' && entry.flower) {
     let holder = null;
     root.traverse((n) => { if (n.name === 'vase-flower-holder') holder = n; });
-    if (holder && VASE_TONES[entry.flower] && holder.userData.flowerId !== entry.flower) {
+    const fKey = `${entry.flower}:${entry.flower2 || ''}:${entry.vasePlace || 'low'}`;
+    if (holder && VASE_TONES[entry.flower] && holder.userData.flowerId !== fKey) {
       holder.clear();
-      holder.add(vaseBouquet(entry.flower));
-      holder.userData.flowerId = entry.flower;
+      holder.add(vaseBouquet(entry.flower, entry.flower2 || ''));
+      holder.scale.y = entry.vasePlace === 'high' ? 1.18 : 1.0;
+      holder.userData.flowerId = fKey;
     }
   }
-  if (entry.id === 'photo_frame' && entry.photo !== undefined) {
+  if ((entry.id === 'photo_frame' || entry.id === 'easel') && (entry.photo !== undefined || entry.frameBorder)) {
     const theme = PHOTO_THEMES[photoThemeIndex(entry.photo)];
-    if (theme) root.traverse((n) => {
-      if (n.name === 'frame-sky') n.material = mat(theme.sky, { rough: 0.6 });
-      if (n.name === 'frame-hill') n.material = mat(theme.hill, { rough: 0.6 });
-      if (n.name === 'frame-sun') n.material = mat(theme.sun, { emissive: theme.sun, ei: 0.35 });
+    const borderHex = entry.frameBorder === 'gold' ? '#e5b84b' : entry.frameBorder === 'wood' ? '#8c6239' : '#fff8ee';
+    root.traverse((n) => {
+      if (theme && n.name === 'frame-sky') n.material = mat(theme.sky, { rough: 0.6 });
+      if (theme && n.name === 'frame-hill') n.material = mat(theme.hill, { rough: 0.6 });
+      if (theme && n.name === 'frame-sun') n.material = mat(theme.sun, { emissive: theme.sun, ei: 0.35 });
+      if (borderHex && n.name === 'frame-border') n.material = mat(borderHex, { rough: entry.frameBorder === 'gold' ? 0.3 : 0.7, metal: entry.frameBorder === 'gold' ? 0.4 : 0.05 });
     });
   }
   const swatchIdx = Number(entry.swatch || 0);
@@ -1839,6 +1140,7 @@ export function shopRecycle() {
     mk.add(b);
   }
   g.add(mk);
+  g.userData.rotor = mk;
   g.userData.tick = (t) => (mk.rotation.z = -t * 0.8);
   return g;
 }

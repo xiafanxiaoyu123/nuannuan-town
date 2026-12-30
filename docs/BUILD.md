@@ -1,109 +1,86 @@
-# 构建与运行
+# 从源码运行 4.1.0
 
-## 网页开发环境
+[返回首页](../README.md)　·　[账号与联机](ACCOUNT_SERVICE.md)　·　[玩家下载](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/tag/v4.1.0)
 
-- Node.js 24 或更高版本（共享纯数据校验需要同步加载 ESM）。
-- npm；Three.js 的精确安装版本由根目录 `package-lock.json` 锁定为 0.170.0。
-- 构建静态目录另需 Python 3，使用标准库，无需安装 Python 依赖包。
-- 支持 WebGL 的现代浏览器。
+想直接玩可以用 Release 的安装包。这里介绍开发用的本地版。它有独立的应用标识和数据目录，默认不连接玩家版账号、支付和资源更新服务。构建结果与玩家包的哈希不同。
+
+## 浏览器中运行
+
+使用 Node.js 24 或更高版本和随附的 npm。第一次安装会下载依赖。请在有写权限的新目录中执行命令。Windows 推荐较短的英文路径，便于后续编译 Android。
 
 ```sh
+git clone --branch v4.1.0 --depth 1 https://github.com/xiafanxiaoyu123/nuannuan-town.git
+cd nuannuan-town
 npm ci
-npm run check
 npm test
-npm run qa:backend
 npm start
 ```
 
-`npm start` 默认监听 `127.0.0.1:5173`。`PORT`、`HOST` 可调整端口和监听地址。本机 5173 端口默认自由试玩；`?sandbox=0` 或独立 `?slot=名称` 用于正常进度。不同试玩模式使用独立的存档键，已有正常存档不会被自由试玩覆盖。
+在浏览器打开 [本地小镇](http://127.0.0.1:5173/)。在这个开发地址默认进入自由试玩。需要体验常规进度或本机账号时，打开 [常规模式](http://127.0.0.1:5173/?sandbox=0)。试玩和常规进度使用不同的存档。停止服务按 Ctrl+C。
 
-源码同时包含 CommonJS 服务端和浏览器 ES Module；根目录没有统一的 `type` 声明，请保留这种组织方式，避免将一侧错误地按另一种模块类型解释。
+服务首次启动会创建 SQLite 数据文件。开始前请确认没有继承其他环境的数据库、管理员或支付配置。若要指定自己的测试目录，请参阅[账号服务说明](ACCOUNT_SERVICE.md)。根目录的 `launch.bat` 可在 Windows 安装完依赖后启动同一服务。
 
-## 静态网页构建
+## 构建游戏
 
-```sh
-npm run build
-python -m http.server 5173 --bind 127.0.0.1 --directory dist
-```
+额外安装 Python 3.12，确保 Windows 可运行 `python`，其他平台可运行 `python3`。也可将 `PYTHON` 指向解释器的绝对路径。
 
-构建会重建仓库自己的 `dist/`，包含 `index.html`、`js/`、`css/`、实际用到的 `vendor/three/` 模块、项目许可证和 Three.js 许可证。不要将自有文件放入 `dist/`。预览命令启动的静态服务器没有账号 API；它适合检查离线玩法和部署后的资源路径。
-
-根目录的 `server.js` 需要 `server/` 模块，因此不能将它单独复制进 `dist/` 运行。部署纯静态版本时使用静态托管；需要账号服务时独立部署 API，并将 `/api/` 反向代理到它。
-
-## 可选账号与云存档服务
-
-```sh
-npm run start:api
-```
-
-独立 API 默认监听 `127.0.0.1:3000`。服务使用 Node.js 内置 `node:sqlite`，某些 Node.js 版本会显示实验性提示；这不是第三方 SQLite 模块安装失败。
-
-| 环境变量 | 用途 |
+| 命令 | 结果 |
 | --- | --- |
-| `API_PORT` / `PORT` | 独立 API 端口；`API_PORT` 优先 |
-| `DATA_DIR` | SQLite 及服务数据目录，默认仓库内 `data/` |
-| `AUTH_DB` | 可选的数据库完整路径 |
-| `APP_ORIGINS` | 允许带凭据访问 API 的精确 Origin 白名单，以逗号分隔 |
-| `COOKIE_SECURE` | HTTPS 服务设为 `1`；本机 HTTP 开发保留默认值 |
-| `ADMIN_API_TOKEN` | 自行生成的管理员令牌；未配置时管理入口关闭 |
-| `ADMIN_PUBLIC_ORIGIN` | 自己的管理台公开 Origin |
-| `PUBLIC_FREE_ENTITLEMENTS` | `0` 关闭默认免费权益；其他值默认开启，已有运营配置以数据库为准 |
-| `TEST_AUTH_ENABLED` | 仅本地测试需要时显式设为 `1`，部署服务保持关闭 |
+| `npm run check` | 生成 TRTC 模块，检查版本、原生应用标识、依赖关系和 Node 脚本语法 |
+| `npm test` | 先执行检查，再测试存档、玩法检索、离线模式及使用临时数据库的本机服务 |
+| `npm run test:game` | 用内存测试存档运行 19 组专项检查，覆盖家具摆放、场景、判分、存档、大喵应援与抽签等。试玩隔离检查会写入并覆盖 `output/local-play-isolation/report.json`。Node 的 VM 模块可能显示实验功能提示 |
+| `npm run build` | 先运行测试，再生成 ESM、网页单文件和可自托管的静态网页，按清单逐个核对文件 |
+| `npm run build:hosts` | 额外把 ESM 资源放入 Android 需要的 `dist/` 和桌面端的 `desktop/dist/` |
 
-开发服务器同时承载网页和 API 时无需跨域。分别部署时，配置自己的域名、HTTPS、Origin 白名单及反向代理。不要把管理员令牌、支付密钥或数据库放入静态资源路径，也不要提交进 Git。
+构建完成会打印 `Local build` 所在目录，每次写入新的 `output/build-…/`。其中 `esm/` 是原生宿主加载的资源，`web/` 里有可直接打开的单文件和独立的 `site/`。自托管静态网页时请一起保留 `web/site/` 里的入口、资源清单、服务工作线程和带哈希的文件，入口是 `play.html`。根目录 `index.html` 是开发入口，需通过服务访问。
 
-浏览器在同源 `/api/` 使用账号接口。原生客户端必须配置自己的 API 地址；桌面支持 `--api-base=`、`NIKKI_API_BASE` 或自己的 `desktop/release-config.json`。Android 可在构建的入口中注入 `window.__NIKKI_API_BASE__`。发布副本默认不连接原项目的生产账号服务或更新服务。
+运行 `build:hosts` 前，请关闭占用旧目录的应用，并备份自行添加的文件。非空的生成目录中若缺少 `build-manifest.json`，构建会停止。若有清单，整个旧目录都会移到本次构建的 `previous/` 下，包括你加进去的文件。游戏资源请改 `js/`、`css/`、`assets/` 与根入口，然后重新构建。
 
-`server/*.env.example` 是支付适配器的变量说明。复制示例不等于支付开通；自行部署的支付、邮件管理及运营功能需要独立配置与验收。使用自己的数据库目录并定期备份；服务端存档使用修订号处理冲突，首次同步应由玩家选择本地或云端存档。
+玩家版和从源码构建的本地版使用各自的应用标识与默认存档目录。两版手动导出的照片可能保存在系统的同一个「暖暖的方块小镇」相册。
 
-## Windows 桌面版
+## Windows 桌面端
 
-需要 Windows、Python 3.12+、根目录的网页构建环境，以及桌面工程的 npm 依赖。桌面依赖由 `desktop/package-lock.json` 锁定。Windows 长路径入口由原生自包含启动器提供，构建依赖见 `requirements-windows-build.txt`；玩家无需安装 Python。
+在项目根目录执行。桌面依赖安装时需要能下载 Electron。
 
 ```sh
-npm ci
-npm run build
+npm run build:hosts
 npm --prefix desktop ci
-python -m pip install -r requirements-windows-build.txt
-python tools/exe_build.py
+npm --prefix desktop start
 ```
 
-ZIP 输出位于 `release/`，Windows x64 运行目录为日志中记录的独立系统临时目录。脚本重建 `desktop/dist/`，以新暂存目录构建并检查 EXE 的 Windows 完整性标签，避免源工作区低完整性标记被误判为路径问题。Electron 下载需要访问其发布源。此命令不进行 Windows 代码签名，也不上传或发布产物。
+桌面端使用 `app://game` 加载本机资源。开发版应用名为 `nikki-block-town-local`。没配置更新源时不会显示检查更新按钮。自托管账号使用 `desktop/release-config.example.json` 中的字段，详见[账号与联机](ACCOUNT_SERVICE.md)。不要把服务端凭据放进这个文件。
 
-完整解压后直接运行 `暖暖的方块小镇.exe`。原生入口支持中文、空格及长路径，并逐文件校验、原子准备运行包到 `%LOCALAPPDATA%/NikkiTown/Runtime/`，不要求玩家移动解压目录。保留 Electron 渲染沙箱、原应用名、`app://game` 来源、userData 位置与存档键。运行缓存只包含程序文件；坏缓存会隔离后重新校验准备，不迁移或删除玩家进度。分发时保留 `launcher-LICENSES.txt` 及 Electron 原有许可证。
+上面启动的是开发宿主。Release 的 Windows x64 下载已包含运行时和便携启动器，使用时请完整解压并保留运行库和许可文件。自行研究便携启动器时另需 Python 3.12 或更高版本和 `requirements-windows-build.txt` 中的依赖。
 
-Windows 强制低完整性标记会降低进程权限，并不是目录层数或中文兼容问题；应用不会通过提权或关闭整体沙箱绕过系统安全策略。专项 Node 检查入口 `tools/qa/windows_packaged_startup.cjs <exe> <新证据目录>` 只用隔离游客资料；测试历史包可显式传入经审阅的 `--expected-stage-sha=` 指纹，不能以当前正在编辑的源码判断旧包。
+## Android 本地版
 
-客户端配置自己的资源更新清单、公钥和 API 地址后才能使用对应服务。更新私钥必须由部署者自行保存，不能加入仓库；清单和资源更新流程应在自己的环境独立验收。
-
-## Android
-
-需要 JDK 21、Android SDK（本工程 compile/target SDK 36）、Android 构建工具，以及 Capacitor 工程依赖。配置 `JAVA_HOME`、`ANDROID_HOME` 指向自己安装的 JDK 和 Android SDK。
+准备 JDK 21、Android SDK Platform 36、Build Tools 36、Platform Tools，设置好 `JAVA_HOME` 和 `ANDROID_HOME`。使用工程中的 Gradle 8.14.3 wrapper。首次编译需要访问 Gradle、Google Maven 和 Maven Central。应用支持 API 24 起的系统，横屏运行。
 
 ```sh
-npm ci
-npm run build
-npm --prefix apk ci
+npm run build:hosts
 cd apk
-npx cap sync android
-cd ..
-python tools/apk_build.py
+npm ci
+npx --no-install cap sync android
+cd android
 ```
 
-脚本会将 Android 工程复制到本项目的 `output/android-build/apk` 暂存目录，执行 Gradle `assembleDebug`，将结果复制为根目录 `暖暖的方块小镇.apk`。建议将仓库克隆到英文路径；也可用 `NIKKI_APK_WORK` 指定独立的英文暂存路径，路径中不要放需要保留的其他文件。脚本需要自己的 JDK/SDK 环境。
+在 Windows PowerShell 中执行
 
-此路径生成调试签名 APK。正式发布需使用自己的应用标识、签名密钥、发布配置，以及设备安装和更新验收。仓库不包含签名私钥或现成的正式发布 APK。
+```powershell
+.\gradlew.bat :app:assembleDebug
+```
 
-## 验证范围
+在 macOS 或 Linux 中执行
 
-`npm run check` 检查 JavaScript 语法、入口资源及游戏模块的导入闭包，避免模块拆分后漏提交依赖文件。`npm test` 运行选定的纯逻辑测试、存档隔离测试和每日订单存档回归，使用内存数据，不操作真实浏览器档案、生产数据库或支付服务。生成报告位于 `output/`，不应提交。
+```sh
+./gradlew :app:assembleDebug
+```
 
-2.1.14 的源码更新范围与开源副本的配置边界见 [更新记录](UPDATES.md)。
+输出为 `apk/android/app/build/outputs/apk/debug/app-debug.apk`。本地版显示为「暖暖的方块小镇（本地版）」，应用 ID 是 `com.nikkitown.blocktown.local`，由本机 Android 调试证书签名。它与 Release 玩家版分开安装，也不能替代玩家版进行覆盖升级。保留 Java 包和 Gradle namespace 对应的源码路径。首次构建和修改网页资源后都要同步 Capacitor。
 
-这些自动检查不能代替实际浏览器体验、移动端触摸测试、APK 安装、Windows 签名或线上部署验收。对自己的改动，至少验证启动、正常游玩、保存后刷新、存档导出与导入，再进行平台构建。
+## 常见问题
 
-## 当前维护入口
-
-`npm run check` 现在执行工程检查，覆盖共享存档校验闭包、资源、版本及循环依赖；保留旧检查为 `npm run check:source`。`npm run qa:backend` 执行 16 套隔离后端与存档回归。新增源码及安全配置契约见 [账号服务与存档说明](ACCOUNT_SERVICE.md)。
-
-`npm run build:esm` 和 `npm run build:web` 创建独立候选；`npm run build` 重建默认 `dist/`。可使用 `python tools/pack_three.py` 打开三端打包工具，工具不会部署或上传。公开版账号地址、资源更新与签名配置保持为空或关闭，需要自己配置服务；支付保持关闭。
+- **找不到 TRTC 或 Three.js**　先在根目录执行 `npm ci` 和 `npm run vendor`。这两个原始依赖由 npm 锁文件确定。
+- **在手机上看到旋转提示**　把设备横过来。竖屏期间会暂停游戏输入。
+- **两次打开看到不同进度**　先对照当前账号、试玩状态、存档位、协议、地址和端口。浏览器对不同来源使用独立存储，建议先导出备份再切换。
+- **刚改完源码，宿主还是旧画面**　执行 `npm run build:hosts`。Android 还需重新执行 `cap sync android` 和编译。

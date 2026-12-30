@@ -1,5 +1,5 @@
-import { THREE, cbox, cyl, frustum, torus, group, rboxGeo } from '../core/kit.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { THREE, cbox, cyl, frustum, torus, group, rboxGeo, mergeGeometries } from '../core/kit.js';
+
 import { normalizeMomoCloak } from './momo-cloaks.js';
 
 // 小配件用四棱台 / 低边圆柱，避免每颗珠子都带圆角方块的细分面。

@@ -308,7 +308,10 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       // Pass only the already validated value into the sandbox preload. The
       // preload must not read release-config.json or inherit a stale env value.
-      additionalArguments: [`--nikki-api-base=${encodeURIComponent(configuredApiBase())}`],
+      additionalArguments: [
+        `--nikki-api-base=${encodeURIComponent(configuredApiBase())}`,
+        ...(configuredUpdateUrl() ? ['--nikki-updates-configured'] : []),
+      ],
     },
   });
   mainWindow = win;

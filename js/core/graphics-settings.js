@@ -30,10 +30,98 @@ export function effectiveFpsLimit(settings, mobile) {
   return mobile && limit === 'unlimited' ? 'auto' : limit;
 }
 
+const QUALITY_PROFILES = Object.freeze({
+  desktop: Object.freeze({
+    low: Object.freeze({
+      dprCap: 1,
+      maxEdgePx: 4096,
+      hardDprCap: 3,
+      shadowEnabled: true,
+      shadowSize: 1024,
+      shadowHz: 20,
+      shadowAutoUpdate: true,
+      geoDetailHigh: false,
+      mobileLightMaterials: false,
+      postEffects: false,
+    }),
+    mid: Object.freeze({
+      dprCap: 2,
+      maxEdgePx: 4096,
+      hardDprCap: 3,
+      shadowEnabled: true,
+      shadowSize: 2048,
+      shadowHz: 20,
+      shadowAutoUpdate: true,
+      geoDetailHigh: true,
+      mobileLightMaterials: false,
+      postEffects: false,
+    }),
+    high: Object.freeze({
+      dprCap: 2,
+      maxEdgePx: 4096,
+      hardDprCap: 3,
+      shadowEnabled: true,
+      shadowSize: 2048,
+      shadowHz: 20,
+      shadowAutoUpdate: true,
+      geoDetailHigh: true,
+      mobileLightMaterials: false,
+      postEffects: true,
+    }),
+  }),
+  mobile: Object.freeze({
+    low: Object.freeze({
+      dprCap: 0.9,
+      maxEdgePx: 1120,
+      hardDprCap: 1.5,
+      shadowEnabled: false,
+      shadowSize: 512,
+      shadowHz: 8,
+      shadowAutoUpdate: false,
+      geoDetailHigh: false,
+      mobileLightMaterials: true,
+      postEffects: false,
+    }),
+    mid: Object.freeze({
+      dprCap: 1.1,
+      maxEdgePx: 1360,
+      hardDprCap: 1.6,
+      shadowEnabled: true,
+      shadowSize: 768,
+      shadowHz: 10,
+      shadowAutoUpdate: false,
+      geoDetailHigh: false,
+      mobileLightMaterials: true,
+      postEffects: false,
+    }),
+    high: Object.freeze({
+      dprCap: 1.4,
+      maxEdgePx: 1600,
+      hardDprCap: 1.8,
+      shadowEnabled: true,
+      shadowSize: 1024,
+      shadowHz: 15,
+      shadowAutoUpdate: false,
+      geoDetailHigh: true,
+      mobileLightMaterials: true,
+      postEffects: true,
+    }),
+  }),
+});
+
+export function resolveQualityProfile(quality, mobile) {
+  const tier = mobile ? QUALITY_PROFILES.mobile : QUALITY_PROFILES.desktop;
+  return tier[quality] || tier.mid;
+}
+
 export function resolveAntiAlias(settings, mobile, quality, maxSamples = 0) {
   const requested = normalizeGraphicsSettings(settings).antiAlias;
+  // 手机省电档禁止走后处理抗锯齿路径，保证零全屏离屏 Pass 开销。
+  if (mobile && quality === 'low') {
+    return { requested, mode: 'off', samples: 0, fallback: requested !== 'auto' && requested !== 'off' };
+  }
   const mode = requested === 'auto'
-    ? mobile ? 'off' : settings.perf?.aa === false ? 'off' : quality === 'high' ? 'msaa4' : 'native'
+    ? mobile ? (quality === 'high' ? 'msaa2' : 'off') : settings.perf?.aa === false ? 'off' : quality === 'high' ? 'msaa4' : 'native'
     : requested;
   if (!mode.startsWith('msaa')) return { requested, mode, samples: 0, fallback: false };
   const desired = mode === 'msaa4' ? 4 : 2;

@@ -1,4 +1,34 @@
-import { THREE } from '../core/kit.js';
+import { THREE, mergeStatic } from '../core/kit.js';
+
+const partMatrix=new THREE.Matrix4(),rootInverse=new THREE.Matrix4();
+// 同一件家具里材质相同的零件先并成一块，零件做得再细，每种材质也只提交一次。材质仍用原引用，开关灯和染色照常生效。
+// layout 只取几何、材质和相对位置，几把一样的椅子共用同一份合并几何。
+function mergedParts(root,parts,known,used){
+  if(parts.length<2 || parts.some(o=>o.renderOrder || o.layers.mask!==1))return null;
+  rootInverse.copy(root.matrixWorld).invert();
+  const layout=[],local=parts.map(o=>{
+    const matrix=new THREE.Matrix4().multiplyMatrices(rootInverse,o.matrixWorld);
+    layout.push(o.geometry.uuid,o.material.uuid,o.castShadow,o.receiveShadow);
+    for(const v of matrix.elements)layout.push(Math.round(v*1e4));
+    return matrix;
+  });
+  const key=layout.join();
+  let model=used.get(key)||known?.get(key);
+  if(!model){
+    model=new THREE.Group();
+    parts.forEach((o,i)=>{
+      const part=new THREE.Mesh(o.geometry,o.material);
+      part.castShadow=o.castShadow;part.receiveShadow=o.receiveShadow;part.userData=o.userData;
+      part.matrixAutoUpdate=false;part.matrix.copy(local[i]);model.add(part);
+    });
+    mergeStatic(model);
+  }
+  used.set(key,model);
+  return model.children;
+}
+function releaseMerged(models,kept){
+  for(const [key,model]of models)if(!kept?.has(key))for(const part of model.children)if(part.name==='static-merged')part.geometry.dispose();
+}
 
 // 只在同步绘制期间筛选场景根节点。parent、visible和游戏持有的原对象始终不变，
 // 绘制结束（包括异常）立即恢复完整列表，装修/拍照射线和季节登记仍操作真实模型。
@@ -32,7 +62,7 @@ export class ScenePerformance {
   }
   buildDecor(decor,sources){
     const previous=this.decorCaches.get(decor);if(previous)for(const b of previous.batches)b.dispose();
-    const buckets=new Map(),replaced=new Set();
+    const buckets=new Map(),replaced=new Set(),models=new Map();
     for(const rec of sources){
       const parts=[];let valid=true;rec.obj.updateWorldMatrix(true,true);
       rec.obj.traverse(o=>{
@@ -43,13 +73,16 @@ export class ScenePerformance {
       });
       if(!valid||!parts.length)continue;
       replaced.add(rec.obj);
-      for(const mesh of parts){
+      const merged=mergedParts(rec.obj,parts,previous?.models,models);
+      for(const mesh of merged||parts){
+        const world=merged?partMatrix.multiplyMatrices(rec.obj.matrixWorld,mesh.matrix):mesh.matrixWorld;
         // 分成约10米的小块，避免一个实例批次把整间屋外的家具都提交给GPU。
-        const cell=Math.floor(mesh.matrixWorld.elements[12]/10)+','+Math.floor(mesh.matrixWorld.elements[14]/10);
+        const cell=Math.floor(world.elements[12]/10)+','+Math.floor(world.elements[14]/10);
         const key=[cell,mesh.geometry.uuid,mesh.material.uuid,mesh.castShadow,mesh.receiveShadow,mesh.renderOrder,mesh.layers.mask].join('|');
-        if(!buckets.has(key))buckets.set(key,{mesh,matrices:[]});buckets.get(key).matrices.push(mesh.matrixWorld.clone());
+        if(!buckets.has(key))buckets.set(key,{mesh,matrices:[]});buckets.get(key).matrices.push(world.clone());
       }
     }
+    if(previous)releaseMerged(previous.models,models);
     const batches=[];
     for(const {mesh,matrices}of buckets.values()){
       const batch=new THREE.InstancedMesh(mesh.geometry,mesh.material,matrices.length);
@@ -57,7 +90,7 @@ export class ScenePerformance {
       batch.renderOrder=mesh.renderOrder;batch.layers.mask=mesh.layers.mask;
       matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));batch.computeBoundingBox();batch.computeBoundingSphere();batches.push(batch);
     }
-    const cache={sources,batches,replaced,revision:this.revision};this.decorCaches.set(decor,cache);return cache;
+    const cache={sources,batches,replaced,models,revision:this.revision};this.decorCaches.set(decor,cache);return cache;
   }
   furniture(decor){
     const cache=this.decorCaches.get(decor),entries=decor.entries;
@@ -108,5 +141,5 @@ export class ScenePerformance {
       this.renderDepth--;
     }
   }
-  dispose(){for(const cache of this.decorCaches.values())for(const batch of cache.batches)batch.dispose();this.decorCaches.clear();this.renderFrames.length=0;}
+  dispose(){for(const cache of this.decorCaches.values()){releaseMerged(cache.models);for(const batch of cache.batches)batch.dispose();}this.decorCaches.clear();this.renderFrames.length=0;}
 }

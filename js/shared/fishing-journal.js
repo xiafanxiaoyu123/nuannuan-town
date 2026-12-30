@@ -1,9 +1,10 @@
 // 石头的真实收线见闻：纯记录、文案与存档契约，不访问游戏或存储。
 import { FISH } from './fish-catalog.js';
+import { fishConditions } from './fish-conditions.js';
 
 const FISH_BY_ID = Object.fromEntries(FISH.map(f => [f.id, f]));
 const FOCUSES = {
-  steady: { title: '留意收线', detail: '看这条鱼怎样游，试着稳住；离开绿条后接回来，也值得记下。' },
+  steady: { title: '留意拉回', detail: '看这条鱼在水层怎样游、拉回有多沉；哪怕中途受阻再稳稳拉上船，也值得记下。' },
   curious: { title: '留意水下见闻', detail: '若遇到宝箱，自己决定专心收鱼还是试着捞宝；没有遇到也能完成。' },
 };
 const plain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -46,16 +47,16 @@ export function createFishingJournal(focus, id) {
 }
 export function fishingFocus(focus) { return focusValid(focus) ? { focus, ...FOCUSES[focus] } : null; }
 
-const SWIM = { smooth: '它游得平缓，适合顺着它的节奏跟随。', sink: '它常往下沉，收线时要给绿条留一点回落的余地。', float: '它爱往上游，轻轻跟上比急着追更从容。', mixed: '它会上下改变方向，需要边看边调整。', dart: '它会突然窜动，错开后再接回来也是一种耐心。' };
 export function fishingSampleView(sample, focus, index = 0) {
-  const fish = FISH_BY_ID[sample.fishId], lines = [SWIM[fish.ai]];
-  const technique = sample.perfect ? '这次全程保持在收线条内。' : sample.minProgress <= .12 ? '进度一度很低，你还是把这条鱼接了回来。' : '它离开过收线条，你调整后把它收了回来。';
+  const fish = FISH_BY_ID[sample.fishId], rule = fishConditions(fish);
+  const lines = [`下次可以留意${rule.where}的${fish.name}。${rule.tip}`];
+  const technique = sample.perfect ? '这次全程保持顺畅拉回上船。' : sample.minProgress <= .12 ? '拉回进度一度很低，你还是把这条鱼稳稳拉了回来。' : '拉回途中有些沉手，你调整节奏后把它拉了回来。';
   const treasure = !sample.treasureSeen ? '这竿没有遇见宝箱，鱼本身就是完整的见闻。'
     : sample.decision === 'skip' ? '看见宝箱后，你选择专心收鱼，让这条鱼先平安上岸。'
     : sample.decision === 'try' ? sample.treasureGot ? '你选择试着捞宝，鱼和宝箱都带回了岸边。' : '你试着捞宝；箱子没有带回来，但鱼收好了。'
     : sample.treasureGot ? '收线途中顺带带回了宝箱；这竿没有另作取舍。' : '水下出现过宝箱；你没有另作取舍，最后把鱼收好了。';
   if (focus === 'curious') lines.push(treasure, technique); else lines.push(technique, treasure);
-  if (sample.quickHook) lines.push('咬钩时，你很快接住了这次机会。');
+  if (sample.quickHook) lines.push('金爪摆过角度时，你果断出手抓住了这次机会。');
   if (sample.momoAssisted) lines.push('大喵也帮忙稳住了一段，这份见闻记着你们一起的努力。');
   return { index, fishId: fish.id, name: fish.name, title: FOCUSES[focus].title + ' · ' + fish.name, lines };
 }
@@ -67,7 +68,7 @@ export function fishingJournalView(task, notes = []) {
     choices: Object.entries(FOCUSES).map(([focus, value]) => ({ focus, ...value })), legacy,
     plan: journal ? { id: journal.id, focus: journal.focus, title: FOCUSES[journal.focus].title, state, cur: journal.catches.length, need: 2,
       catches: journal.catches.map((sample, index) => fishingSampleView(sample, journal.focus, index)),
-      message: state === 'claimed' ? '你选中的见闻与今天的70噗灵反馈已经收好。' : state === 'ready' ? '两条见闻都在这里。选一条最想讲的，再收好今天的鱼讯。' : '从开始观察之后的咬钩算起，成功收回两条鱼；可以分几次来钓。' } : null,
+      message: state === 'claimed' ? '你选中的见闻与今天的70噗灵反馈已经收好。' : state === 'ready' ? '两条见闻都在这里。选一条最想讲的，再收好今天的鱼讯。' : '从开始观察之后的出钩算起，成功抓回两条真鱼；可以分几次出航。' } : null,
     notes: history, response: history.length ? `上回你带来的${history[0].title.split(' · ')[1]}，我还记得。${history[0].lines.slice(1).join('')}` : '',
   };
 }

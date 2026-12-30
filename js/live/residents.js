@@ -6,12 +6,17 @@ import { createFishingJournal, fishingFocus, fishingOutcomeError, fishingJournal
 import { plotStage, plotRemain, treeInfo } from '../world/farm.js';
 import { PROJECT } from './data.js';
 import { RESIDENTS, residentById } from './people.js';
-import { gameDayKey } from '../core/gametime.js';
+import { gameDate, gameDayKey } from '../core/gametime.js';
 import { ACHS } from '../shared/progression.js';
 import { LISTEN_DURATION_MS, performanceThemeFor, createPerformanceSession, advancePerformanceSession, respondPerformanceSession, performanceSessionView, performancePoem, performanceRevisit } from '../shared/resident-performance.js';
 import { createFieldPlan, advanceFieldPlan, fieldworkView } from '../shared/resident-fieldwork.js';
+import { observationView, editObservation } from '../shared/resident-observation.js';
+import { festivalAtMonthDay } from '../shared/festival-calendar.js';
+import { scrapbookView, editScrapbook } from '../shared/resident-scrapbook.js';
+import { bakingSample, bakingView, recordBakingCard } from '../shared/resident-baking.js';
+import * as SLICE from '../shared/resident-slices.js';
 
-const DAY_STATS = ['plays', 'watered', 'harvested', 'fish_caught', 'npc_talk', 'reqs', 'bread_perfect'];
+const DAY_STATS = ['plays', 'watered', 'harvested', 'fish_caught', 'npc_talk', 'reqs', 'bread_perfect', 'photos'];
 const dayKey = gameDayKey; // 居民日常按小镇的日子算
 const TASKS = {
   man: { title: '小满的试烤记录', intro: '不必抢着出炉。先把两份面包烤到金色区间，我帮你记下今天的手感。', steps: [{ key: 'bread_perfect', need: 2, text: '完美出炉两份面包' }], reward: { coins: 90 } },
@@ -67,7 +72,7 @@ function fieldSnapshots() {
     else if (p) { remain = plotRemain(p); action = plotStage(p) >= 3 ? 'harvest' : !p.watered ? 'water' : 'wait'; }
     let planting;
     if (!p) {
-      const item = e.id === 'bigplot' ? FRUIT[S.sapling] || FRUIT.apple : CROP[S.seed];
+      const item = e.id === 'bigplot' ? FRUIT[S.sapling] || FRUIT.apple : CROP[S.seed] || CROP.radish;
       const free = e.id === 'plot' && (S.seeds[item.id] || 0) > 0, cost = free ? 0 : e.id === 'bigplot' ? item.price : item.seed;
       planting = { name: item.name + (e.id === 'bigplot' ? '树苗' : ''), free, cost, shortage: Math.max(0, cost - S.coins) };
     }
@@ -76,7 +81,7 @@ function fieldSnapshots() {
 }
 function rememberEmptyTarget(force = false) {
   const task = S.live.residents.tasks.he, plan = task?.plan;
-  if (!plan || task.claimed || plan.route !== 'empty' || plan.phase !== 'active') { emptyTarget = null; return; }
+  if (!plan || task.claimed || plan.invalid || plan.route !== 'empty' || plan.phase !== 'active') { emptyTarget = null; return; }
   if (!force && emptyTarget?.source === S && emptyTarget.key === plan.target.plotKey && emptyTarget.plotId === plan.target.plotId) return;
   emptyTarget = { source: S, key: plan.target.plotKey, plotId: plan.target.plotId, entry: S.placed.find(e => e.id === plan.target.plotId && e.gx + ',' + e.gz === plan.target.plotKey) };
 }
@@ -96,7 +101,7 @@ function commitActivity(change, reward = false) {
   }
   if (result.coins) bus.emit('coins', source.coins, result.coins, 'live');
   if (source === S && result.seed) bus.emit('seed', source.seed);
-  const previousAch = before.find(x => x.key === 'ach').value;
+  const previousAch = before.find(x => x.key === 'ach')?.value;
   for (const a of ACHS) if (source === S && !previousAch?.[a.id] && source.ach[a.id]) bus.emit('ach', a);
   if (source === S) bus.emit('residentActivity');
   return result;
@@ -129,6 +134,208 @@ function poem() {
   else if (counts.plays) lines = ['灯火记下忙碌的脚步，', '晚风替你翻过一页。', '把今天的掌声收进口袋，', '明天再慢慢启程。'];
   else lines = ['还没写完的愿望，', '可以先放在月光下。', '没有赶路的这个晚上，', '也值得留下一首歌。'];
   return { day: dayKey(), counts, lines };
+}
+
+// ————————— 六位居民各自的小玩法：可选存档子表 live.residents.slices —————————
+// 每位一个子对象，读取侧全部裁剪；旧档没有这个键时按空记录处理，不补键也不报错。
+const SLICE_LIMIT = 12;
+const sliceList = (value, cap = SLICE_LIMIT) => (Array.isArray(value) ? value.filter(x => x && typeof x === 'object').slice(0, cap) : []);
+const sliceStrs = (value, cap = SLICE_LIMIT) => (Array.isArray(value) ? value.filter(x => typeof x === 'string').slice(0, cap) : []);
+function sliceStore(create = false) {
+  const residents = S.live?.residents;
+  if (!residents) return {};
+  if (!residents.slices || typeof residents.slices !== 'object' || Array.isArray(residents.slices)) {
+    if (!create) return {};
+    residents.slices = {};
+  }
+  return residents.slices;
+}
+function sliceOf(id, create = false) {
+  const all = sliceStore(create);
+  if (!all[id] || typeof all[id] !== 'object' || Array.isArray(all[id])) {
+    if (!create) return null;
+    all[id] = {};
+  }
+  return all[id];
+}
+function onBakeryAction({ source, kind, id }) {
+  if (source !== S || !S.live?.residents) return;
+  const previous = sliceOf('man')?.today;
+  const sample = bakingSample(previous, dayKey(), kind, id);
+  if (!sample) return;
+  current();
+  sliceOf('man', true).today = sample;
+  save();
+}
+function sliceView(id) {
+  const r = current(), s = sliceOf(id) || {}, day = r.day;
+  if (id === 'man') return bakingView(S, s, sliceList(s.cards), delta('bread_perfect'));
+  const plantLabel = pid => CROP[pid]?.name || FRUIT[pid]?.name || pid || '这块田';
+  const actionLabel = act => ({ water: '需浇水', harvest: '已成熟', pickFruit: '可摘果', plant: '待播种', plantTree: '待种树', grow: '生长中' }[act] || act || '生长中');
+  const styleLabel = st => STYLES[st]?.name || st || '';
+  if (id === 'he') {
+    const notes = sliceList(s.notes, 7);
+    const cropCounts = Object.fromEntries(Object.entries(S.crops || {}).map(([k, v]) => [plantLabel(k), v]));
+    return {
+      kind: 'field', day, topics: SLICE.HE_TOPICS, theme: String(s.theme || 'season'),
+      noteBook: notes, pinned: sliceStrs(s.pinned, 3), streak: Number(s.streak) || 0,
+      pinnedToday: sliceStrs(s.pinned, 3).includes(day), noted: notes.some(note => note.day === day),
+      beforeAfter: notes.length ? SLICE.heBeforeAfter(notes[0].before, notes[0].after) : SLICE.heBeforeAfter(null, null),
+      kitchen: SLICE.heKitchenLink(cropCounts), revisit: SLICE.heRevisit(notes[0]), talk: SLICE.heThemeTalk(String(s.theme || 'season')),
+      routes: SLICE.heTargets(fieldSnapshots()), diagnose: fieldSnapshots().map(snap => ({ ...snap, ...SLICE.heDiagnose({ name: plantLabel(snap.plantId), stage: snap.action === 'harvest' ? 3 : 1, thirsty: snap.action === 'water', tree: snap.action === 'pickFruit' || snap.action === 'plantTree', ripe: snap.action === 'pickFruit' }) })),
+    };
+  }
+  if (id === 'xu') {
+    const parts = Object.values(S.outfit).map(cid => CLOTH[cid]).filter(c => c && c.id !== 'a_none' && c.id !== 'b_none');
+    const brief = SLICE.XU_BRIEFS.find(b => b.id === s.brief) || SLICE.xuBriefFor(day);
+    const notes = sliceList(s.notes, 7), last = notes[0] || null;
+    const stage = SLICE.xuStage(notes.length);
+    const observation = SLICE.xuObserve({ items: parts, brief });
+    const taste = SLICE.xuTaste(parts);
+    return {
+      kind: 'styling', day, brief, briefs: SLICE.XU_BRIEFS, stage, stages: SLICE.XU_STAGES, notes,
+      observation, taste, compare: last ? SLICE.xuCompare({ ...last, top: styleLabel(last.top || last.score) }, { ...observation, top: styleLabel(observation.top) }) : SLICE.xuCompare(null, null),
+      noted: !!last && last.day === day && last.theme === brief.theme && last.color === observation.color && last.material === observation.material
+        && (last.top || last.score) === (styleLabel(observation.top) || ''),
+      alternatives: SLICE.xuAlternatives(S.owned.map(cid => CLOTH[cid]).filter(Boolean), parts[0]?.style || ''),
+      open: SLICE.xuScore({ items: parts, brief }),
+    };
+  }
+  if (id === 'shi') return observationView(s, r.fishingNotes, festivalAtMonthDay(gameDate().md)?.id);
+  if (id === 'nuo') {
+    const counts = Object.fromEntries(['plays', 'harvested', 'watered', 'fish_caught', 'photos'].map(key =>
+      [key, Number.isFinite(r.base?.[key]) ? delta(key) : 0]));
+    return scrapbookView(S, s, day, counts);
+  }
+  const theme = SLICE.qiMelodyFor({ theme: String(s.theme || 'quiet'), festival: false });
+  const poems = sliceList(r.poems, 7);
+  return {
+    kind: 'poem', day, melodies: SLICE.QI_MELODIES, melody: theme, beat: SLICE.qiBeatFor(theme),
+    sentence: SLICE.qiSentence(theme.id, Number(s.round) || 0), words: SLICE.QI_WORD_CHOICES,
+    endings: SLICE.qiEndings(theme.id, delta('harvested') || delta('watered') ? { harvested: 1 } : { fish_caught: delta('fish_caught') }),
+    wall: sliceStrs(s.wall, 6), lines: sliceList(s.lines, 6), duet: Boolean(s.duet),
+    judges: ['on', 'early', 'late'].map(grade => ({ grade, ...SLICE.qiJudge(grade === 'on' ? 0.5 : grade === 'early' ? 0.2 : 0.85, SLICE.qiBeatFor(theme)) })),
+    causality: SLICE.qiCausality(sliceStrs(s.picked, 3), poems[0]?.lines || []),
+  };
+}
+
+const sliceFailure = (reason, message) => ({ ok: false, reason, message });
+function sliceWrite(id, action, mutate) {
+  return commitActivity(draft => {
+    const residents = draft.live.residents;
+    if (!residents.slices || typeof residents.slices !== 'object') residents.slices = {};
+    if (!residents.slices[id] || typeof residents.slices[id] !== 'object') residents.slices[id] = {};
+    const box = residents.slices[id], result = mutate(box, residents);
+    if (!result?.ok) return result;
+    return { ...result, message: result.message || '记下了。' };
+  });
+}
+function pushCapped(list, value, cap = SLICE_LIMIT) {
+  const next = [value, ...(Array.isArray(list) ? list : [])].slice(0, cap);
+  return next;
+}
+function sliceAction(id, action = {}) {
+  const r = current(), s = sliceOf(id) || {}, day = r.day;
+  if (!action || typeof action !== 'object') return sliceFailure('action', '这次没有可用的操作。');
+  if (id === 'man') {
+    if (action.type === 'drill') {
+      const drill = SLICE.MAN_DRILLS.find(d => d.id === action.id);
+      if (!drill) return sliceFailure('drill', '没有这项练习。');
+      return sliceWrite('man', action, (box) => { box.drill = drill.id; box.day = day; return { ok: true, message: `今天改成「${drill.name}」：${drill.desc}` }; });
+    }
+    if (action.type === 'bake') {
+      const view = sliceView('man');
+      if (action.day && action.day !== day) return sliceFailure('day', '已经是小镇新的一天，请再看一下今天的记录。');
+      return sliceWrite('man', action, box => recordBakingCard(box, view, SLICE_LIMIT));
+    }
+    return sliceFailure('action', '小满这里只接受练习方向或记录一炉。');
+  }
+  if (id === 'he') {
+    if (action.type === 'theme') {
+      const theme = SLICE.HE_TOPICS.find(t => t.id === action.id);
+      if (!theme) return sliceFailure('theme', '没有这个观察主题。');
+      return sliceWrite('he', action, (box) => { box.theme = theme.id; box.day = day; return { ok: true, message: theme.question + ' ' + SLICE.heThemeTalk(theme.id) }; });
+    }
+    if (action.type === 'pin') {
+      const target = String(action.day || day);
+      return sliceWrite('he', action, (box) => {
+        const pinned = sliceStrs(box.pinned, 3);
+        if (pinned.includes(target)) { box.pinned = pinned.filter(d => d !== target); return { ok: true, message: '从精选里拿下来了。' }; }
+        if (pinned.length >= 3) return { ok: false, reason: 'pin', message: '精选最多三页，点下面的日期取下一页。' };
+        box.pinned = [target, ...pinned];
+        return { ok: true, message: '收进精选了，新的一页不会再挤掉它。' };
+      });
+    }
+    if (action.type === 'note') {
+      const notes = sliceList(s.notes, 7);
+      if (notes.some(note => note.day === day)) return sliceFailure('note', '今天的对照已经记过了。');
+      const snap = fieldSnapshots().find(item => item.plotKey === action.key) || fieldSnapshots()[0];
+      const cropName = snap?.plantId ? (CROP[snap.plantId]?.name || FRUIT[snap.plantId]?.name || snap.plantId) : '这块田';
+      const stageName = ({ water: '需浇水', harvest: '已成熟', pickFruit: '可摘果', plant: '待播种', plantTree: '待种树', grow: '生长中' }[snap?.action] || snap?.action || '');
+      const note = SLICE.heNote({ day, route: action.route || 'water', title: cropName, crop: cropName, stage: stageName, result: action.result || '按你说的照顾了一次。' });
+      return sliceWrite('he', action, (box) => {
+        box.notes = pushCapped(box.notes, { ...note, before: action.before || null, after: action.after || null }, 7);
+        box.streak = (Number(box.streak) || 0) + 1;
+        return { ok: true, message: '今天的对照记好了。' };
+      });
+    }
+    return sliceFailure('action', '青禾这里只接受主题、精选或一页对照。');
+  }
+  if (id === 'xu') {
+    if (action.type === 'brief') {
+      const brief = SLICE.XU_BRIEFS.find(b => b.id === action.id);
+      if (!brief) return sliceFailure('brief', '没有这个情境。');
+      return sliceWrite('xu', action, (box) => { box.brief = brief.id; box.day = day; return { ok: true, message: `${brief.theme}：${brief.occasion}` }; });
+    }
+    if (action.type === 'note') {
+      const parts = Object.values(S.outfit).map(cid => CLOTH[cid]).filter(c => c && c.id !== 'a_none' && c.id !== 'b_none');
+      const brief = SLICE.XU_BRIEFS.find(b => b.id === s.brief) || SLICE.xuBriefFor(day);
+      const observation = SLICE.xuObserve({ items: parts, brief });
+      const topName = STYLES[observation.top]?.name || observation.top || '';
+      const note = SLICE.xuNote({ day, theme: brief.theme, color: observation.color, material: observation.material, score: topName });
+      const previous = sliceList(s.notes, 7)[0] || null;
+      const compare = SLICE.xuCompare(previous ? { ...previous, top: STYLES[previous.top || previous.score]?.name || previous.top || previous.score } : null, { ...observation, top: topName });
+      return sliceWrite('xu', action, (box) => {
+        box.notes = pushCapped(box.notes, { ...note, top: topName }, 7);
+        box.lastCompare = compare.text;
+        return { ok: true, message: '记进搭配手记了。' };
+      });
+    }
+    return sliceFailure('action', '阿絮这里只接受情境或一次点评。');
+  }
+  if (id === 'shi') return sliceWrite('shi', action, box => editObservation(box, action, r.fishingNotes));
+  if (id === 'nuo') {
+    const view = sliceView('nuo');
+    return sliceWrite('nuo', action, box => editScrapbook(box, action, view));
+  }
+  if (id === 'qi') {
+    if (action.type === 'melody') {
+      const melody = SLICE.QI_MELODIES.find(m => m.id === action.id);
+      if (!melody) return sliceFailure('melody', '没有这段旋律。');
+      return sliceWrite('qi', action, (box) => { box.theme = melody.id; box.day = day; return { ok: true, message: `${melody.name}（${melody.beat}）：${SLICE.qiSentence(melody.id, 0)}` }; });
+    }
+    if (action.type === 'duet') {
+      return sliceWrite('qi', action, (box) => { box.duet = !box.duet; return { ok: true, message: box.duet ? `同屏轮流接句：${SLICE.qiDuetTurn(0)} 先起` : '回到一个人接完全程。' }; });
+    }
+    if (action.type === 'line') {
+      const text = String(action.text || '').slice(0, 40);
+      if (!text) return sliceFailure('line', '还没选要留下的句子。');
+      return sliceWrite('qi', action, (box) => {
+        box.lines = pushCapped(box.lines, { day, text }, 6);
+        box.picked = pushCapped(box.picked, text, 3);
+        return { ok: true, message: SLICE.qiCausality(box.picked, [text]).text };
+      });
+    }
+    if (action.type === 'wall') {
+      return sliceWrite('qi', action, (box) => {
+        const wall = sliceStrs(box.wall, 6);
+        box.wall = wall.includes(day) ? wall.filter(d => d !== day) : [day, ...wall].slice(0, 6);
+        return { ok: true, message: box.wall.includes(day) ? '诗签挂到书架边了。' : '从书架边取下来了。' };
+      });
+    }
+    return sliceFailure('action', '七弦这里只接受旋律、轮流接句、留句或上墙。');
+  }
+  return sliceFailure('id', '没有这位居民的小玩法。');
 }
 
 const performanceVisible = () => (typeof document === 'undefined' || !document.hidden && (!document.hasFocus || document.hasFocus()))
@@ -174,9 +381,16 @@ export function initResidents() {
   rememberEmptyTarget();
   if (installed) return;
   installed = true;
-  bus.on('beforeStat', current); // 午夜后第一笔活动也计入当天
+  bus.on('bakeryAction', onBakeryAction);
+  bus.on('beforeStat', key => {
+    const r = current();
+    // 旧档没有照片的当日起点。第一张新照片只从本次操作前的计数算起。
+    if (key === 'photos' && !Number.isFinite(r.base.photos)) r.base.photos = getStat('photos');
+  });
   bus.on('reset', () => { performing = null; fishingTokens = new WeakMap(); current(); rememberEmptyTarget(true); });
   bus.on('stateReplaced', () => { performing = null; fishingTokens = new WeakMap(); rememberEmptyTarget(true); });
+  // 做客结束后原布局会深拷贝重建，只重新绑定手记指定的那块空田。
+  bus.on('visitHomeRestored', source => { if (source === S) rememberEmptyTarget(true); });
   bus.on('farmAction', event => {
     if (event?.source !== S) return;
     const r = current(), task = r.tasks.he;
@@ -242,7 +456,7 @@ export const residentLife = {
     if (!['offer', 'doing'].includes(d.state) || d.fishingJournal.legacy) return activityFailure('state', d.fishingJournal.legacy ? '这份旧鱼讯仍按两条鱼完成；下一天再选择观察方向。' : '今天的鱼讯已经完成，先收好见闻。');
     const journal = createFishingJournal(focus, `fj_${Date.now().toString(36)}_${(++fishingSequence).toString(36)}`);
     if (!journal) return activityFailure('focus', '请选择有效的观察方向。');
-    return commitActivity(draft => { draft.live.residents.tasks.shi = { base: {}, claimed: false, journal }; return { ok: true, message: '石头记下了这个方向，从下一次咬钩开始观察；之前的鱼不会补进这页。' }; });
+    return commitActivity(draft => { draft.live.residents.tasks.shi = { base: {}, claimed: false, journal }; return { ok: true, message: '石头记下了这个方向，从下一钩出水开始观察；之前的鱼不会补进这页。' }; });
   },
   beginFishingObservation(expectedSource = S) {
     if (expectedSource !== S) return null;
@@ -269,6 +483,9 @@ export const residentLife = {
     save();
     return { ok: true, changed: true, message: '这条收线见闻已加入当前记录。' };
   },
+  // 六位各自的小玩法：派生视图与写入都走同一份可选子表。
+  slice(id) { return sliceView(id); },
+  sliceAction(id, action) { return sliceAction(id, action); },
   claim(id, options) {
     const d = this.data(id); if (!d || d.kind !== 'task' || d.state !== 'ready') return activityFailure('state', '这份记录还没有完成，或今天已经领取。');
     const r = current(), task = r.tasks[id];

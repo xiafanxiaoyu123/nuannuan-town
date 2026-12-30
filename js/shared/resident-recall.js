@@ -10,12 +10,12 @@ const plain = value => !!value && typeof value === 'object' && !Array.isArray(va
 const first = (values, valid) => Array.isArray(values) ? values.slice(0, 7).find(valid) : null;
 const plantName = id => (CROP[id] || FRUIT[id])?.name;
 function fieldMemory(note) {
-  const name=plantName(note.result.plantId);
+  const name=plantName(note.result.plantId)||note.result.plantId||'作物';
   if(note.route==='ripe')return `你选来写手记的${name}，我记着呢。那次亲手收下${note.result.kind==='decor'?'巨大'+name:name} ×${note.result.count}${note.result.kind==='decor'?'，收进了摆件仓库。':'。'}`;
   return note.route==='empty'?`那页${name}手记，是你从空田开始、亲手种下又浇水的。我还记得。`:`你选了那株缺水的${name}，亲手浇水后少等了约 ${note.result.savedSeconds} 秒。这就是那天的手记。`;
 }
 function fishMemory(note) {
-  const sample=note.catch,name=FISH.find(f=>f.id===sample.fishId).name;
+  const sample=note.catch,name=FISH.find(f=>f.id===sample.fishId)?.name||sample.fishId||'鱼';
   const choice=!sample.treasureSeen?'那竿没遇见宝箱，鱼本身就是见闻。':sample.decision==='skip'?'看见箱子后，你选了专心收鱼。':sample.decision==='try'?sample.treasureGot?'你决定试着捞宝，把鱼和箱子都带回来了。':'你试着捞宝；箱子没带回，鱼收好了。':sample.treasureGot?'顺带带回了箱子，那竿没有另作取舍。':'水下有过箱子，那竿没有另作取舍。';
   return `你特意留下的${name}，我记着。${choice}${sample.momoAssisted?'大喵也帮你稳住了一段。':''}`;
 }

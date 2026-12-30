@@ -1,0 +1,819 @@
+/* ═══════════ 暖暖小镇 · Galgame 剧情剧场与镜头引导样式（v4.1 奶油马卡龙无毛玻璃体系） ═══════════ */
+
+/* ═══════════ 海湾剧情剧场总览弹窗 (.gal-hub) ═══════════ */
+.modal.gal-hub-modal { --modal-paper-width: 64rem; --back-header-padding: 0.68rem; width: min(64rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); }
+.gal-hub-modal:has(> .mback) .gal-hub-head { padding-inline-start: max(4.5rem, 64px); }
+.gal-hub {
+  --gal-tiny: max(12px, 0.79rem);
+  --gal-small: max(13px, 0.87rem);
+  --gal-ink: var(--n-ink, #694351);
+  --gal-paper: var(--n-paper, #fffef9);
+  --gal-edge: var(--n-line, #ecd6c6);
+  display: flex; flex-direction: column; gap: 0.54rem; width: 100%; height: min(42rem, calc(100dvh - 5.4rem));
+  min-width: 0; overflow: hidden; box-sizing: border-box; color: var(--gal-ink);
+}
+.gal-hub-head { display: flex; align-items: center; gap: 0.65rem; min-height: 44px; padding: 0 max(3.2rem, 50px) 0 0.4rem; }
+.gal-hub-head h2 { font-size: max(16px, 1.26rem); margin: 0; white-space: nowrap; }
+.gal-hub-badges, .gal-bento-banner { display: inline-flex; align-items: center; gap: 0.38rem; }
+.gal-hub-badges { margin-inline-start: auto; }
+.gal-badge { display: inline-flex; align-items: center; white-space: nowrap; font-size: var(--gal-tiny); font-weight: 700; }
+.gal-badge.unread { background: #e3f3e9; color: #276454; padding: 0.25rem 0.62rem; border-radius: 9px; }
+.gal-hub-tabs { display: grid; grid-template-columns: repeat(6,minmax(0, 1fr)); gap: 0.32rem; }
+.gal-hub .gal-tab-btn, .gal-filter-pill {
+  appearance: none; cursor: pointer; min-height: 44px; min-width: 44px;
+  display: flex; align-items: center; justify-content: center; gap: 0.32rem;
+  font: 750 var(--gal-small)/1.25 var(--font-b); padding: 0.28rem; border-radius: 15px;
+  border: 1px solid var(--gal-edge); color: var(--gal-ink); background: var(--gal-paper); box-shadow: 0 2px 0 var(--gal-edge);
+}
+.gal-hub .gal-tab-btn.on { background: #3d7772; color: #fffaf1; box-shadow: 0 2px 0 #285756; border-color: #3d7772; }
+.gal-tab-dot, .gal-arc-pill {
+  display: inline-grid; place-items: center; flex: none; min-width: 1.42em; height: 1.42em; padding: 0 0.2em;
+  border-radius: 9px; color: #9b3c49; background: #ffeadf; font: 800 var(--gal-tiny)/1 var(--font-b);
+}
+.gal-hub-body { display: grid; grid-template-columns: minmax(12.25rem, 24%) minmax(0, 1fr); gap: 0.65rem; flex: 1; min-height: 0; overflow: hidden; }
+.gal-arc-index { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.gal-arc-index .gal-arc-list { flex: 1; }
+.gal-hub .gal-cast-picker {
+  flex: none; box-sizing: border-box; max-width: 100%; min-width: 0; min-height: 44px; padding: 0 .45rem;
+  font: 700 var(--gal-small)/1.4 var(--font-b); color: #275d57; background: #f0faf4;
+  border: 1px solid #84b3ab; border-radius: 14px; cursor: pointer;
+}
+.gal-hub :is(.gal-cast-picker, .gal-arc-item, .gal-tab-btn, .gal-filter-pill, .gal-cg-frame):focus-visible {
+  outline: 3px solid #216954; outline-offset: -3px;
+}
+.gal-hub .gal-tab-btn.on:focus-visible { outline-color: #fff2ba; }
+.gal-arc-list, .gal-arc-detail {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  gap: 0.5rem; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 0.24rem;
+}
+.gal-arc-detail > * { flex: none; }
+.gal-hub .gal-arc-item {
+  display: flex; text-align: start; align-items: center; gap: 0.48rem; flex: none; width: 100%; min-height: 51px;
+  cursor: pointer; padding: 0.52rem; color: var(--gal-ink); background: var(--gal-paper);
+  border-radius: 16px; border: 1px solid var(--gal-edge); box-shadow: 0 2px 0 var(--gal-edge);
+}
+.gal-hub .gal-arc-item.on { border-color: #cd7d73; background: linear-gradient(105deg, #ffe0d9, #ffefe8); box-shadow: 0 2px 0 #ce827c; }
+.gal-hub :is(.gal-arc-item,.gal-tab-btn,.gal-filter-pill,.gal-cg-frame):hover:not([aria-pressed=true],.on,:disabled) { border-color: #75a99e; background-color: #f0faf4; }
+.gal-arc-ava { width: 2.65rem; height: 2.65rem; flex: none; border-radius: 45%; background: color-mix(in srgb, var(--arc-c) 27%, white); object-fit: cover; object-position: 50% 12%; }
+.gal-arc-meta { display: grid; gap: 0.15rem; flex: 1; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.gal-arc-meta b { font-size: var(--gal-small); line-height: 1.28; }
+.gal-arc-meta small { display: flex; flex-wrap: wrap; gap: 1px .42rem; font-size: var(--gal-tiny); line-height: 1.25; }
+.gal-detail-hero, .gal-hub .gal-ch-card, .gal-cg-corridor {
+  display: flex; align-items: center; gap: 0.8rem; padding: 0.66rem 0.82rem;
+  background: var(--gal-paper); border-radius: 18px; border: 1px solid var(--gal-edge); box-shadow: 0 2px 0 var(--gal-edge);
+}
+.gal-detail-hero { position: relative; background: linear-gradient(115deg, color-mix(in srgb, var(--arc-c, #e5cbe3) 12%, var(--gal-paper)), var(--gal-paper) 74%); }
+.gal-hero-portrait { width: 4.6rem; height: 5.5rem; object-fit: contain; flex: none; filter: drop-shadow(0 3px 4px #72414920); }
+.gal-hero-info { min-width: 0; flex: 1; }
+.gal-hero-title-row, .gal-bond-stats, .gal-bond-progress, .gal-ch-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.3rem 0.5rem; }
+.gal-hero-title-row h3 { margin: 0; font-size: max(15px, 1.08rem); line-height: 1.26; }
+.gal-role-chip, .gal-bond-next-hint, .gal-ch-scene, .gal-ch-rw { font-size: var(--gal-tiny); color: var(--n-ink-2, #764e5b); }
+.gal-hero-desc, .gal-volume-desc, .gal-need, .gal-ch-sum, .gal-ch-note { margin: 0.28rem 0; font-size: var(--gal-small); line-height: 1.44; }
+.gal-volume-desc { margin: 0.5rem 0.2rem; padding: 0.54rem 1rem; border-inline-start: 3px solid #da9a72; }
+.gal-bond-progress { margin: 0.32rem 0; }
+.gal-bond-meter { width: 4rem; height: 0.52rem; accent-color: #4a9780; }
+.gal-need { color: #925139; font-weight: 700; }
+.gal-bond-stats, .gal-stat-chip { font-size: var(--gal-tiny); }
+.gal-stat-chip { line-height: 1.35; display: inline-flex; align-items: center; font-weight: 700; padding: 0.18rem 0.42rem; border-radius: 8px; color: #39685c; background: #e7f3e9; }
+.gal-stat-chip.heart { color: #9b3c49; background: #ffebe7; }
+.gal-ch-filters { display: grid; grid-template-columns: repeat(4,minmax(0, 1fr)); gap: 0.36rem; padding: 2px; }
+.gal-filter-pill { background: transparent; border-color: transparent; box-shadow: none; }
+.gal-filter-pill[aria-pressed=true] { color: #2a645f; background: #e1f2ea; border-color: #95c5af; }
+.gal-filter-pill:disabled { opacity: .65; cursor: default; }
+.gal-ch-list { display: grid; gap: 0.58rem; }
+.gal-hub .gal-ch-card.is-hero-poster { border-color: #daaa71; background: linear-gradient(105deg, var(--gal-paper), #fff5d9); box-shadow: 0 2px 0 #e6c696; }
+.gal-ch-poster { align-self: stretch; flex: none; width: 4.3rem; min-height: 4.8rem; position: relative; overflow: hidden; border-radius: 12px; background: var(--ch-scene-bg, #668e96); }
+.gal-ch-poster-art { position: absolute; width: 96%; height: 100%; object-fit: contain; inset: 0 2%; }
+.gal-ch-card.is-locked .gal-ch-poster-art { filter: saturate(.55); }
+.gal-ch-gold-seal, .gal-cg-idx {
+  position: absolute; inset: auto 0 0; text-align: center;
+  color: #fff9e4; background: rgba(38, 59, 76, .85); font-weight: 750; font-size: var(--gal-tiny); padding: 0.2rem 0;
+}
+.gal-requirements { display: grid; gap: 4px; margin-block: .4rem; }
+.gal-requirement { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; color: #8e4535; line-height: 1.45; font-size: var(--gal-small); }
+.gal-requirement[data-ok=true] { color: #266457; }
+.gal-requirement > span { min-width: 6rem; flex: 1; }
+.gal-ch-main { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.gal-ch-head h4 { margin: 0; font-size: max(14px, 1rem); line-height: 1.3; }
+.gal-ch-status { display: inline-block; font-size: var(--gal-tiny); font-weight: 750; color: #73545b; padding: 0.14rem 0.44rem; border-radius: 8px; background: #f7ede1; }
+.gal-ch-card.is-ready .gal-ch-status { color: #9b3c49; background: #ffebe7; }
+.gal-ch-card.is-read .gal-ch-status { color: #2a645f; background: #e1f2ea; }
+.gal-ch-act { display: flex; flex-direction: column; gap: max(5px, .36rem); flex: none; }
+#ui .gal-hub .btn, .gal-hub .gal-stat-chip.link-chip { min-height: 44px; padding-inline: 0.78rem; font-size: var(--gal-small); white-space: nowrap; }
+.gal-memory { margin-top: 0.28rem; font-size: var(--gal-small); }
+.gal-memory summary { min-height: 44px; line-height: 44px; cursor: pointer; font-weight: 750; color: #2e7063; }
+.gal-memory ol { margin: 0; padding: 0.4rem 0.7rem 0.4rem 2rem; background: #fff2df; border-radius: 12px; line-height: 1.55; }
+.gal-cg-corridor { display: grid; min-width: 0; gap: 0.4rem; }
+.gal-cg-corridor-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; font-size: var(--gal-tiny); }
+.gal-cg-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(4.1rem, 54px)), 1fr)); gap: 8px; min-width: 0; padding: 3px; }
+.gal-cg-frame { display: grid; align-content: start; min-width: 0; padding: 0; position: relative; overflow: hidden; border-radius: 12px; border: 1px solid var(--gal-edge); background: var(--gal-paper); cursor: pointer; }
+.gal-cg-frame:focus-visible { outline: 3px solid #216954; outline-offset: 1px; }
+.gal-cg-frame:active { translate: 0 1px; }
+.gal-cg-art-wrap { position: relative; height: 4.9rem; background: var(--cg-bg, #8bb5c9); overflow: hidden; }
+.gal-cg-symbol { display: grid; place-items: center; height: 100%; padding-bottom: 1.4rem; box-sizing: border-box; }
+.gal-cg-symbol svg { width: 1.45rem; height: 1.45rem; }
+.gal-cg-frame.is-locked .gal-cg-art-wrap {
+  color: #70505c;
+  background: repeating-linear-gradient(125deg, #fff6ed 0 7px, #f8e9de 7px 14px);
+}
+.gal-cg-frame.is-locked .gal-cg-idx { color: #63404c; background: #f3dfd9; }
+.gal-cg-frame.is-ready .gal-cg-art-wrap { color: #236052; background: linear-gradient(150deg, #f1fff6, #acd7ca); }
+.gal-cg-frame.is-ready .gal-cg-idx { background: #397870; }
+.gal-cg-img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.gal-cg-cap { display: block; padding: 4px; white-space: normal; overflow-wrap: anywhere; color: var(--gal-ink); font-size: var(--gal-tiny); font-weight: 700; }
+.tk-main p.tk-story-sub { margin-top: 0.2rem; font-size: max(12px, 0.82rem); font-weight: 400; color: var(--n-ink-2, #a34870); line-height: 1.4; }
+
+/* 剧场的半透底板和共用控件。 */
+#ui {
+  --gal-veil-bg: linear-gradient(180deg, rgba(10, 14, 22, 0.02) 0%, rgba(10, 14, 22, 0) 68%, rgba(8, 11, 18, 0.06) 100%);
+  --gal-scrim-bg:
+    radial-gradient(62% 100% at 50% 94%, rgba(10, 14, 22, 0.62) 0%, rgba(10, 14, 22, 0.42) 48%, rgba(10, 14, 22, 0.14) 80%, rgba(10, 14, 22, 0) 100%),
+    linear-gradient(180deg, rgba(10, 14, 22, 0) 0%, rgba(10, 14, 22, 0.14) 40%, rgba(10, 14, 22, 0.42) 100%);
+  --gal-surface-bg: rgba(28, 36, 48, 0.50);
+  --gal-surface-hover-bg: rgba(42, 54, 70, 0.66);
+  --gal-panel-bg: linear-gradient(180deg, rgba(28, 36, 48, 0.62) 0%, rgba(20, 27, 38, 0.66) 100%);
+  --gal-pill-border: rgba(211, 188, 142, 0.46);
+  --gal-choice-bg:
+    linear-gradient(90deg, rgba(28, 36, 48, 0.52) 0%, rgba(28, 36, 48, 0.44) 38%, rgba(28, 36, 48, 0.24) 68%, rgba(28, 36, 48, 0) 100%) padding-box,
+    linear-gradient(90deg, rgba(211, 188, 142, 0.56) 0%, rgba(211, 188, 142, 0.30) 54%, rgba(211, 188, 142, 0) 96%) border-box;
+  --gal-choice-hover-bg:
+    linear-gradient(90deg, rgba(42, 54, 70, 0.66) 0%, rgba(42, 54, 70, 0.56) 38%, rgba(42, 54, 70, 0.30) 68%, rgba(42, 54, 70, 0) 100%) padding-box,
+    linear-gradient(90deg, #ece5d8 0%, rgba(255, 195, 0, 0.78) 52%, rgba(236, 229, 216, 0) 96%) border-box;
+}
+
+/* 演出遮罩：高透明露出背后 3D 实景舞台视野（保留 blur(0px) 供契约校验，next 走无毛玻璃轻透底晕） */
+#ui .veil.gal-veil { padding: 0; background: var(--gal-veil-bg); backdrop-filter: blur(0px); -webkit-backdrop-filter: blur(0px); }
+
+/* ═══════════ 原神风沉浸实景剧情演出舞台 (.gal-stage) ═══════════ */
+#ui .veil > .modal.gal-modal { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 0; overflow: hidden; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+#ui .modal.gal-modal > .gal-stage { overflow: hidden; }
+#ui#ui:has(> .veil.gal-veil:not(.out)) > :is(.hud, .talkbs),
+#ui#ui:has(> .veil.tut-cine-veil:not(.out)) > .hud,
+#ui#ui:has(> .veil.tut-cine-veil:not(.out)) :is(.ghud, .fl3-order-rack, .fl3-shelf-right, .fish-hud-tl, .fish-bottom-bar, .fish-aim-bar, .kr-orders, .kr-touch, .bistro-hud) { opacity: 0; pointer-events: none; }
+.modal.gal-modal > .x { display: none; }
+
+.gal-stage {
+  --gal-surface-bg: rgba(24, 54, 65, 0.87);
+  --gal-surface-hover-bg: rgba(33, 75, 83, 0.94);
+  --gal-panel-bg: linear-gradient(160deg, rgba(29, 64, 74, 0.97), rgba(32, 46, 66, 0.95));
+  --gal-scrim-bg: radial-gradient(80% 119% at 50% 101%, rgba(17, 40, 56, 0.94) 3%, rgba(17, 40, 56, 0.61) 67%, transparent 100%);
+  --gal-choice-bg: linear-gradient(97deg, rgba(23, 54, 68, 0.93), rgba(23, 54, 68, 0.74)) padding-box,
+    linear-gradient(90deg, #fff2c5, rgba(255, 242, 197, 0.45)) border-box;
+  --gal-choice-hover-bg: linear-gradient(97deg, #275e66, rgba(32, 69, 87, 0.93)) padding-box,
+    linear-gradient(90deg, #fff2c5, #a8e5dc) border-box;
+  position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; height: 100%; color: #fbfbfb; user-select: none; overflow: hidden; background: transparent;
+}
+.gal-stage::before { content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none; background: var(--gal-bg, linear-gradient(165deg, #273341 0%, #1c2430 55%, #121822 100%)); opacity: 0.22; }
+.gal-stage[data-has-cam="1"]::before { background: radial-gradient(circle at 50% 94%, rgba(8, 11, 18, 0.14) 0%, rgba(8, 11, 18, 0) 68%); opacity: 0.22; }
+.gal-stage > .gal-top, .gal-stage > .gal-arena { position: relative; z-index: 1; }
+.gal-stage > .gal-box { position: relative; z-index: 4; }
+.gal-stage:has(.gal-log-overlay, .gal-confirm-layer) > .gal-box,
+.gal-arena:has(> .gal-log-overlay, > .gal-confirm-layer) > .gal-choices { opacity: 0; pointer-events: none; }
+
+/* 剧场顶部工具栏。 */
+.gal-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; justify-content: space-between; gap: 0.45rem; padding: max(0.36rem, env(safe-area-inset-top, 0px)) max(0.72rem, env(safe-area-inset-right, 0px)) 0.24rem max(0.72rem, env(safe-area-inset-left, 0px)); background: transparent; border-bottom: none; z-index: 7; pointer-events: none; }
+.gal-top-meta { display: inline-flex; align-items: center; gap: 0.54rem; min-width: 0; justify-self: start; max-width: 100%; min-height: 44px; padding: 0.18rem 0.72rem; border-radius: 15px 23px 23px 15px; background: var(--gal-surface-bg); border: 1px solid var(--gal-pill-border); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16); color: #ece5d8; overflow: hidden; pointer-events: auto; box-sizing: border-box; }
+.gal-scene-pill { color: #ffe5a9; font-size: max(12px, 0.82rem); font-weight: 750; white-space: nowrap; flex: none; }
+.gal-scene-pill::after { content: ''; display: inline-block; width: 5px; height: 5px; vertical-align: 0.16em; transform: rotate(45deg); background: #a7e2ce; margin-left: 0.54rem; }
+.gal-ch-title { font-size: max(13px, 0.94rem); color: #fffaf0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 52px; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78); }
+.gal-step-num { padding: 0.18rem 0.46rem; border-radius: 999px; background: rgba(236, 229, 216, 0.12); border: 1px solid rgba(211, 188, 142, 0.34); color: #ece5d8; font-size: max(12px, 0.8rem); font-weight: 700; white-space: nowrap; flex: none; }
+.gal-top-btns { display: inline-flex; align-items: center; gap: 0.36rem; flex: none; pointer-events: auto; }
+
+/* 对话全局统一胶囊按钮（顶栏回顾/快进/退出、引导返回/剧场入口/继续看、回顾关闭、确认与结算操作） */
+#ui :is(.gal-top-btns, .gal-log-head, .gal-confirm-actions, .gal-clear-actions) .btn,
+#ui .veil.tut-cine-veil > .modal > .mback {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 0.84rem;
+  border-radius: 999px;
+  font: 700 max(10px, 0.75rem)/1 var(--font-b);
+  letter-spacing: 0.02em;
+  background: var(--gal-surface-bg);
+  border: 1px solid var(--gal-pill-border);
+  color: #ece5d8;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.72);
+  white-space: nowrap;
+  box-sizing: border-box;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+#ui .gal-stage :is(.gal-top-btns, .gal-log-head, .gal-confirm-actions, .gal-clear-actions) .btn {
+  font-size: max(12px, 0.86rem);
+  color: #fffaf2;
+}
+#ui :is(.gal-confirm-actions, .gal-clear-actions) .btn.gold,
+#ui .gal-clear-actions .btn:not(.alt) {
+  background: rgba(42, 54, 70, 0.56);
+  border-color: rgba(255, 195, 0, 0.68);
+  color: #ffc300;
+}
+#ui :is(.gal-top-btns, .gal-log-head, .gal-confirm-actions, .gal-clear-actions) .btn:hover:not(:disabled),
+#ui .veil.tut-cine-veil > .modal > .mback:hover:not(:disabled) {
+  background: var(--gal-surface-hover-bg);
+  border-color: #ece5d8;
+  color: #ffffff;
+  filter: none;
+  transform: none;
+}
+#ui :is(.gal-confirm-actions, .gal-clear-actions) .btn.gold:hover:not(:disabled),
+#ui .gal-clear-actions .btn:not(.alt):hover:not(:disabled) {
+  background: rgba(56, 71, 92, 0.72);
+  border-color: #ffe58f;
+  color: #fff4c2;
+}
+#ui :is(.gal-top-btns, .gal-log-head, .gal-confirm-actions, .gal-clear-actions) .btn:active:not(:disabled),
+#ui .veil.tut-cine-veil > .modal > .mback:active:not(:disabled) { transform: scale(0.97); box-shadow: none; }
+#ui :is(.gal-top-btns, .gal-log-head, .gal-confirm-actions, .gal-clear-actions) .btn:focus,
+#ui .veil.tut-cine-veil > .modal > .mback:focus { outline: none; }
+#ui :is(.gal-top-btns, .gal-log-head, .gal-confirm-actions, .gal-clear-actions) .btn:focus-visible,
+#ui .veil.tut-cine-veil > .modal > .mback:focus-visible { outline: 2px solid rgba(255, 195, 0, 0.85); outline-offset: 2px; }
+
+/* 舞台中央区域：通透露出 3D 场景，两侧贴边展示 2x 角色 3D 建模立绘，右侧停靠回答按钮 */
+.gal-arena { position: relative; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 0.8rem; min-height: 0; overflow: visible; cursor: pointer; z-index: 5; }
+.gal-backdrop-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 88%, rgba(255, 195, 0, 0.05), transparent 48%); pointer-events: none; }
+
+/* 剧场两侧的角色立绘。 */
+.gal-char {
+  position: absolute;
+  bottom: -2rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: clamp(16rem, 30vw, 24.5rem);
+  min-width: 0;
+  user-select: none;
+  pointer-events: none;
+  z-index: 6;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, filter 0.24s ease;
+}
+.gal-char.left { left: max(0.15rem, env(safe-area-inset-left, 0px)); transform-origin: bottom left; }
+.gal-char.right { right: max(0.15rem, env(safe-area-inset-right, 0px)); transform-origin: bottom right; }
+.gal-char.speaking { opacity: 1; visibility: visible; transform: translateY(0) scale(1); filter: drop-shadow(0 8px 18px rgba(14, 20, 32, 0.32)); }
+#ui#ui .gal-char.listening,
+.gal-arena:has(> .gal-log-overlay) .gal-char,
+.gal-arena:has(> .gal-confirm-layer) .gal-char { opacity: 0; visibility: hidden; pointer-events: none; }
+.gal-char.left.listening { transform: translate(-18px, 10px) scale(0.92); }
+.gal-char.right.listening { transform: translate(18px, 10px) scale(0.92); }
+
+.gal-portrait-frame {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: min(24.5rem, 56dvh);
+  background: transparent;
+  border: 0;
+  overflow: visible;
+  transform: translateY(var(--gal-talk-y, 0px)) rotate(var(--gal-talk-rot, 0deg));
+}
+.gal-char.left .gal-portrait-frame { justify-content: flex-start; }
+.gal-char.right .gal-portrait-frame { justify-content: flex-end; }
+/* 说话人右上角的表情角标：弹出 → 轻浮 → 淡出（animation-delay 由脚本按台词开始时间设为负值，重绘时接着播） */
+.gal-emote {
+  position: absolute; top: 6%; z-index: 4; width: clamp(30px, 10vh, 64px); height: auto; pointer-events: none;
+  filter: drop-shadow(0 2px 3px rgba(90, 50, 70, 0.22));
+  animation: gal-emote-pop 2.2s cubic-bezier(0.22, 0.9, 0.3, 1.2) both;
+}
+.gal-char.left .gal-emote { right: 18%; }
+.gal-char.right .gal-emote { left: 18%; }
+@keyframes gal-emote-pop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.3); }
+  12% { opacity: 1; transform: translateY(0) scale(1.12); }
+  20% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-4px) scale(1); }
+  70% { opacity: 1; transform: translateY(-1px) scale(1); }
+  100% { opacity: 0; transform: translateY(-10px) scale(0.96); }
+}
+.gal-portrait-img {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: 100%;
+  object-fit: contain;
+  object-position: bottom center;
+  -webkit-mask-image: linear-gradient(180deg, #000000 0%, #000000 85%, rgba(0, 0, 0, 0) 100%);
+  mask-image: linear-gradient(180deg, #000000 0%, #000000 85%, rgba(0, 0, 0, 0) 100%);
+}
+.gal-portrait-frame.protagonist .nikki-img { position: relative; z-index: 2; }
+.gal-portrait-frame.protagonist .momo-img { position: relative; height: 84%; width: auto; z-index: 3; transition: transform 0.22s ease, filter 0.22s ease; }
+.gal-char.right.nikki-focus .momo-img,
+.gal-char.right.momo-focus .nikki-img,
+.gal-char-tag { display: none; }
+.gal-char.right.momo-focus .momo-img { filter: drop-shadow(0 4px 12px rgba(255, 212, 99, 0.62)); transform: translateY(-2px) scale(1.04); }
+
+/* 委托剧场相位徽标：接取 / 进行中 / 交付（适配统一半透黑金底色） */
+.gal-req-badge { display: inline-flex; align-items: center; padding: 0.17rem 0.5rem; border-radius: 999px; font-size: max(12px, 0.8rem); font-weight: 800; white-space: nowrap; flex: none; border: 1px solid var(--gal-pill-border); }
+.gal-req-badge.offer { background: rgba(255, 195, 0, 0.16); border-color: rgba(255, 195, 0, 0.52); color: #ffc300; }
+.gal-req-badge.active { background: rgba(107, 214, 173, 0.18); border-color: rgba(107, 214, 173, 0.55); color: #9af0cf; }
+.gal-req-badge.turnin { background: rgba(255, 166, 196, 0.2); border-color: rgba(255, 184, 140, 0.58); color: #ffd9a8; }
+#ui .gal-req-active-tip { font-size: 0.76rem; color: #f3dca2; font-weight: 700; line-height: 1.45; padding: 0.35rem 0.6rem; }
+.gal-rw-pill.warn { background: rgba(255, 195, 0, 0.14); color: #ffd980; border: 1.5px dashed rgba(255, 195, 0, 0.55); }
+
+/* 演出内浮层卡片（退出确认 / 章节结算 / 对话回顾：统一高透深星石板令牌 --gal-panel-bg） */
+.gal-confirm-layer { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; padding: 0.6rem; background: rgba(10, 14, 22, 0.18); cursor: default; }
+.gal-confirm-card { display: grid; justify-items: center; gap: 0.55rem; width: min(23rem, 100%); padding: 0.95rem 1.15rem; border-radius: 0.85rem; background: var(--gal-panel-bg); border: 1px solid var(--gal-pill-border); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28); text-align: center; color: #ece5d8; animation: modalin 0.22s var(--ease-out); }
+.gal-confirm-card h3 { margin: 0; font-size: 1rem; color: #ffc300; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.78); }
+.gal-confirm-card p { margin: 0; font-size: 0.8rem; line-height: 1.5; color: #ece5d8; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65); }
+.gal-confirm-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; margin-top: 0.15rem; }
+
+/* 剧场右侧回答按钮
+   配方对齐：统一高透石板渐变底板 (--gal-choice-bg) + 渐隐金褐描边 + 纯白三点气泡 + 左侧三角指示符 */
+.gal-choices { position: absolute; right: max(0.55rem, env(safe-area-inset-right, 0px)); left: auto; bottom: 0.55rem; margin: 0; width: min(24.5rem, calc(100% - 1.2rem)); max-height: calc(100% - 0.8rem); overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 0.2rem 0.15rem 0.25rem 1.25rem; border-radius: 0; background: transparent; border: 0; box-shadow: none; display: flex; flex-direction: column; align-items: stretch; gap: 0.42rem; z-index: 8; cursor: default; box-sizing: border-box; animation: fadein 0.18s var(--ease-out); }
+.gal-choices-title { font-size: max(12px, 0.84rem); font-weight: 700; color: #fff6de; text-align: right; letter-spacing: 0.04em; padding: 0 0.55rem 0.06rem; background: transparent; border: 0; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.75); }
+
+.gal-choice-btn {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.56rem;
+  width: 100%;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.4rem 0.95rem 0.4rem 0.64rem;
+  border-radius: 999px 0 0 999px;
+  border: 1px solid transparent;
+  border-right: 0;
+  background: var(--gal-choice-bg);
+  box-shadow: none;
+  filter: drop-shadow(-2px 3px 6px rgba(0, 0, 0, 0.16));
+  color: #fbfbfb;
+  font: 700 0.82rem/1.32 var(--font-b);
+  text-align: left;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.82), 0 0 6px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  overflow: visible;
+  box-sizing: border-box;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+}
+.gal-choice-btn:is(:hover, :focus, :focus-visible, .chosen) {
+  background: var(--gal-choice-hover-bg);
+  color: #ffffff;
+  box-shadow: none;
+  filter: drop-shadow(-2px 4px 8px rgba(0, 0, 0, 0.22));
+  outline: none;
+}
+.gal-choice-btn:active { transform: scale(0.985); }
+
+.gal-choice-wing {
+  position: absolute;
+  left: -1.02rem;
+  top: 50%;
+  width: 0.68rem;
+  height: 0.78rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: translateY(-50%) translateX(-4px);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.72));
+  transition: opacity 0.15s ease, transform 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.gal-choice-btn:is(:hover, :focus, :focus-visible, .chosen) .gal-choice-wing,
+.gal-choices:not(:has(.gal-choice-btn:is(:hover, :focus, .chosen))) .gal-choice-btn:first-child .gal-choice-wing {
+  opacity: 1;
+  transform: translateY(-50%) translateX(0);
+}
+.gal-choice-wing svg { width: 100%; height: 100%; stroke: none; fill: none; }
+.gal-choice-bubble { display: inline-flex; align-items: center; justify-content: center; width: 1.32rem; height: 1.2rem; flex: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.36)); }
+.gal-choice-bubble svg { width: 100%; height: 100%; stroke: none; fill: none; }
+.gal-choice-label { flex: 1; font-size: max(13px, 0.88rem); min-width: 0; overflow-wrap: anywhere; }
+
+/* 结算与交付。在读完信之后再确认，卡片内只滚动长内容，选布区横向挑选。 */
+.gal-arena:has(> .gal-clear-card)::before {
+  content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, transparent, #243b413b);
+  pointer-events: none;
+}
+#ui .gal-modal .gal-clear-card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(590px, calc(100% - 2rem)); max-height: calc(100% - 1rem);
+  overflow-y: auto; overscroll-behavior: contain; padding: clamp(12px, 2vw, 24px);
+  border-radius: 20px; background: linear-gradient(145deg, #244750f5, #243847f8 62%, #2e4254f8);
+  border: 1px solid #f4dda2a1; box-shadow: 0 15px 45px #1e283e4a, inset 0 0 0 5px #ffffff06;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: .68rem; z-index: 8; cursor: default;
+  box-sizing: border-box; text-align: center; justify-items: center; color: #fff9ed;
+  font-size: clamp(13px, .96rem, 16px); line-height: 1.45;
+}
+#ui .gal-modal .gal-clear-badge {
+  padding: .24em 1.04em; border-radius: 999px; background: #eefff518;
+  color: #c0f1da; border: 1px solid #adf3db54; box-shadow: none; font-size: max(12px, .93em); font-weight: 700;
+}
+#ui .gal-modal .gal-clear-card h3 { margin: 0; color: #ffe4ad; font-size: 1.3em; letter-spacing: .035em; text-shadow: none; }
+#ui .gal-modal .gal-clear-card p { margin: 0; font-size: 1em; color: #fcf6ef; line-height: 1.5; text-shadow: none; }
+#ui .gal-modal .gal-req-active-tip { padding: .58em .88em; border-radius: 10px; background: #ffffff0f; border: 1px solid #d3bc8e50; box-shadow: none; }
+#ui .gal-modal .gal-clear-rewards {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: .52em; padding: 0;
+  background: transparent; border: 0; box-shadow: none;
+}
+#ui .gal-modal .gal-rw-pill {
+  display: inline-flex; align-items: center; gap: .35em; padding: .28em .8em; border-radius: 12px;
+  background: #ffe6b414; border: 1px solid #edd09a47; box-shadow: none;
+  font-size: max(12px, .93em); font-weight: 700; color: #ffe6b6; text-shadow: none;
+}
+.gal-rw-pill img { width: 1.15em; height: 1.15em; }
+.gal-clear-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; width: 100%; gap: .62em; }
+#ui .gal-modal .gal-clear-actions .btn { font-size: max(12px,.94em); }
+#ui .gal-modal .gal-clear-card[data-gal-req-kind="turnin"] {
+  grid-template-columns: auto minmax(0, 1fr); align-items: center; text-align: left;
+}
+.gal-clear-card[data-gal-req-kind="turnin"] h3 { justify-self: start; }
+.gal-clear-card[data-gal-req-kind="turnin"] > :is(p,.gal-clear-actions,.gal-clear-rewards) { grid-column: 1 / -1; text-align: center; }
+#ui .gal-modal p.gal-request-reply {
+  justify-self: stretch; padding: .9em; background: #ffffff0c; border-left: 3px solid #d7d995;
+  border-radius: 4px 12px 12px 4px; font-size: 1.06em; text-align: left;
+}
+.gal-handover, .gal-fabric { display: grid; width: 100%; gap: .5em; grid-template-columns: minmax(0, 1fr); }
+.gal-replies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6em; }
+.gal-deliver, .gal-cloth {
+  display: grid; place-content: center; gap: 2px; min-height: 48px; padding: .58em;
+  font: inherit; line-height: 1.32; color: #f7efe3; background: #1c3340;
+  border: 1px solid #f1ca894d; border-radius: 12px; cursor: pointer; touch-action: manipulation;
+}
+.gal-deliver:enabled { color: #583d2a; background: #ffe7ba; border-color: #f6d990; }
+.gal-deliver:nth-child(2):enabled { background: #d3f3e6; color: #244d46; border-color: #9adcbe; }
+.gal-deliver:disabled { color: #d6dce0; cursor: default; opacity: .78; }
+.gal-deliver b { font-size: 1.08em; }
+.gal-deliver small, .gal-cloth small { font-size: max(12px, .92em); }
+.gal-fabric-strip { display: flex; gap: .55em; overflow-x: auto; padding: 3px; overscroll-behavior: contain; scrollbar-width: thin; }
+.gal-cloth { flex: 0 0 min(210px, 53%); align-items: center; text-align: left; grid-template-columns: auto minmax(0, 1fr); gap: .55em; }
+.gal-cloth canvas { border-radius: 5px; }
+.gal-cloth :is(b,small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gal-cloth[aria-pressed="true"] { background: #385c5e; border-color: #a0e8cd; box-shadow: inset 0 0 0 1px #a0e8cd; }
+:is(.gal-deliver,.gal-cloth):is(:hover:enabled,:focus-visible) { outline: 2px solid #fff4ca; outline-offset: 1px; }
+
+/* 历史回顾抽屉：统一半透深星石板 (--gal-panel-bg) */
+.gal-log,
+.gal-log-overlay { position: absolute; inset: 0.5rem 1rem; padding: 0.75rem 0.95rem; border-radius: 0.9rem; background: var(--gal-panel-bg); border: 1px solid var(--gal-pill-border); box-shadow: 0 14px 32px rgba(0, 0, 0, 0.30); color: #ece5d8; display: flex; flex-direction: column; gap: 0.5rem; z-index: 9; cursor: default; animation: fadein 0.2s var(--ease-out); }
+.gal-log-head { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; padding: 0.18rem 0.35rem 0.4rem; border-bottom: 1px solid rgba(211, 188, 142, 0.3); }
+.gal-log-head h4 { margin: 0; font-size: 0.92rem; color: #ffc300; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); }
+.gal-log-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; gap: 0.42rem; padding-right: 0.3rem; align-content: start; }
+.gal-log-row { padding: 0.44rem 0.68rem; border-radius: 0.6rem; background: rgba(14, 20, 30, 0.28); border: 1px solid rgba(211, 188, 142, 0.24); }
+.gal-log-row b { font-size: 0.76rem; color: #ffc300; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78); }
+.gal-log-row p { margin: 0.15rem 0 0; font-size: 0.8rem; line-height: 1.48; color: #fbfbfb; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.78); }
+
+/* 剧场对白。 */
+.gal-box {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.16rem;
+  width: 100%;
+  max-width: 100%;
+  min-height: 5.4rem;
+  max-height: 34dvh;
+  margin: 0;
+  padding: 0.9rem max(1.2rem, env(safe-area-inset-right, 0px)) max(0.46rem, env(safe-area-inset-bottom, 0px)) max(1.2rem, env(safe-area-inset-left, 0px));
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  background: var(--gal-scrim-bg);
+  cursor: pointer;
+  z-index: 4;
+  box-sizing: border-box;
+  transition: opacity 0.2s ease;
+}
+.gal-box.finished { opacity: 0; pointer-events: none; height: 0; min-height: 0; max-height: 0; padding: 0; margin: 0; border: 0; }
+
+.gal-speaker-bar { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 0.55rem; max-width: min(42rem, 80vw); margin: 0 auto; padding: 0; pointer-events: none; text-align: center; }
+.gal-speaker-plate {
+  display: inline-block;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #ffc300;
+  font-size: clamp(0.92rem, 1.5vw, 1.08rem);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  line-height: 1.22;
+  text-shadow:
+    -1px -1px 0 #412c10,
+     1px -1px 0 #412c10,
+    -1px  1px 0 #412c10,
+     1px  1px 0 #412c10,
+     0 2px 5px rgba(0, 0, 0, 0.9),
+     0 0 8.8px #000000;
+}
+.gal-speaker-role {
+  display: inline-block;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  border: 0;
+  color: #e8d7b4;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.2;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.92), 0 0 6px rgba(0, 0, 0, 0.85);
+}
+
+.gal-speaker-bar .gal-speaker-plate { font-size: max(15px, 1.08rem); color: #ffe2a4; text-shadow: 0 1px 2px #112d39, 0 0 5px #112d39; }
+.gal-speaker-bar .gal-speaker-role { font-size: max(12px, 0.78rem); color: #fff2d6; }
+.gal-divider-row { display: flex; align-items: center; justify-content: center; width: 100%; margin: 0.1rem 0 0.18rem; pointer-events: none; }
+svg.gal-genshin-divider { display: block; width: min(36rem, 52vw); height: 12px; stroke: none; fill: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.78)); }
+
+#ui .gal-dialogue-text {
+  margin: 0 auto;
+  width: 100%;
+  max-width: min(46rem, 78vw);
+  font-size: calc(max(15px, 1.07rem) * var(--reading-scale, 1));
+  font-weight: 700;
+  line-height: 1.56;
+  color: #fbfbfb;
+  text-align: center;
+  text-shadow:
+    -1px -1px 0 rgba(0, 0, 0, 0.88),
+     1px -1px 0 rgba(0, 0, 0, 0.88),
+    -1px  1px 0 rgba(0, 0, 0, 0.88),
+     1px  1px 0 rgba(0, 0, 0, 0.88),
+     0 2px 6px rgba(0, 0, 0, 0.92),
+     0 0 8.8px rgba(0, 0, 0, 0.88);
+  min-height: 2.1em;
+  max-height: 4.6em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.gal-box-foot { position: relative; display: flex; align-items: center; justify-content: center; margin-top: 0.06rem; min-height: 1rem; padding: 0.06rem 0.6rem; outline: none; cursor: pointer; }
+.gal-box-foot:focus-visible { outline: 2px solid rgba(255, 195, 0, 0.85); border-radius: 999px; }
+.gal-hint { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.gal-advance-caret { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 0.78rem; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.88)); }
+.gal-advance-caret svg { width: 100%; height: 100%; stroke: none; fill: none; }
+.gal-advance-caret.is-ready { animation: gal-caret-bob 1.25s ease-in-out infinite; }
+@keyframes gal-caret-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(2.5px); }
+}
+
+.story .story-foot-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.35rem 0.6rem; }
+.story .story-gal-btn { min-height: 44px; min-width: 44px; padding: 0 0.82rem; font-size: 0.76rem; }
+
+/* ═══════════ 羁绊群像同台名牌与人物关系图谱样式 ═══════════ */
+.gal-cast-strip { display: inline-flex; align-items: center; padding: 0.08rem 0.48rem; border-radius: 999px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(211, 188, 142, 0.32); font-size: 0.7rem; color: #d3bc8e; white-space: nowrap; flex: 0 1 auto; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; }
+.gal-cast-name { font-weight: 600; color: #d3bc8e; }
+.gal-cast-name.active { color: #ffc300; font-weight: 800; }
+.gal-stat-chip.cast-chip { background: var(--n-butter-soft, #fff6d6); border-color: var(--n-butter, #ffd463); color: var(--n-butter-ink, #9c3b4e); }
+.gal-stat-chip.link-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 0.78rem; cursor: pointer; background: var(--n-paper-2, #fff3f7); border: 1.5px solid var(--n-line, #f5dce6); color: var(--n-ink, #88355a); font-family: inherit; box-shadow: var(--n-lip, 0 2px 0 rgba(218, 138, 166, 0.3), inset 0 1.5px 0 #ffffff); }
+.gal-stat-chip.link-chip:hover { background: var(--n-pink-soft, #ffeaf2); border-color: var(--n-pink-deep, #ee749f); color: var(--n-pink-ink, #7a1f49); }
+.gal-stat-chip.link-chip:active { transform: translateY(1px); }
+.gal-motto-line { margin: 0.12rem 0 0.36rem; padding: 0.24rem 0.62rem; border-radius: 0.58rem; background: var(--n-butter-soft, #fff6d6); border: 1px solid var(--n-line, #f5dce6); border-left: 3px solid var(--n-butter, #ffd463); font-size: var(--gal-small); font-weight: 700; color: var(--gal-ink); }
+.gal-rel-pair-head { display: flex; align-items: center; flex-wrap: wrap; gap: 0.45rem; }
+.gal-rel-pair-avatars { display: inline-flex; align-items: center; gap: 0.22rem; }
+.gal-rel-pair-avatars img { width: 1.95rem; height: 1.95rem; border-radius: 50%; object-fit: cover; background: var(--n-paper-2, #fff3f7); border: 1.5px solid var(--n-line, #f5dce6); }
+.gal-rel-arrow { font-size: 0.76rem; font-weight: 800; color: var(--n-pink-deep, #ee749f); }
+.gal-rel-roles, .gal-rel-bond-prog { font-size: var(--gal-tiny); color: var(--n-ink-2, #a34870); font-weight: 700; }
+.gal-ch-status.is-bond-tag { background: var(--n-butter-soft, #fff6d6); color: var(--n-butter-ink, #9c3b4e); border: 1px solid var(--n-butter, #ffd463); }
+.gal-rel-quotes { display: grid; gap: 0.26rem; margin-top: 0.3rem; padding: 0.4rem 0.62rem; border-radius: 0.68rem; background: var(--n-paper-2, #fff3f7); border: 1px dashed var(--n-line, #f5dce6); font-size: var(--gal-tiny); line-height: 1.45; color: var(--n-ink-2, #a34870); }
+.gal-rel-quote { padding: 0.18rem 0.38rem; }
+.gal-rel-quote b { color: var(--n-ink, #88355a); }
+.gal-rel-acts { display: flex; flex-direction: column; gap: 0.35rem; flex: none; }
+
+/* ═══════════ 关系切片：灯光情绪 / 雨层 / 分幕标题 ═══════════ */
+.gal-light-mood { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: soft-light; }
+.gal-light-mood.warm { background: radial-gradient(58% 48% at 50% 42%, rgba(255, 214, 150, 0.34), transparent 72%); }
+.gal-light-mood.dusk { background: linear-gradient(180deg, rgba(255, 150, 110, 0.18), rgba(78, 58, 108, 0.3)); }
+.gal-light-mood.lamp { background: radial-gradient(44% 38% at 68% 30%, rgba(255, 226, 160, 0.36), transparent 74%); }
+.gal-light-mood.night { background: linear-gradient(180deg, rgba(40, 55, 110, 0.32), rgba(18, 22, 46, 0.42)); }
+.gal-light-mood.cold { background: linear-gradient(180deg, rgba(120, 160, 210, 0.24), rgba(38, 58, 88, 0.3)); }
+.gal-weather { position: absolute; inset: 0; pointer-events: none; opacity: 0.5; }
+.gal-weather.soft { background-image: repeating-linear-gradient(102deg, rgba(255, 255, 255, 0.18) 0 1px, transparent 1px 9px); animation: gal-rain 1.5s linear infinite; }
+.gal-weather.heavy { opacity: 0.68; background-image: repeating-linear-gradient(100deg, rgba(255, 255, 255, 0.24) 0 1px, transparent 1px 5px); animation: gal-rain 0.85s linear infinite; }
+@keyframes gal-rain { from { background-position: 0 0; } to { background-position: -42px 120px; } }
+.gal-act-pill { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 4; padding: 4px 14px; border-radius: 999px; background: var(--gal-surface-bg); border: 1px solid var(--gal-pill-border); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); color: #ffc300; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; pointer-events: none; }
+.gal-ch-note { margin: 2px 0 0; font-size: 12px; color: var(--n-pink-ink, #7a1f49); font-weight: 600; }
+
+/* 实景教学。场景占据画面中心，问题和手账沿下边排，避免盖住正在讲解的操作。 */
+#ui .tutorial-guide {
+  --lesson-target: clamp(44px,calc(44px * var(--button-scale,1)),min(64px,15dvh));
+  --lesson-action: clamp(13px,calc(max(13px,.97rem) * var(--button-scale,1)),min(2.28vw,17px));
+}
+#ui .veil.tut-cine-veil {
+  --tut-left: max(.9rem, env(safe-area-inset-left, 0px));
+  --tut-right: max(.9rem, env(safe-area-inset-right, 0px));
+  --tut-top: max(.72rem, env(safe-area-inset-top, 0px));
+  background: linear-gradient(#2c1e3c33, #2c1e3c10 24%, #2c1e3c15 62%, #34213673);
+  align-items: end; justify-items: stretch; padding: 0; cursor: pointer;
+}
+#ui .veil.tut-cine-veil > .modal {
+  width: 100vw; max-width: 100vw; max-height: 100dvh; margin: 0; padding: 0;
+  border-radius: 0; background: transparent; border: 0; box-shadow: none; overflow: visible;
+  /* 由遮罩淡入。弹窗缩放会让固定在视口上的工具栏瞬间移到对话框内。 */
+  animation: none;
+}
+#ui#ui .veil.tut-cine-veil > .modal > :is(.ribbon,.x) { display: none; }
+#ui .veil.tut-cine-veil > .modal > .mback { position: fixed; left: var(--tut-left); top: var(--tut-top); z-index: 9; }
+#ui .veil.tut-cine-veil .tut.tut-mode-story {
+  width: 100%; margin: 0; padding: 0; box-sizing: border-box; overflow: visible; cursor: pointer;
+  /* 容器只代收空格和回车，不是可点控件。焦点框留给里面的按钮。 */
+  outline: none;
+}
+#ui .tut-mode-story .tutbody {
+  min-height: 0; padding: 0; border-radius: 0; background: transparent; border: 0; box-shadow: none;
+  display: flex; flex-direction: column; gap: .8rem; overflow: visible;
+}
+#ui .tut-mode-story .tutbody:has(.tut-cine-card) {
+  padding: 0 var(--tut-right) max(1.1rem,env(safe-area-inset-bottom,0px)) var(--tut-left);
+  width: min(68rem, 100%); margin-inline: auto; box-sizing: border-box;
+}
+.tut-cine-top {
+  position: fixed; top: var(--tut-top); left: var(--tut-left); right: var(--tut-right);
+  z-index: 8; display: flex; align-items: center; justify-content: space-between; gap: .5rem; pointer-events: none;
+}
+#ui .veil.tut-cine-veil > .modal:has(> .mback) .tut-cine-top { padding-left: max(80px,6.2rem); }
+.tut-cine-tools, .tut-read-actions { display: flex; align-items: center; gap: .46rem; }
+.tut-cam-badge, .tut-mode-story :is(.tut-tool,.tut-turn,.tut-question,.tut-details) {
+  min-height: 44px; min-width: 44px; box-sizing: border-box; padding: .36rem .94rem;
+  border: 1.5px solid #fff9; border-radius: 2rem; color: #fffdf7; background: #453443ee; text-shadow: none;
+  font: 700 max(14px,.97rem)/1.3 var(--font-b); display: inline-flex; gap: .44rem;
+  align-items: center; justify-content: center; box-shadow: 0 3px 0 #34233d40;
+}
+.tut-cam-badge { border-radius: 1.05rem; text-align: left; line-height: 1.28; background: #394853ee; }
+.tut-cam-badge .gal-step-num { font: 800 max(13px,.95rem)/1.24 var(--font-n); color: #ffe6aa; }
+.tut-cam-badge svg, .tut-tool svg, .tut-question svg {
+  flex: none; width: 1.4em; height: 1.4em; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.tut-tool svg .fill { fill: currentColor; stroke: none; }
+.tut-mode-story :is(.tut-tool,.tut-turn,.tut-question,.tut-details) {
+  min-width: var(--lesson-target); min-height: var(--lesson-target); font-size: var(--lesson-action);
+  cursor: pointer; pointer-events: auto; transition: translate .16s ease, filter .16s ease;
+}
+.tut-mode-story :is(.tut-tool,.tut-turn,.tut-question,.tut-details):hover { filter: brightness(1.1); translate: 0 -2px; }
+.tut-mode-story :is(.tut-tool,.tut-turn,.tut-question,.tut-details):active { translate: 0 1px; }
+.tut-mode-story :is(.tut-tool,.tut-turn,.tut-question,.tut-details):focus-visible {
+  outline: 3px solid #245986; outline-offset: 1px; box-shadow: 0 0 0 6px #fffbf2;
+}
+.tut-choice-box { align-self: end; width: fit-content; max-width: min(29rem,94%); cursor: default; }
+.tut-choice-row { display: grid; gap: .5rem; }
+.tut-mode-story .tut-question {
+  border-radius: 1.4rem 1.4rem .54rem 1.4rem; justify-content: start; padding-inline: .8rem 1.16rem;
+  text-align: left; color: #fff; border-color: #ffffffb0; background: #275857f2;
+  font-size: calc(max(14px,1rem) * var(--reading-scale, 1));
+}
+.tut-cine-card {
+  background: linear-gradient(110deg,#fff3df 0%,#fffaf2 24%,#fffaf4 80%,#fff0e6);
+  color: #4a3036; display: flex; align-items: center; gap: 1rem; padding: .76rem 1rem;
+  border-radius: 1.5rem; border: 2px solid white; box-sizing: border-box;
+  box-shadow: 0 .26rem #e8bfa8, 0 .6rem 1.8rem #30142e33; cursor: default;
+}
+.tut-guide-face {
+  flex: none; width: clamp(65px,8vw,6.6rem); aspect-ratio: 1; align-self: center;
+  border: 3px solid #fff; border-radius: 50%; overflow: hidden; position: relative;
+  background: radial-gradient(ellipse at 40% 20%, #fffae7, var(--mentor-color)); box-shadow: 0 2px 0 #e3bf9f;
+}
+.tut-guide-face img { display: block; position: absolute; width: 130%; top: -3%; left: -15%; max-width: none; }
+.tut-story-copy { min-width: 0; flex: 1; text-align: left; }
+.tut-director-bar { display: flex; align-items: center; gap: .65rem; margin-bottom: .38rem; }
+.tut-director-bar .tut-mentor-badge {
+  flex: none; background: #fce1db; border-radius: .62rem;
+  color: #96374d; padding: .23rem .58rem; font: 800 max(13px,.92rem)/1.32 var(--font-b);
+}
+#ui .veil.tut-cine-veil .tut.tut-mode-story .tut-director-bar h3 {
+  margin: 0; font: 800 calc(max(14px,1.04rem) * var(--reading-scale,1))/1.32 var(--font-b);
+  color: #69422f; letter-spacing: 0;
+}
+#ui .tut-mode-story .tut-cine-card .tut-story-copy p {
+  margin: 0; color: #4a3036; overflow-wrap: anywhere; text-align: left;
+  font: 600 calc(max(15px,1.08rem) * var(--reading-scale, 1))/1.48 var(--font-b);
+}
+#ui .tut-mode-story .tut-story-copy p.tut-choice-reply { color: #275857; margin-top: .22rem; }
+.tut-choice-reply b { font-weight: 900; margin-right: .3em; }
+.tut-rule-sub { max-height: 48dvh; overflow-y: auto; overscroll-behavior: contain; padding-right: .5rem; }
+.tut-pager {
+  display: flex; gap: .55rem; flex: none; align-items: center; padding-inline-start: .85rem; border-left: 2px dashed #e3c6b1;
+}
+.tut-mode-story .tut-details { border-color: transparent; color: #286366; background: transparent; box-shadow: none; }
+.tut-mode-story .tut-turn { border-color: #e0bcab; background: #fffdf9; color: #774437; box-shadow: 0 2px #efcfb9; }
+.tut-read-actions :is(.tut-turn.next,.tut-tool) { background: #ae364d; color: #fff; border-color: #ae364d; box-shadow: 0 2px #7d273c; }
+
+.tutorial-guide.tut-mode-text { width: min(40rem, 84vw); margin-inline: auto; padding: .25rem .18rem .46rem; }
+.lesson-pages { display: grid; gap: 1rem; min-width: 0; }
+.tut .lesson-pages h2 { margin: .12rem 3.2rem; line-height: 1.28; }
+.lesson-reading {
+  display: grid; grid-template-columns: clamp(4.8rem, 18%, 7rem) 1fr; gap: 1rem; padding: .7rem; text-align: left;
+  border: 2px solid #fff; border-radius: 1rem; background: #fff4e5; box-shadow: 0 3px #ecc8a5;
+}
+.lesson-mark {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .32rem;
+  background: radial-gradient(ellipse at top, #ffeac1, #ffd3ac); border-radius: .72rem; color: #773d26;
+  font: 800 max(12px,.9rem)/1.3 var(--font-b); padding: .56rem .1rem;
+}
+.lesson-mark svg {
+  width: max(28px,2.6rem); height: max(28px,2.6rem); color: #a64b31; fill: none;
+  stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.lesson-mark svg .fill { fill: currentColor; stroke: none; }
+.lesson-mark span { font: 800 max(13px,.92rem)/1.2 var(--font-n); letter-spacing: .06em; }
+.lesson-copy { min-width: 0; padding: .3rem .4rem .36rem 0; align-self: center; }
+#ui .tut.tut-mode-text .lesson-pages .lesson-reading .lesson-copy h3 {
+  margin: 0 0 .46rem; font: 800 calc(max(14px,1.04rem) * var(--reading-scale,1))/1.32 var(--font-b); color: #69422f;
+}
+#ui .tut-mode-text .lesson-reading .lesson-copy p { margin: 0; font: 600 calc(max(14px,1.02rem) * var(--reading-scale,1))/1.68 var(--font-b); overflow-wrap: anywhere; color: #5e454a; }
+.tut-action-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .75rem; }
+.tut-action-row [data-tutorial-later] { margin-right: auto; }
+#ui#ui .tut .lesson-pages .tut-action-row .btn {
+  height: var(--lesson-target); min-width: var(--lesson-target); width: auto; padding: 0 1.08rem;
+  font-size: var(--lesson-action); border-radius: 999px; white-space: nowrap; flex: 0 0 auto;
+}
+.tut-action-row button:focus-visible { outline: 3px solid #23648b; outline-offset: -3px; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .lesson-pages { gap: .66rem; }
+  .lesson-reading { padding: .48rem; gap: .7rem; }
+  #ui .tut-mode-text .lesson-reading .lesson-copy p { line-height: 1.45; }
+}
+
+/* 舞台镜头调度胶囊与手账文字说明块 */
+.gal-cam-pill { position: absolute; top: 10px; right: 14px; z-index: 4; padding: 3px 10px; border-radius: 999px; background: var(--gal-surface-bg); border: 1px solid var(--gal-pill-border); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.16); color: #ece5d8; font-size: 11px; font-weight: 700; pointer-events: none; max-width: calc(100% - 28px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gal-arena[data-gal-cam="focus_prop"] .gal-backdrop-glow, .gal-arena[data-gal-cam="zoom_in"] .gal-backdrop-glow, .gal-arena[data-gal-cam="close_up"] .gal-backdrop-glow { background: radial-gradient(circle at 50% 45%, rgba(255, 226, 176, 0.14) 0%, transparent 64%); }
+.gal-arena[data-gal-cam="pan_left"] .gal-char.left .gal-portrait-frame, .gal-arena[data-gal-cam="close_up"] .gal-char.speaking .gal-portrait-frame { transform: translateY(var(--gal-talk-y, 0px)) rotate(var(--gal-talk-rot, 0deg)) scale(1.04); }
+.gal-arena[data-gal-cam="pan_right"] .gal-char.right .gal-portrait-frame { transform: translateY(var(--gal-talk-y, 0px)) rotate(var(--gal-talk-rot, 0deg)) scale(1.04); }
+.gal-tut-replaced-pill { padding: 0.24rem 0.62rem; border-radius: 999px; background: var(--n-mint-soft, #e6fbf2); border: 1px solid var(--n-mint, #6bd6ad); color: var(--n-mint-ink, #1e785e); font-size: 0.72rem; font-weight: 700; text-align: center; }
+.gal-text-explain-box { padding: 0.4rem 0.65rem; border-radius: 0.65rem; background: var(--n-paper-2, #fff3f7); border: 1px dashed var(--n-line, #f5dce6); text-align: left; max-width: 38rem; }
+.gal-text-explain-box strong { display: block; font-size: 0.74rem; color: var(--n-pink-ink, #7a1f49); margin-bottom: 0.15rem; }
+.gal-text-explain-box p { margin: 0; font-size: 0.74rem; line-height: 1.42; color: var(--n-ink, #88355a); }
+/* 结算卡正文是浅色字，操作小记是浅底，要单独用深色字 */
+#ui .gal-modal .gal-text-explain-box p { color: var(--n-ink, #88355a); }
+
+@media (prefers-reduced-motion: reduce) {
+  .gal-weather.soft, .gal-weather.heavy, .gal-advance-caret.is-ready { animation: none; }
+  .gal-emote { animation: gal-emote-fade 2.2s linear both; }
+}
+@keyframes gal-emote-fade { 0%, 75% { opacity: 1; } 100% { opacity: 0; }
+}
+
+@media (max-width: 680px) {
+  .gal-hub-body { grid-template-columns: minmax(9.65rem,26%) minmax(0, 1fr); gap: 0.34rem; }
+  .gal-hub .gal-arc-item { gap: 0.28rem; padding: 0.38rem; }
+  .gal-arc-ava { width: 2.25rem; height: 2.25rem; }
+  .gal-hub .gal-tab-btn { font-size: var(--gal-tiny); gap: 0.22rem; padding: 0.22rem; }
+  .gal-hub-head { gap: 0.44rem; }
+  .gal-hub-modal:has(> .mback) .gal-hub-head:has([data-gal-hub-back]) .gal-badge:first-child { display: none; }
+  .gal-arc-detail .gal-rel-card { flex-direction: column; align-items: stretch; }
+  .gal-arc-detail .gal-rel-acts { flex-direction: row; flex-wrap: wrap; }
+  .gal-top { padding: max(0.24rem, env(safe-area-inset-top, 0px)) 0.45rem 0.16rem; gap: 0.3rem; }
+  .gal-top-meta { padding: 0.14rem 0.66rem; gap: 0.34rem; }
+  #ui .gal-top-btns .btn { padding: 0 0.58rem; font-size: max(12px, 0.7rem); }
+  .gal-cast-strip { display: none; }
+}
+
+@media (max-height: 460px) {
+  #ui .veil > .modal.gal-modal { width: 100%; max-width: 100%; height: 100%; max-height: 100%; }
+  :root[data-ui="next"] #ui#ui .veil:not(.menu-veil):not(.gal-veil):not(.tut-cine-veil) > .modal.gal-hub-modal {
+    max-height: calc(100dvh - 0.7rem);
+    padding: 0.36rem 0.55rem 0.38rem;
+  }
+  :root[data-ui="next"] #ui#ui .veil:not(.menu-veil):not(.gal-veil):not(.tut-cine-veil) > .modal.gal-hub-modal:has(> .mback) {
+    --back-header-padding: 0.4rem;
+  }
+  .gal-top { padding: max(0.2rem, env(safe-area-inset-top, 0px)) 0.45rem 0.12rem; gap: 0.3rem; }
+  .gal-char { width: clamp(10.5rem, 25vw, 13.6rem); bottom: -0.45rem; }
+  .gal-portrait-frame { height: min(13.6rem, 54dvh); }
+  .gal-box { min-height: 4.2rem; max-height: 33dvh; gap: 0.06rem; padding: 0.44rem max(0.85rem, env(safe-area-inset-right, 0px)) max(0.22rem, env(safe-area-inset-bottom, 0px)) max(0.85rem, env(safe-area-inset-left, 0px)); }
+  .gal-speaker-plate { font-size: 0.84rem; }
+  .gal-speaker-role { font-size: 0.6rem; }
+  .gal-divider-row { margin: 0.04rem 0 0.08rem; }
+  svg.gal-genshin-divider { width: min(26rem, 62vw); height: 9px; }
+  #ui .gal-dialogue-text { max-width: min(52rem, 90vw); font-size: calc(max(13px, 1.05rem) * var(--reading-scale, 1)); line-height: 1.46; min-height: 2.92em; max-height: 4.38em; }
+  .gal-choices { width: min(27rem, 54vw); max-height: calc(100% - 0.5rem); bottom: 0.25rem; gap: 0.28rem; padding: 0.1rem 0.1rem 0.15rem 1.15rem; }
+  #ui .gal-modal .gal-clear-card { padding: 9px 13px; gap: 5px; max-height: calc(100% - 8px); border-radius: 16px; }
+  #ui .gal-modal .gal-clear-card h3 { font-size: 1.16em; }
+  .gal-handover, .gal-fabric, .gal-clear-actions { gap: 4px; }
+  .gal-deliver, .gal-cloth { padding: 4px 7px; }
+  .gal-choice-btn { min-height: 44px; padding: 0.24rem 0.7rem 0.24rem 0.54rem; font-size: 0.73rem; }
+
+  /* 640×360 剧情手账中心防挤压：精简统计头 + 紧凑分类条，确保下方章节列表与详情 >= 170px */
+  .gal-hub { gap: 0.32rem; height: calc(100dvh - 1.7rem); }
+  .gal-hub-head { padding-inline-end: 52px; }
+  .gal-arc-detail, .gal-arc-list { gap: 0.4rem; }
+  .gal-detail-hero, .gal-hub .gal-ch-card, .gal-cg-corridor { gap: 0.55rem; padding: 0.42rem 0.55rem; }
+  .gal-hero-portrait { width: 3.25rem; height: 4rem; }
+  .gal-hero-title-row, .gal-bond-progress, .gal-bond-stats { gap: 0.22rem 0.36rem; }
+  .gal-volume .gal-role-chip { display: none; }
+  .gal-ch-poster { width: 3.8rem; }
+  .gal-cg-art-wrap { height: 4.4rem; }
+  .gal-cast-strip { font-size: 12px; padding: 0.16rem 0.5rem; max-width: 12rem; }
+
+  #ui .veil.tut-cine-veil { --tut-top: max(.52rem,env(safe-area-inset-top,0px)); }
+  #ui .tut-mode-story .tutbody:has(.tut-cine-card) { gap: .58rem; padding-bottom: max(.8rem,env(safe-area-inset-bottom,0px)); }
+  .tut-cine-card { gap: .7rem; padding: .45rem .72rem; }
+  .tut-choice-row { gap: .36rem; }
+  .tut-cam-badge, .tut-mode-story :is(.tut-tool,.tut-turn,.tut-details) { padding-inline: .78rem; }
+  .tut-pager { flex-direction: column; justify-content: center; gap: .16rem; padding-inline-start: .58rem; }
+  .tut-director-bar { gap: .45rem; margin-bottom: .18rem; }
+  #ui .tut-mode-story .tut-cine-card .tut-story-copy p { line-height: 1.4; }
+  #ui#ui .tut .lesson-pages .tut-action-row .btn { padding-inline: .92rem; }
+  .gal-cam-pill { top: 4px; right: 8px; font-size: 10px; padding: 1px 8px; }
+  .gal-text-explain-box { padding: 0.28rem 0.5rem; }
+  .gal-text-explain-box p { font-size: max(12px, 0.84rem); line-height: 1.4; }
+}

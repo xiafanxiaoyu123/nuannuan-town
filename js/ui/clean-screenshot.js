@@ -1,5 +1,6 @@
 // 当前视角的清屏截图，不解锁相机道具、不计入拍照任务。
 import { app } from '../core/app.js';
+import { feel } from '../core/kernel.js';
 import { S, bus } from '../core/state.js';
 import { h } from '../core/util.js';
 import { photo, savePhoto } from '../live/photo.js';
@@ -15,21 +16,33 @@ export function installCleanScreenshot(game, ui) {
     .clean-shot-overlay { position: fixed; inset: 0; z-index: 11000; touch-action: pan-y; }
     .clean-shot-bar { position: absolute; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
       transform: translateX(-50%); width: min(550px, calc(100% - 24px)); box-sizing: border-box;
-      padding: 12px; border-radius: 20px; background: rgba(255,247,250,.96); color: #68465a;
-      box-shadow: 0 8px 30px #60404d30; text-align: center; font: 14px/1.5 system-ui,sans-serif; }
+      padding: 14px 16px; border-radius: 24px; border: 2px solid #f2d9e4;
+      background: linear-gradient(180deg, rgba(255,253,249,.96), rgba(255,244,248,.96)); color: #68465a;
+      box-shadow: 0 4px 0 #ead0dc, 0 14px 32px rgba(96,64,77,.22); text-align: center; font: 600 14px/1.5 system-ui,sans-serif; }
     .clean-shot-bar[hidden], .clean-shot-preview[hidden] { display: none !important; }
-    .clean-shot-bar p { margin: 0 0 9px; }
-    .clean-shot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-    .clean-shot-actions button, .clean-shot-preview a { min-height: 44px; border: 0; border-radius: 24px;
-      padding: 9px 16px; background: #fa79aa; color: #fff; font: inherit; cursor: pointer; }
-    .clean-shot-actions button.secondary { background: #f3e1e8; color: #68465a; }
+    .clean-shot-bar p { margin: 0 0 10px; }
+    .clean-shot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .clean-shot-actions button, .clean-shot-preview a { min-height: 44px; border: 1.5px solid #e6608f; border-radius: 24px;
+      padding: 9px 18px; background: linear-gradient(180deg, #ff9ebb, #f46d9b); color: #fff;
+      box-shadow: 0 3px 0 #d4527e; font: inherit; cursor: pointer; }
+    .clean-shot-actions button.secondary { background: linear-gradient(180deg, #fffdf9, #f7e8ef); color: #68465a;
+      border: 1.5px solid #ebd0dc; box-shadow: 0 2px 0 #dfc2cf; }
     .clean-shot-preview { max-height: 55vh; overflow: auto; padding: 10px 0; touch-action: pan-y; }
-    .clean-shot-preview img { display: block; max-width: 100%; max-height: 38vh; margin: 0 auto 12px; border-radius: 10px; }
+    .clean-shot-preview img { display: block; max-width: 100%; max-height: 38vh; margin: 0 auto 12px; border-radius: 12px; border: 2px solid #f2d9e4; }
     .clean-shot-preview a { display: inline-block; text-decoration: none; }
   `);
   document.head.appendChild(style);
 
-  const setControls = (show) => { if (bar) bar.hidden = !show; clearTimeout(timer); };
+  const setControls = (show) => {
+    if (bar) {
+      const wasHidden = bar.hidden;
+      bar.hidden = !show;
+      if (show && wasHidden && (!document.activeElement || !bar.contains(document.activeElement))) {
+        bar.querySelector('button:not([disabled])')?.focus?.({ preventScroll: true });
+      }
+    }
+    clearTimeout(timer);
+  };
   const exit = () => {
     if (!overlay) return false;
     clearTimeout(timer); overlay.remove(); overlay = bar = status = preview = null;
@@ -58,6 +71,7 @@ export function installCleanScreenshot(game, ui) {
       preview.replaceChildren(h('img', { src: url, alt: '当前视角的清屏截图，可长按保存' }),
         h('a', { href: url, download: name, target: '_blank', rel: 'noopener' }, '打开原图 / 长按保存'));
       preview.hidden = false;
+      feel.cue('collect_pop', { el: preview });
       return { width: app.canvas.width, height: app.canvas.height, name, result };
     } catch (_) {
       status.textContent = '这次截图没有完成，请重试；也可以隐藏按钮后使用手机截屏。';
@@ -75,12 +89,19 @@ export function installCleanScreenshot(game, ui) {
     game.cancelGuidance?.(); game.busy = true; game.town.setModal(true);
     game.town.keys.clear(); game.town.stick.x = game.town.stick.y = 0;
     status = h('p', { role: 'status' }, '保存的图片不含按钮。隐藏后，轻点画面可找回按钮。');
-    preview = h('div', { class: 'clean-shot-preview', hidden: true });
-    bar = h('section', { class: 'clean-shot-bar', 'aria-label': '清屏截图' }, status, preview,
-      h('div', { class: 'clean-shot-actions' },
-        h('button', { type: 'button', 'data-clean-save': '1', onclick: capture }, '保存截图'),
-        h('button', { type: 'button', class: 'secondary', onclick: () => setControls(false) }, '隐藏按钮'),
-        h('button', { type: 'button', class: 'secondary', onclick: exit }, '退出清屏')));
+    preview = h('div', { class: 'clean-shot-preview bento-stat-bar', hidden: true });
+    bar = h('section', { class: 'clean-shot-bar bento-row-card', 'aria-label': '清屏截图' }, status, preview,
+      h('div', { class: 'clean-shot-actions', onkeydown: (e) => {
+        if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+        const btns = [...bar.querySelectorAll('.clean-shot-actions button:not([disabled])')];
+        const idx = btns.indexOf(document.activeElement);
+        if (idx < 0 || btns.length < 2) return;
+        e.preventDefault();
+        btns[(idx + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length]?.focus({ preventScroll: true });
+      } },
+        h('button', { type: 'button', class: 'bento-tile', 'data-clean-save': '1', onclick: capture }, '保存截图'),
+        h('button', { type: 'button', class: 'secondary bento-tile', onclick: () => setControls(false) }, '隐藏按钮'),
+        h('button', { type: 'button', class: 'secondary bento-tile', onclick: exit }, '退出清屏')));
     overlay = h('div', { class: 'clean-shot-overlay' }, bar);
     overlay.addEventListener('click', event => { if (event.target === overlay) setControls(bar.hidden); });
     document.body.appendChild(overlay); document.body.classList.add('clean-screenshot');
@@ -93,7 +114,10 @@ export function installCleanScreenshot(game, ui) {
   window.addEventListener('keydown', event => {
     if (!overlay) return;
     if (event.code === 'Escape') { event.preventDefault(); event.stopImmediatePropagation(); exit(); }
-    else if (event.code === 'Tab') setControls(true);
+    else if (event.code === 'Tab' || (bar?.hidden && (event.code === 'Enter' || event.code === 'Space' || event.code === 'ArrowLeft' || event.code === 'ArrowRight'))) {
+      if (bar?.hidden && event.code !== 'Tab') event.preventDefault();
+      setControls(true);
+    }
   }, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) exit(); });
   for (const event of ['zoneChanged', 'reset', 'decorMode']) bus.on(event, exit);

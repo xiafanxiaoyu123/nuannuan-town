@@ -72,7 +72,7 @@ def map_web_resources(manifest, delivery):
 
 
 def package_delivery(platform, local_url, digest, size, version, delivery):
-    result = {'url': local_url, 'mirrors': [], 'version': str(version), 'sizeBytes': size}
+    result = {'url': local_url, 'version': str(version), 'sizeBytes': size}
     mapping = delivery.get('downloads', {})
     if not isinstance(mapping, dict):
         raise ValueError('delivery map downloads must be an object')
@@ -80,9 +80,13 @@ def package_delivery(platform, local_url, digest, size, version, delivery):
     if item is None:
         return result
     result['url'] = verified_mapping(item, digest, size)
-    mirrors = item.get('mirrors', [])
-    if not isinstance(mirrors, list):
-        raise ValueError('download mirrors must be a list')
-    result['mirrors'] = list(dict.fromkeys([https_url(url) for url in mirrors] + [local_url]))
-    result['mirrors'] = [url for url in result['mirrors'] if url != result['url']]
+    # A mapped package is single-route by default.  The Quark-only delivery
+    # contract deliberately hides the site's direct download URL; expose
+    # mirrors only when the map explicitly opts into them for a later channel.
+    if 'mirrors' in item:
+        mirrors = item.get('mirrors', [])
+        if not isinstance(mirrors, list):
+            raise ValueError('download mirrors must be a list')
+        result['mirrors'] = list(dict.fromkeys([https_url(url) for url in mirrors] + [local_url]))
+        result['mirrors'] = [url for url in result['mirrors'] if url != result['url']]
     return result

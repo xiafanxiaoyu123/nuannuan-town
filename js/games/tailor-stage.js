@@ -3,6 +3,7 @@ import { THREE, box, cbox, cyl, frustum, torus, group, mat, mergeStatic } from '
 import { Character, Momo, outfitToLook } from '../models/character.js';
 import { buildRoom, roomLights, wallWindow, shelf } from './common.js';
 import { S } from '../core/state.js';
+import { popIn } from '../core/util.js';
 import { TAILOR_LANES } from './tailor-lanes.js';
 
 export const FABRIC = Object.freeze({ left: -3.2, right: 3.2, farZ: -4, nearZ: 3.6, y: 1.24, judgeZ: 2.7, unit: 100 });
@@ -26,7 +27,7 @@ function buttonTexture(color) {
   ctx.shadowBlur = ctx.shadowOffsetY = 0;
   ctx.fillStyle = color; ctx.beginPath(); ctx.arc(64, 62, 51, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = '#ffffff77'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(64, 62, 43, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#79596d';
+  ctx.fillStyle = '#9c426a';
   for (const x of [53, 75]) for (const y of [51, 73]) { ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.fill(); }
   const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
@@ -37,6 +38,12 @@ export function buildTailorStage(g) {
   // 横屏工作台会变宽；房间边界必须包住两侧站位，不能让角色陷入侧墙。
   buildRoom(sc, { w: 26, d: 17, z0: -8, floorA: '#fff7ef', floorB: '#f3e7ed', wall: '#fff3f4', trim: '#eed4e1' });
   roomLights(sc, { ground: 0xf2dce5 });
+  // 曲段转折只改这些灯的光色与强度；判定线与音符材质不随段落改变。
+  g.lights = {
+    hemi: sc.children.find((o) => o.isHemisphereLight) || null,
+    dir: sc.children.find((o) => o.isDirectionalLight) || null,
+  };
+  g.moodId = 'intro';
   g.post.tilt = 0; // 布面现在真实参与深度绘制，不能把近处的判定区当背景虚化。
   for (const x of [-6.3, 6.3]) {
     const w = wallWindow(2.4, 2.8, '#f3b6cb'); w.position.set(x, 4.3, -7.9); sc.add(w);
@@ -47,13 +54,20 @@ export function buildTailorStage(g) {
   g.rack = group(0, 4.5, -7.6);
   g.rack.add(cbox(9, 0.1, 0.1, '#c79b84', 0, 0, 0, { r: 0.04 }));
   for (const x of [-4.4, 4.4]) g.rack.add(cbox(0.1, 0.55, 0.1, '#c79b84', x, 0.2, -0.1));
+  g.curtainL = group(-3.6, 0, 0.08, cbox(1.35, 3.6, 0.14, '#e57ca5', 0, -1.8, 0, { r: 0.08, cast: false }), cbox(1.42, 0.22, 0.18, '#ffd98a', 0, -0.08, 0.02, { r: 0.05, cast: false }));
+  g.curtainR = group(3.6, 0, 0.08, cbox(1.35, 3.6, 0.14, '#e57ca5', 0, -1.8, 0, { r: 0.08, cast: false }), cbox(1.42, 0.22, 0.18, '#ffd98a', 0, -0.08, 0.02, { r: 0.05, cast: false }));
+  g.rack.add(g.curtainL, g.curtainR);
+  g.starlightMat = mat('#ffe27a', { emissive: '#ffd24f', ei: 0.25 });
+  g.starlightStrip = box(8.4, 0.03, 0.24, g.starlightMat, 0, 0.015, -6.85, { r: 0.01, cast: false });
+  sc.add(g.starlightStrip);
   sc.add(g.rack);
 
   g.topY = 1.2;
   g.workstation = group(); sc.add(g.workstation);
   const station = g.workstation;
   // 布面仍宽6.4；收掉多余木边，把两侧空间还给暖暖和大喵。
-  g.table = box(6.85, 0.22, 8.8, '#ead0ad', 0, 0.98, -0.1, { r: 0.12 }); station.add(g.table);
+  // 木桌体顶面比奶油桌皮低 2cm：两者顶面共面会在两侧露出的桌面上 z-fighting 闪烁。
+  g.table = box(6.85, 0.2, 8.8, '#ead0ad', 0, 0.98, -0.1, { r: 0.12 }); station.add(g.table);
   station.add(box(6.95, 0.1, 8.95, '#fff7e5', 0, 1.1, -0.1, { r: 0.06 }));
   for (const x of [-3.25, 3.25]) for (const z of [-3.6, 3.6]) station.add(box(0.3, 1.0, 0.3, '#d9b994', x, 0, z, { r: 0.04 }));
   // 前沿的花边与四块操作踏片属于同一张桌子。
@@ -62,7 +76,10 @@ export function buildTailorStage(g) {
   TAILOR_LANES.forEach((lane, i) => {
     const color = '#' + new THREE.Color(lane.color).lerp(new THREE.Color('#fffdf5'), 0.58).getHexString();
     const material = mat(color, { rough: 1 });
+    // 记忆布面底色，段落转折只在其上叠一层情绪色，不替换玩家认得的轨道色。
+    material.userData.baseColor = new THREE.Color(color);
     const cloth = box(1.58, 0.025, 7.6, material, LANE_X[i], FABRIC.y - 0.025, -0.2, { cast: false });
+    cloth.name = 'tailor-fabric-' + i;
     station.add(cloth); g.fabric.push(cloth);
     // 布卷确实接着远端布面；两边的虚线是桌上的缝线，不是悬浮 UI 边框。
     const roll = cyl(0.28, 0.28, 1.54, lane.color, 0, 0, 0, { rz: -Math.PI / 2, seg: 20 });
@@ -107,10 +124,13 @@ export function buildTailorStage(g) {
     if (i === 0) g.spool = bobbin;
   });
   // 判定线是布面印记，必须低于纽扣/长针脚，不能像凸起横条一样切过音符。
-  station.add(box(6.4, 0.002, 0.045, '#fffdf5', 0, FABRIC.y + 0.0005, FABRIC.judgeZ, { cast: false }));
+  // 单独持有引用并排除静态合并：曲段演出只改灯光/布料/角色，判定线的颜色与位置固定。
+  g.judgeLine = box(6.4, 0.002, 0.045, '#fffdf5', 0, FABRIC.y + 0.0005, FABRIC.judgeZ, { cast: false });
+  g.judgeLine.name = 'tailor-judge-line';
+  station.add(g.judgeLine);
   g.wheel = cyl(0.3, 0.3, 0.18, '#fff8ed', -3.48, g.topY + 0.5, 4.0, { rz: Math.PI / 2, seg: 24 }); station.add(g.wheel);
 
-  g.nikki = new Character(outfitToLook(S.outfit)); g.nikki.setPose('work');
+  g.nikki = new Character(outfitToLook(S.outfit,{fabricThumb:S.dye?.dressPrints?.[S.outfit.dress]?.thumb})); g.nikki.setPose('work');
   g.nikki.root.position.set(-4.65, 0, 1.25); g.nikki.root.rotation.y = Math.PI / 2; g.nikki.root.scale.setScalar(1.45); sc.add(g.nikki.root);
   // 3D 礼服假人模台：随缝制进度逐段拼装上衣、裙摆、腰封蝴蝶结与蕾丝花边
   const mq = g.mannequin = group(-4.65, 0, -3.5);
@@ -124,6 +144,35 @@ export function buildTailorStage(g) {
   const mqLace = cyl(0.74, 0.76, 0.1, '#fffdf8', 0, 0.78, 0, { seg: 20 });
   g.mannequinParts = [mqBodice, mqSkirt, mqBow, mqLace];
   for (const part of g.mannequinParts) { part.visible = false; mq.add(part); }
+  // 刺绣边：每完成一段长针脚点亮一片，和副歌裙摆一起让音乐段落有可见成果。
+  g.embroidery = [];
+  const embroideryColors = ['#ffe27a', '#ffc9a8', '#b9a4f2', '#9fe0c5'];
+  for (let i = 0; i < 4; i++) {
+    const t = i / 3;
+    const seg = box(0.22, 0.055, 0.03, embroideryColors[i], -0.48 + t * 0.96, 0.63 + Math.sin(t * Math.PI) * 0.06, 0.4, { r: 0.02, cast: false });
+    seg.name = 'tailor-embroidery-' + i;
+    seg.visible = false;
+    g.embroidery.push(seg);
+    mq.add(seg);
+  }
+  g.skirtPart = mqSkirt;
+  g.skirtGoldTrimMat = mat('#ffe27a', { emissive: '#ffd24f', ei: 0.9 });
+  g.skirtGoldTrim = torus(0.75, 0.032, g.skirtGoldTrimMat, 0, 0.52, 0, { rx: Math.PI / 2, cast: false });
+  g.skirtGoldTrim.scale.set(1, 0.72, 1);
+  g.skirtGoldTrim.name = 'tailor-skirt-gold-trim';
+  g.skirtGoldTrim.visible = false;
+  mq.add(g.skirtGoldTrim);
+  g.mqHalo = torus(0.56, 0.028, mat('#ffe27a', { emissive: '#ffd24f', ei: 0.75 }), 0, 2.18, 0, { rx: Math.PI / 2, cast: false });
+  g.mqHalo.visible = false;
+  mq.add(g.mqHalo);
+  // 高定四道工序 3D 渐进流光环（①裁剪打版标尺 → ②金针腰封环 → ③珠绣流苏圈 → ④副歌星冕光环）
+  const mqPatternRing = torus(0.30, 0.014, mat('#ffe6a3', { emissive: '#ffd24f', ei: 0.45 }), 0, 1.56, 0, { rx: Math.PI / 2, cast: false });
+  const mqStitchBelt = torus(0.28, 0.02, mat('#ff9fbd', { emissive: '#ff6b9d', ei: 0.55 }), 0, 1.18, 0, { rx: Math.PI / 2, cast: false });
+  const mqPearlTrim = torus(0.54, 0.022, mat('#c9b6f2', { emissive: '#b9a4f2', ei: 0.65 }), 0, 0.92, 0, { rx: Math.PI / 2, cast: false });
+  const mqCoutureCrown = torus(0.42, 0.025, mat('#ffe27a', { emissive: '#ffd24f', ei: 0.9 }), 0, 1.92, 0, { rx: Math.PI / 2, cast: false });
+  g.coutureStageParts = [mqPatternRing, mqStitchBelt, mqPearlTrim, mqCoutureCrown];
+  g.coutureStageParts.forEach((part, idx) => { part.visible = idx === 0; mq.add(part); });
+  g.coutureStage = { id: 'pattern', step: 1, pct: 0, lusterTier: 'base_craft' };
   sc.add(mq);
   // 大喵和成衣架退到工作台后侧，不占四条送布路线。
   g.momo = new Momo(); g.momo.root.position.set(4.8, 0, -2.9); g.momo.root.rotation.y = -0.45; g.momo.root.scale.setScalar(1.6); sc.add(g.momo.root);
@@ -135,7 +184,7 @@ export function buildTailorStage(g) {
   g.noteMaterials = TAILOR_LANES.map(lane => new THREE.MeshBasicMaterial({ map: buttonTexture(lane.color), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
   g.threadMaterials = TAILOR_LANES.map(lane => new THREE.MeshBasicMaterial({ color: lane.color, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
   // 桌上数百小段缝线是静物；只合并静态桌饰，保留每条布面和机器动画引用。
-  mergeStatic(station, [g.table, ...g.fabric, mc, g.needleRig, ...g.ringMounts, ...g.needles.map(n => n.g), g.wheel, g.spool, g.noteGroup]);
+  mergeStatic(station, [g.table, ...g.fabric, mc, g.needleRig, ...g.ringMounts, ...g.needles.map(n => n.g), g.wheel, g.spool, g.noteGroup, g.judgeLine]);
 }
 
 export function disposeTailorNotes(g) {
@@ -196,8 +245,110 @@ export function renderStageNote(g, note, localY, tailLength) {
   root.visible = note.state !== 'sewn' && (note.state !== 'miss' || note.fade > 0.2);
 }
 
+// ————————————————— 曲段演出 —————————————————
+// 只在曲段转折改灯光、布料与角色动作；判定线和纽扣材质不在任何段落规则里。
+export const STAGE_MOODS = Object.freeze({
+  intro: Object.freeze({ hemi: 1.15, dir: '#fff3e2', ground: '#f2dce5', cloth: '#fff7ef', pose: 'work' }),
+  verse: Object.freeze({ hemi: 1.15, dir: '#fff3e2', ground: '#f2dce5', cloth: '#fff7ef', pose: 'work' }),
+  chorus: Object.freeze({ hemi: 1.5, dir: '#ffd5e6', ground: '#f8cfdb', cloth: '#ffe6f0', pose: 'cheer' }),
+  bridge: Object.freeze({ hemi: 1.0, dir: '#dbe4ff', ground: '#d7def2', cloth: '#edf0ff', pose: 'idle' }),
+  call: Object.freeze({ hemi: 1.34, dir: '#e6efff', ground: '#dce6f7', cloth: '#f1f6ff', pose: 'work' }),
+  outro: Object.freeze({ hemi: 1.26, dir: '#ffe4c8', ground: '#f5dfc9', cloth: '#fff3e2', pose: 'cheer' }),
+});
+const MOOD_COLORS = new Map();
+function moodColor(hex) {
+  let color = MOOD_COLORS.get(hex);
+  if (!color) { color = new THREE.Color(hex); MOOD_COLORS.set(hex, color); }
+  return color;
+}
+
+export function applyStageMood(g, sectionId, instant = false) {
+  const mood = STAGE_MOODS[sectionId] || STAGE_MOODS.verse;
+  g.mood = mood;
+  g.moodId = sectionId;
+  if (g.fabric) g.moodFabric = g.fabric.map((cloth) => (cloth.material.userData.baseColor || moodColor('#fffdf5')).clone().lerp(moodColor(mood.cloth), 0.32));
+  if (g.nikki && mood.pose) g.nikki.setPose(mood.pose);
+  if (instant) {
+    if (g.lights?.hemi) { g.lights.hemi.intensity = mood.hemi; g.lights.hemi.groundColor?.copy(moodColor(mood.ground)); }
+    if (g.lights?.dir) g.lights.dir.color.copy(moodColor(mood.dir));
+    if (g.moodFabric) g.fabric.forEach((cloth, i) => cloth.material.color.copy(g.moodFabric[i]));
+  }
+  return mood;
+}
+
+// 副歌完成一段裙摆：只揭晓假人模台的裙摆，不改变音符和判定。
+export function revealSkirt(g) {
+  const skirt = g.mannequinParts?.[1];
+  if (!skirt || skirt.visible) return false;
+  skirt.visible = true;
+  popIn(skirt, 0.45);
+  return true;
+}
+
+// 每完成一段长针脚点亮一片刺绣边；count 是已完成的段数（0..4）。
+export function advanceEmbroidery(g, count) {
+  if (!Array.isArray(g.embroidery)) return 0;
+  let changed = 0;
+  g.embroidery.forEach((seg, i) => {
+    const show = i < count;
+    if (show && !seg.visible) { seg.visible = true; popIn(seg, 0.3); changed++; }
+    else if (!show && seg.visible) seg.visible = false;
+  });
+  return changed;
+}
+
+export function stageMoodSnapshot(g) {
+  const judgeColor = g.judgeLine?.material?.color;
+  return {
+    moodId: g.moodId || null,
+    hemi: g.lights?.hemi?.intensity ?? null,
+    dir: g.lights?.dir ? '#' + g.lights.dir.color.getHexString() : null,
+    cloth: (g.fabric || []).map((cloth) => '#' + cloth.material.color.getHexString()),
+    judge: judgeColor ? '#' + judgeColor.getHexString() : null,
+    judgeY: g.judgeLine ? g.judgeLine.position.y : null,
+    judgeZ: g.judgeLine ? g.judgeLine.position.z : null,
+    skirt: !!g.mannequinParts?.[1]?.visible,
+    goldTrim: !!g.skirtGoldTrim?.visible,
+    embroidery: (g.embroidery || []).filter((seg) => seg.visible).length,
+    coutureStage: g.coutureStage?.id || 'pattern',
+    coutureStep: g.coutureStage?.step || 1,
+    couturePartsLit: (g.coutureStageParts || []).filter((p) => p.visible).length,
+    lusterTier: g.coutureStage?.lusterTier || 'base_craft',
+    pose: g.nikki?.pose || null,
+  };
+}
+
 export function animateTailorStage(g, dt, flow, pulse) {
   g.wheel.rotation.x = -flow * 6; g.spool.rotation.y = flow * 3;
+  const showTime = g.moodId === 'chorus' || g.moodId === 'outro' || !!g.mannequinParts?.[3]?.visible || !!g.encoreTransformed;
+  const openX = showTime ? 4.35 : 3.6;
+  const ck = Math.min(1, Math.max(0, (dt || 0) * 3.5));
+  if (g.curtainL) g.curtainL.position.x += (-openX - g.curtainL.position.x) * ck;
+  if (g.curtainR) g.curtainR.position.x += (openX - g.curtainR.position.x) * ck;
+  if (g.starlightMat) g.starlightMat.emissiveIntensity = (showTime ? 0.85 : 0.25) + pulse * 0.45;
+  if (g.mqHalo) { g.mqHalo.visible = showTime; if (showTime) g.mqHalo.rotation.z = flow * 2.4; }
+  if (g.skirtGoldTrim?.visible && g.skirtGoldTrimMat) {
+    g.skirtGoldTrimMat.emissiveIntensity = 0.85 + pulse * 0.5 + (g.feverActive ? 0.25 : 0);
+    g.skirtGoldTrim.rotation.z = -flow * 1.8;
+  }
+  if (Array.isArray(g.coutureStageParts)) {
+    const boost = (g.encoreTransformed ? 0.45 : g.feverActive ? 0.3 : 0) + Math.min(0.25, (g.stats?.marvelous || 0) * 0.03);
+    g.coutureStageParts.forEach((part, idx) => {
+      if (!part.visible) return;
+      part.rotation.z = flow * (idx % 2 === 0 ? 1.5 : -1.5);
+      if (part.material) part.material.emissiveIntensity = 0.45 + idx * 0.12 + pulse * 0.35 + boost;
+    });
+  }
+  const mood = g.mood;
+  if (mood) {
+    const k = Math.min(1, Math.max(0, (dt || 0) * 2.2));
+    if (g.lights?.hemi) {
+      g.lights.hemi.intensity += (mood.hemi - g.lights.hemi.intensity) * k;
+      g.lights.hemi.groundColor?.lerp(moodColor(mood.ground), k);
+    }
+    if (g.lights?.dir) g.lights.dir.color.lerp(moodColor(mood.dir), k);
+    if (g.moodFabric) g.fabric.forEach((cloth, i) => cloth.material.color.lerp(g.moodFabric[i], k));
+  }
   g.needles.forEach((n, i) => {
     n.k = Math.max(0, n.k - dt * 7);
     // 针尖最低点正好是布面，不允许穿台或脱离同一判定线。
@@ -275,15 +426,17 @@ export function projectTailorInput(g, width, height) {
   g.laneField.style.setProperty('--judge-inset', PLANE_H - g.judgeY + 'px');
   const project = (x, y, z) => { const v = g.workstation.localToWorld(new THREE.Vector3(x, y, z)).project(g.camera); return { x: (v.x + 1) * width / 2, y: (1 - v.y) * height / 2 }; };
   const a = project(FABRIC.left, 0.95, 4.5), b = project(FABRIC.right, 0.95, 4.5);
+  const near = project(0, FABRIC.y, FABRIC.nearZ);
+  const keyTop = Math.min(height - 58, Math.max(a.y, Math.ceil(near.y) + 48));
   const maxKeyW = Math.floor((width - 16) / 4);
   const keyWidth = Math.min(maxKeyW, Math.max(50, (b.x - a.x) / 4));
   const keyLeft = Math.max(8, Math.min(width - 8 - keyWidth * 4, (a.x + b.x) / 2 - keyWidth * 2));
   g.keyEls.forEach((key, i) => {
-    key.style.left = (keyLeft + keyWidth * i + 1) + 'px'; key.style.top = a.y + 'px';
+    key.style.left = (keyLeft + keyWidth * i + 1) + 'px'; key.style.top = keyTop + 'px';
     key.style.width = (keyWidth - 2) + 'px';
   });
   // 技能按钮跟随实际按键投影，留出44px触摸高度和8px间距。
-  g.hudEl.style.setProperty('--tailor-key-top', a.y + 'px');
+  g.hudEl.style.setProperty('--tailor-key-top', keyTop + 'px');
   const far = project(0, FABRIC.y, FABRIC.farZ);
   g.board.style.setProperty('--runway-top', far.y + 'px');
 }

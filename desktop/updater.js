@@ -62,6 +62,13 @@ function compareReleaseVersions(left, right) {
   return 0;
 }
 
+function isRuntimeOlder(runtimeVersion, minRuntime) {
+  if (!minRuntime) return false;
+  const left = String(runtimeVersion ?? ''), right = String(minRuntime);
+  const cmp = compareReleaseVersions(left, right);
+  return cmp !== null ? cmp < 0 : left < right;
+}
+
 function normalizeSignature(value) {
   if (value == null || value === '') return null;
   const signature = typeof value === 'string' ? { algorithm: SIGNATURE_ALGORITHM, value } : value;
@@ -261,7 +268,7 @@ async function fetchCompatibleManifest(manifestUrl, {
     try { input = JSON.parse(data.toString('utf8')); } catch (_) { throw new Error('更新清单不是有效 JSON'); }
     const manifest = validateManifest(input, { product });
     verifyManifestSignature(manifest, publicKey, { required: true, keyId });
-    if (manifest.minRuntime && String(runtimeVersion) < String(manifest.minRuntime)) throw new Error('当前桌面运行时版本过低');
+    if (isRuntimeOlder(runtimeVersion, manifest.minRuntime)) throw new Error('当前桌面运行时版本过低');
     manifest.releaseNotes = typeof input.releaseNotes === 'string' ? input.releaseNotes : null;
     return { input, manifest };
   };
@@ -370,7 +377,7 @@ class OverlayUpdater {
     const age = compareReleaseVersions(manifest.version, this.baseVersion);
     if (age !== null && age <= 0) throw new Error('更新资源不比当前安装包新，请保留当前版本');
     if (manifest.baseVersion && manifest.baseVersion !== this.currentVersion()) throw new Error('更新基线不匹配，请检查完整更新清单或下载安装完整新版');
-    if (manifest.minRuntime && String(this.runtimeVersion) < String(manifest.minRuntime)) throw new Error('当前桌面运行时版本过低');
+    if (isRuntimeOlder(this.runtimeVersion, manifest.minRuntime)) throw new Error('当前桌面运行时版本过低');
     if (manifest.version === this.currentVersion()) throw new Error('当前版本已安装');
   }
 

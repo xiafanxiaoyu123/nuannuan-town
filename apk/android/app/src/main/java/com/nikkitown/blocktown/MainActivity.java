@@ -28,7 +28,9 @@ import java.net.URL;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public class MainActivity extends BridgeActivity {
+    // Self-hosted builds must configure a manifest URL and its trusted signing key together.
     private static final String ANDROID_UPDATE_MANIFEST_URL = "";
+    private static final String LEGACY_ANDROID_UPDATE_MANIFEST_URL = "";
     private AndroidOverlayManager overlays;
     // Kept as an explicit, opt-in service. No update is started during launch.
     private AndroidOverlayDownloader overlayDownloader;
@@ -37,17 +39,20 @@ public class MainActivity extends BridgeActivity {
     private volatile String updateAvailableVersion = "";
     private volatile String updateReleaseNotes = "";
     private volatile String updateError = "";
+    private volatile String selectedAndroidUpdateUrl = ANDROID_UPDATE_MANIFEST_URL;
+    private final java.util.concurrent.atomic.AtomicLong updateProgressAt = new java.util.concurrent.atomic.AtomicLong();
     private static final String ORIENTATION_MODE = "land";
     private int orientationRequestSerial = 0;
     private volatile int requestedFrameRate = 0;
     private volatile float preferredFrameRate = 0;
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        applyLandscapeOrientation();
         super.onCreate(savedInstanceState);
         // Hardware volume buttons control game/media audio, without changing
         // the user's volume, silent mode, or selected audio output device.
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        // 自建登录 API 位于独立 HTTPS 域名，而 Capacitor 页面位于
+        // An explicitly configured HTTPS API can be cross-origin relative to the local WebView.
         // https://localhost。允许该 HTTPS API 的 SameSite=None 会话 Cookie
         // 在 WebView 的凭据请求中往返；服务端仍通过精确 CORS 白名单限制来源。
         CookieManager cookies = CookieManager.getInstance();
@@ -69,6 +74,10 @@ public class MainActivity extends BridgeActivity {
         String updateKeyId = getString(com.nikkitown.blocktown.R.string.android_overlay_update_key_id);
         overlays = new AndroidOverlayManager(getApplicationContext(), updatePublicKey, updateKeyId);
         overlayDownloader = new AndroidOverlayDownloader(getApplicationContext(), overlays);
+        overlayDownloader.setProgressListener(() -> {
+            long now = android.os.SystemClock.elapsedRealtime(), last = updateProgressAt.get();
+            if ("downloading".equals(updatePhase) && now - last >= 200L && updateProgressAt.compareAndSet(last, now)) emitUpdateState("downloading");
+        });
         getBridge().setWebViewClient(new OverlayWebViewClient(getBridge(), overlays));
     }
 
@@ -191,9 +200,17 @@ public class MainActivity extends BridgeActivity {
             @JavascriptInterface
             public String getDisplayFrameRateInfo() { return displayFrameRateInfo(); }
 
+            @JavascriptInterface
+            public boolean hasAndroidUpdateSource() { return !ANDROID_UPDATE_MANIFEST_URL.isEmpty(); }
+
             /** Checks the pinned HTTPS manifest without downloading update files. */
             @JavascriptInterface
             public void checkAndroidUpdate() { startAndroidUpdateCheck(); }
+
+            @JavascriptInterface
+            public void cancelAndroidUpdate() {
+                if (overlayDownloader != null && updateBusy.get() && overlayDownloader.canCancel()) overlayDownloader.cancel();
+            }
 
             /** Downloads and verifies an available resource update into staging. */
             @JavascriptInterface
@@ -334,8 +351,15 @@ public class MainActivity extends BridgeActivity {
             result.put("availableVersion", updateAvailableVersion);
             result.put("releaseNotes", updateReleaseNotes);
             result.put("error", updateError);
-            result.put("configured", !ANDROID_UPDATE_MANIFEST_URL.isEmpty());
-            result.put("canCheck", !ANDROID_UPDATE_MANIFEST_URL.isEmpty() && !updateBusy.get());
+            result.put("canCheck", !updateBusy.get());
+            if (overlayDownloader != null) {
+                result.put("downloadedBytes", overlayDownloader.getDownloadedBytes());
+                result.put("totalBytes", overlayDownloader.getTotalBytes());
+                result.put("completedFiles", overlayDownloader.getCompletedFiles());
+                result.put("totalFiles", overlayDownloader.getTotalFiles());
+                result.put("progressPhase", overlayDownloader.getProgressPhase());
+                result.put("canCancel", updateBusy.get() && overlayDownloader.canCancel() && ("checking".equals(updatePhase) || "downloading".equals(updatePhase)));
+            }
             result.put("canRollback", overlays != null && overlays.hasActiveOverlay() && !updateBusy.get());
             return result.toString();
         } catch (Exception ignored) { return "{\"phase\":\"idle\"}"; }
@@ -344,12 +368,60 @@ public class MainActivity extends BridgeActivity {
     private void emitUpdateState(String phase) {
         updatePhase = phase;
         String detail = updateStateJson();
-        runOnUiThread(() -> getBridge().getWebView().evaluateJavascript(
-            "window.dispatchEvent(new CustomEvent('nuannuan:android-update',{detail:" + detail + "}))", null));
+        runOnUiThread(() -> {
+            if (!isFinishing() && getBridge() != null && getBridge().getWebView() != null) getBridge().getWebView().evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('nuannuan:android-update',{detail:" + detail + "}))", null);
+        });
+    }
+
+    private static final String[] ANDROID_UPDATE_MANIFEST_URLS = {
+        ANDROID_UPDATE_MANIFEST_URL, LEGACY_ANDROID_UPDATE_MANIFEST_URL
+    };
+
+    // 更新入口按“新域名 → 旧域名”顺序尝试。只有站点级失败（连不上，或 latest.json
+    // 本身 404/502/503/504）才值得换域名；签名、哈希、基线不匹配是内容问题，换域名只会
+    // 得到相同结论，因此不做无谓的第二次请求。
+    private static boolean isManifestEndpointFailure(String error) {
+        if (error == null || error.isEmpty() || error.contains("cancelled")) return false;
+        if (error.contains("update metadata missing manifestUrl")
+            || error.contains("update metadata missing fullManifestUrl")) return true;
+        if (!error.contains("HTTP ")) {
+            // 连接/TLS/DNS/超时以及网络重定向上限都属于“这个入口不可达”。
+            return !error.contains("rejected") && !error.contains("mismatch") && !error.contains("invalid");
+        }
+        for (String code : new String[] { "HTTP 404", "HTTP 410", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504" }) {
+            if (error.contains(code)) return true;
+        }
+        return false;
+    }
+
+    private JSONObject checkAndroidUpdateManifest() {
+        for (String url : ANDROID_UPDATE_MANIFEST_URLS) {
+            if (url.isEmpty()) continue;
+            try {
+                JSONObject manifest = overlayDownloader.checkLatest(new URL(url));
+                if (manifest != null) { selectedAndroidUpdateUrl = url; return manifest; }
+            } catch (Exception ignored) { /* 回落到下一个入口 */ }
+            String reason = overlayDownloader.getLastError();
+            updateError = reason;
+            // 内容级错误换域名也没用，直接保留首次结果（避免多打一次请求）。
+            if (!isManifestEndpointFailure(reason)) return null;
+        }
+        return null;
+    }
+
+    private boolean downloadAndroidUpdateManifest() {
+        // Use the endpoint selected by discovery. A file failure must not silently
+        // start another complete update against the legacy domain.
+        try {
+            if (overlayDownloader.updateLatest(new URL(selectedAndroidUpdateUrl))) return true;
+        } catch (Exception error) { updateError = String.valueOf(error.getMessage()); return false; }
+        updateError = overlayDownloader.getLastError();
+        return false;
     }
 
     private void startAndroidUpdateCheck() {
-        if (ANDROID_UPDATE_MANIFEST_URL.isEmpty()) { emitUpdateState("disabled"); return; }
+        if (ANDROID_UPDATE_MANIFEST_URL.isEmpty()) return;
         if (overlayDownloader == null || !updateBusy.compareAndSet(false, true)) return;
         updateError = "";
         if (!overlays.getStagedVersion().isEmpty()) {
@@ -361,9 +433,8 @@ public class MainActivity extends BridgeActivity {
         emitUpdateState("checking");
         new Thread(() -> {
             try {
-                JSONObject manifest = overlayDownloader.checkLatest(new URL(ANDROID_UPDATE_MANIFEST_URL));
+                JSONObject manifest = checkAndroidUpdateManifest();
                 if (manifest == null) {
-                    updateError = overlayDownloader.getLastError();
                     emitUpdateState("error");
                     return;
                 }
@@ -385,15 +456,14 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void startAndroidUpdateDownload() {
-        if (ANDROID_UPDATE_MANIFEST_URL.isEmpty()) { emitUpdateState("disabled"); return; }
+        if (ANDROID_UPDATE_MANIFEST_URL.isEmpty()) return;
         if (overlayDownloader == null || !updateBusy.compareAndSet(false, true)) return;
         updateError = "";
         emitUpdateState("downloading");
         new Thread(() -> {
             try {
-                boolean ok = overlayDownloader.updateLatest(new URL(ANDROID_UPDATE_MANIFEST_URL));
+                boolean ok = downloadAndroidUpdateManifest();
                 if (!ok) {
-                    updateError = overlayDownloader.getLastError();
                     emitUpdateState("error");
                 } else {
                     updateAvailableVersion = overlays.getStagedVersion();

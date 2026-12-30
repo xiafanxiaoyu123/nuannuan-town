@@ -1,0 +1,262 @@
+/* 花愿镇旅行封面。淡色纸底只托住标志和操作区，右侧保留实时小镇画面。 */
+:root[data-ui="next"] #ui .title {
+  --cover-width: clamp(24rem, 34vw, 29rem);
+  --cover-left: max(5vw, env(safe-area-inset-left, 0px));
+  align-items: flex-start;
+  justify-content: center;
+  padding: max(1rem, env(safe-area-inset-top, 0px)) 0 max(3rem, env(safe-area-inset-bottom, 0px)) var(--cover-left);
+  background:
+    radial-gradient(ellipse 50vw 112vh at 1% 47%, rgba(255, 252, 240, .99) 8%, rgba(255, 249, 233, .88) 55%, rgba(255, 246, 232, .24) 86%, transparent 100%),
+    linear-gradient(0deg, rgba(255, 247, 232, .68), transparent 9%);
+  pointer-events: auto;
+  transition: opacity .24s var(--ease-out);
+}
+:root[data-ui="next"] #ui .title.out {
+  pointer-events: none;
+}
+:root[data-ui="next"] #ui .title > * {
+  width: var(--cover-width);
+  --title-rise: .55rem;
+  animation-duration: .32s;
+}
+:root[data-ui="next"] #ui .title > *:nth-child(2) { animation-delay: .04s; }
+:root[data-ui="next"] #ui .title > *:nth-child(3) { animation-delay: .08s; }
+:root[data-ui="next"] #ui .title > *:nth-child(4) { animation-delay: .12s; }
+:root[data-ui="next"] #ui .title > *:nth-child(n+5) { animation-delay: .16s; }
+
+/* 手绘字标和邮戳两道齿线。 */
+:root[data-ui="next"] #ui .title .eyebrow {
+  justify-content: center;
+  gap: .8rem;
+  color: #895146;
+  font: 800 var(--n-t-s)/1.35 var(--n-body);
+  letter-spacing: .26em;
+  text-shadow: 0 1px 0 #fff;
+}
+:root[data-ui="next"] #ui .title .eyebrow::before,
+:root[data-ui="next"] #ui .title .eyebrow::after {
+  content: "";
+  width: 2.6rem;
+  height: 3px;
+  background: radial-gradient(circle, #c38a66 1px, transparent 1.6px) 50% / 7px 3px;
+}
+:root[data-ui="next"] #ui .title h1 {
+  display: grid;
+  place-items: center;
+  margin: .6rem 0 .45rem;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+}
+:root[data-ui="next"] #ui .title .title-type {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+:root[data-ui="next"] #ui .title .title-sign {
+  display: block;
+  width: min(100%, 50vh);
+  filter: drop-shadow(0 .08em .085em rgba(152, 79, 60, .16));
+}
+:root[data-ui="next"] #ui .title .title-sign svg {
+  width: 100%;
+  height: auto;
+  stroke: none;
+}
+:root[data-ui="next"] #ui .title .sub {
+  justify-content: center;
+  gap: var(--n-s2);
+  color: #694544;
+  font: 700 var(--n-t-m)/1.45 var(--n-body);
+  letter-spacing: .12em;
+  text-shadow: 0 1px 0 #fff, 0 0 .5rem #fffdf4;
+}
+:root[data-ui="next"] #ui .title .sub i {
+  width: .38rem;
+  height: .38rem;
+  border-radius: .08rem;
+  background: #539280;
+  box-shadow: 0 0 0 1px #fff;
+}
+:root[data-ui="next"] #ui .title .title-route {
+  color: #335d52;
+  letter-spacing: .02em;
+  text-align: center;
+}
+:root[data-ui="next"] #ui .title .title-route svg {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+}
+
+/* 封面车票，主按钮与续档信息共用同一点击区。 */
+:root[data-ui="next"] #ui .title .acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: max(8px, var(--n-s3));
+  width: var(--cover-width);
+  max-width: var(--cover-width);
+  margin-top: clamp(.85rem, 3vh, 1.8rem);
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-ui="next"] #ui .title .acts .btn,
+:root[data-ui="next"] #ui .title .acts .btn.title-tile-sub {
+  flex: 1 1 auto;
+  min-width: 44px;
+  min-height: max(44px, 3rem);
+  padding: 0 .72rem;
+  gap: .4rem;
+  border: 2px solid #fffef8;
+  border-radius: var(--n-r-m);
+  background: linear-gradient(180deg, #fffef9, #fff6e8);
+  box-shadow: 0 .15rem 0 #dbbba5, 0 .34rem .7rem rgba(152, 79, 60, .12);
+  color: #744141;
+  font: 700 var(--n-t-s)/1.2 var(--n-body);
+  letter-spacing: .015em;
+  text-shadow: none;
+}
+:root[data-ui="next"] #ui .title .acts .btn.title-tile-hero {
+  position: relative;
+  flex: 1 1 100%;
+  min-height: max(52px, 3.95rem);
+  justify-content: flex-start;
+  gap: .6rem;
+  padding: 0 1.25rem;
+  border-radius: calc(var(--n-r-m) + .32rem);
+  border: 2px solid #fffef8;
+  background: linear-gradient(170deg, #ffb3af, #ff9fa4 68%, #ffb4a4);
+  box-shadow: 0 .22rem 0 #c25a68, 0 .5rem 1.2rem rgba(174, 67, 92, .2), inset 0 2px 0 #ffded6;
+  color: #632337;
+  font: 800 clamp(17px, 1.38rem, 26px)/1.2 var(--n-body);
+  letter-spacing: .07em;
+}
+:root[data-ui="next"] #ui .title .acts .btn.title-tile-hero::before {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  border: 1px dashed rgba(255, 251, 228, .9);
+  border-radius: calc(var(--n-r-m) + .05rem);
+  pointer-events: none;
+}
+:root[data-ui="next"] #ui .title .acts .btn.title-tile-hero > svg {
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 50%;
+  border: 1px solid #fff;
+  background: #fff9e8;
+  color: #b54359;
+}
+:root[data-ui="next"] #ui .title .acts .btn.title-tile-hero::after {
+  content: attr(data-tile-pill);
+  position: static;
+  margin-left: auto;
+  max-width: 56%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: .22rem 0 .22rem 1rem;
+  border: 0;
+  border-left: 1.5px dashed #b643596b;
+  border-radius: 0;
+  font: 700 var(--n-t-xs)/1.45 var(--n-body);
+  font-variant-numeric: tabular-nums;
+  color: #712e40;
+  background: none;
+  box-shadow: none;
+  transform: none;
+}
+:root[data-ui="next"] #ui .title .acts .btn:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-2px);
+}
+:root[data-ui="next"] #ui .title .acts .btn:active:not(:disabled) {
+  transform: var(--n-press);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .title .acts .btn:focus-visible {
+  outline: 3px solid #286d68;
+  outline-offset: 3px;
+}
+
+:root[data-ui="next"] #ui .title .account-status,
+:root[data-ui="next"] #ui .title .build-migration-note {
+  justify-content: center;
+  margin: .82rem 0 0;
+  padding: .2rem .55rem;
+  max-width: var(--cover-width);
+  border: 0;
+  border-radius: var(--n-r-pill);
+  background: rgba(255, 253, 243, .78);
+  box-shadow: none;
+  color: #5f4940;
+  font: 600 var(--n-t-xs)/1.4 var(--n-body);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+:root[data-ui="next"] #ui .title .build-migration-note {
+  border-radius: var(--n-r-s);
+}
+:root[data-ui="next"] #ui .title .legal {
+  left: var(--cover-left);
+  right: max(1.6rem, env(safe-area-inset-right, 0px));
+  bottom: max(.65rem, env(safe-area-inset-bottom, 0px));
+  width: fit-content;
+  max-width: calc(100vw - var(--cover-left) - env(safe-area-inset-right, 0px) - 1rem);
+  font-size: var(--n-t-xs);
+  letter-spacing: .01em;
+  line-height: 1.4;
+  color: #594140;
+  text-shadow: 0 1px 0 #fff, 0 0 .35rem #fffef6;
+}
+:root[data-ui="next"] #ui .title .ver { display: none; }
+
+@media (max-height: 560px) {
+  :root[data-ui="next"] #ui .title {
+    --cover-width: clamp(23rem, 36vw, 29rem);
+    --cover-left: max(3.5vw, env(safe-area-inset-left, 0px));
+    padding-top: max(4px, env(safe-area-inset-top, 0px));
+    padding-bottom: max(2.1rem, env(safe-area-inset-bottom, 0px));
+    background:
+      radial-gradient(ellipse 61vw 106vh at -1% 47%, rgba(255, 252, 240, .98), rgba(255, 249, 233, .86) 56%, transparent),
+      linear-gradient(0deg, rgba(255, 247, 232, .8), transparent 10%);
+  }
+  :root[data-ui="next"] #ui .title .eyebrow { display: none; }
+  :root[data-ui="next"] #ui .title h1 { margin: 0; }
+  :root[data-ui="next"] #ui .title .title-sign { width: min(100%, 67vh); }
+  :root[data-ui="next"] #ui .title:has(.build-migration-note) .title-sign { width: min(100%, 44vh); }
+  :root[data-ui="next"] #ui .title .sub { font-size: var(--n-t-s); letter-spacing: .04em; }
+  :root[data-ui="next"] #ui .title .acts { margin-top: .7rem; gap: 8px; }
+  :root[data-ui="next"] #ui .title .acts .btn,
+  :root[data-ui="next"] #ui .title .acts .btn.title-tile-sub {
+    min-height: 44px;
+    gap: .22rem;
+    padding: 0 .48rem;
+    font-size: var(--n-t-s);
+  }
+  :root[data-ui="next"] #ui .title .acts .btn.title-tile-hero {
+    min-height: 48px;
+    padding: 0 .95rem;
+    gap: .52rem;
+    font-size: 16px;
+  }
+  :root[data-ui="next"] #ui .title .acts .btn.title-tile-hero::after { padding-left: .6rem; }
+  :root[data-ui="next"] #ui .title .account-status,
+  :root[data-ui="next"] #ui .title .build-migration-note { margin-top: .48rem; padding: .1rem .5rem; }
+  :root[data-ui="next"] #ui .title .legal { bottom: max(.35rem, env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ui="next"] #ui .title,
+  :root[data-ui="next"] #ui .title > * {
+    opacity: 1;
+    transform: none;
+    animation: none;
+    transition: none;
+  }
+  :root[data-ui="next"] #ui .title.out { visibility: hidden; }
+}

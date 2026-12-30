@@ -1,5 +1,6 @@
 // 青禾的指定田块手记：纯投影、动作匹配和可选存档契约，不读取运行时或存储。
-import { CROP, FRUIT } from '../data.js';
+import { CROP, FRUIT, sameFieldTarget } from './farming.js';
+export { sameFieldTarget };
 
 const ROUTES = {
   dry: { label: '照顾缺水的植物', intro: '选一株正缺水的植物，亲手浇一次，记下生长时间的变化。' },
@@ -10,9 +11,17 @@ const plain = v => !!v && typeof v === 'object' && !Array.isArray(v);
 const keysAre = (v, keys, required = keys) => plain(v) && Object.keys(v).every(k => keys.includes(k)) && required.every(k => Object.hasOwn(v, k));
 const safe = n => Number.isSafeInteger(n) && n >= 0;
 const plantName = id => (CROP[id] || FRUIT[id])?.name || '植物';
-const plantingText = t => t?.planting ? `当前选中${t.planting.name}，${t.planting.free ? '本次用免费种子 ×1' : `本次需要 ${t.planting.cost} 噗灵`}${t.planting.shortage ? `，还差 ${t.planting.shortage} 噗灵；可以换普通田或稍后筹齐` : ''}。` : '播种使用当前选中的种子或树苗，按原价结算。';
+// 农时现在是分钟/小时级：手记里的等待与加速都要用可读时长（共享层不依赖 world 的 farm.js）。
+const durationText = (sec) => {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return `${s} 秒`;
+  const m = Math.round(s / 60);
+  if (m < 90) return `${m} 分钟`;
+  const h = Math.round((m / 60) * 10) / 10;
+  return `${h % 1 === 0 ? h.toFixed(0) : h.toFixed(1)} 小时`;
+};
+const plantingText = t => t?.planting ? `当前选中${t.planting.name}，${t.planting.free ? '本次用免费种子 ×1' : `本次需要 ${t.planting.cost} 噗灵`}${t.planting.shortage ? `，还差 ${t.planting.shortage} 噗灵，可以${t.plotId === 'bigplot' ? '换普通田' : '换种子'}或稍后筹齐` : ''}。` : '播种使用当前选中的种子或树苗，按原价结算。';
 const targetCopy = t => ({ plotKey: t.plotKey, plotId: t.plotId, plantId: t.plantId, plantedAt: t.plantedAt });
-export const sameFieldTarget = (a, b) => !!a && !!b && ['plotKey', 'plotId', 'plantId', 'plantedAt'].every(k => a[k] === b[k]);
 export function fieldTargetError(t) {
   if (!keysAre(t, ['plotKey', 'plotId', 'plantId', 'plantedAt'])) return '田块目标字段无效';
   if (typeof t.plotKey !== 'string' || t.plotKey.length > 40 || !/^-?\d+,-?\d+$/.test(t.plotKey) || !['plot', 'bigplot'].includes(t.plotId)) return '田块位置无效';
@@ -50,11 +59,30 @@ export function fieldNotesError(notes) {
 }
 export function fieldworkChoices(snapshots) {
   return Object.entries(ROUTES).map(([route, def]) => ({ route, ...def, targets: snapshots.filter(t => !fieldTargetError(targetCopy(t)) && (route === 'empty' ? t.plantId === null : route === 'dry' ? t.action === 'water' : ['harvest', 'pickFruit'].includes(t.action))).map(t => ({
-    key: t.plotKey, plotId: t.plotId, cropId: t.plantId, target: targetCopy(t),
+    key: t.plotKey, plotId: t.plotId, cropId: t.plantId, target: targetCopy(t), available: !t.planting?.shortage,
     title: `第${t.ordinal || snapshots.indexOf(t) + 1}块田 · ${t.plantId ? plantName(t.plantId) : t.plotId === 'bigplot' ? '空果树田' : '空田'}`,
-    detail: route === 'dry' ? `正缺水，当前还需 ${t.remain} 秒；只记录你亲手照顾的这一株。` : route === 'ripe' ? '已经成熟；请在田边亲手收取，满篮采集不代办这页手记。' : plantingText(t),
+    detail: route === 'dry' ? `正缺水，当前还需 ${durationText(t.remain)}；只记录你亲手照顾的这一株。` : route === 'ripe' ? '已经成熟；请在田边亲手收取，满篮采集不代办这页手记。' : plantingText(t),
   })) }));
 }
+// 只给出建议。新田需要重新确认，旧手记的播种进度不能算在另一株植物上。
+export function nearbyFieldChoice(choices, route, previous) {
+  if (!previous) return null;
+  const [x, z] = previous.plotKey.split(',').map(Number);
+  let best = null, distance = Infinity;
+  for (const choice of choices) {
+    if (best?.route === route && choice.route !== route) continue;
+    for (const item of choice.targets) {
+      if (item.key === previous.plotKey || !item.available) continue;
+      const [gx, gz] = item.key.split(',').map(Number);
+      const steps = Math.hypot(gx - x, gz - z);
+      if (steps >= distance && !(choice.route === route && best?.route !== route)) continue;
+      best = { ...item, route: choice.route, label: choice.label };
+      distance = steps;
+    }
+  }
+  return best;
+}
+
 export function createFieldPlan(route, key, snapshots) {
   const chosen = fieldworkChoices(snapshots).find(c => c.route === route)?.targets.find(t => t.key === key);
   return chosen ? { route, target: targetCopy(chosen.target), phase: 'active' } : null;
@@ -80,7 +108,7 @@ export function describeFieldNote(note) {
   const name = plantName(note.result.plantId), title = `${ROUTES[note.route].label} · ${name}`;
   const lines = note.route === 'ripe'
     ? [`你亲手收下${note.result.kind === 'decor' ? '巨大' : ''}${name} ×${note.result.count}。`, note.result.kind === 'decor' ? '这份巨大收获放进了摆件仓库。' : '这次的实际收获已经进了作物背包。']
-    : [`你${note.route === 'empty' ? '亲手种下并浇了' : '亲手照顾了'}${name}。`, `这一瓢水让它少等了约 ${note.result.savedSeconds} 秒。`];
+    : [`你${note.route === 'empty' ? '亲手种下并浇了' : '亲手照顾了'}${name}。`, `这一瓢水让它少等了约 ${durationText(note.result.savedSeconds)}。`];
   return { day: note.day, route: note.route, title, lines };
 }
 export function fieldworkView(task, snapshots, notes = []) {

@@ -1,4 +1,5 @@
 // 只计算本帧移动；不接触存档、产出或场景。模型步相位由确认后的实际距离推进。
+export const ANIMAL_STEP_REACH = .035;
 const MOTION = Object.freeze({
   chicken: { speed: .32, turn: 5.5, approach: 1.7 },
   cow: { speed: .28, turn: 2.1, approach: 1.1 },
@@ -19,7 +20,7 @@ export function planAnimalStep(species, position, yaw, target, dt, pace = 1) {
   const motion = MOTION[species] || MOTION.chicken;
   const dx = target.x - position.x, dz = target.z - position.z;
   const remaining = Math.hypot(dx, dz);
-  if (!frame || remaining < .035) return { x: position.x, z: position.z, yaw, dt: frame };
+  if (!frame || remaining < ANIMAL_STEP_REACH) return { x: position.x, z: position.z, yaw, dt: frame };
   const desired = Math.atan2(dx, dz);
   const heading = turnAnimalToward(yaw, desired, motion.turn * frame);
   // 先转向再迈步；目标在背后时不横滑或倒着滑走。

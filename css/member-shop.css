@@ -1,0 +1,68 @@
+/* 会员商城尊享浮窗与兑换码礼盒舱：五味法式生乳奶油马卡龙礼盒卡（草莓生乳 / 柠檬奶油 / 香芋生乳紫 / 海盐冰蓝 / 开心果薄荷）+ 2px 糖霜白边与柔和玫瑰底唇。三端共用，只做行内自适应，不新增竖屏布局。 */
+.member-shop { display: flex; flex-direction: column; gap: 0.5rem; width: min(44rem, 90vw); max-width: 100%; min-width: 0; box-sizing: border-box; }
+.member-shop > p.mail-status:empty { display: none; }
+.member-shop-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0; }
+.member-shop-capsule { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.24rem 0.76rem; border-radius: 99rem; background: linear-gradient(135deg, var(--n-paper, #fffdf9) 0%, var(--n-butter-soft, #fff6d6) 54%, #ffe59e 100%); color: var(--n-butter-ink, #9c3b4e); border: 2px solid #ffffff; box-shadow: 0 0.16rem 0 #e5be68, 0 4px 10px rgba(215, 162, 48, 0.14), inset 0 1.5px 0 #ffffff; font-family: var(--font-b); font-size: max(10px, 0.76rem); font-weight: 800; letter-spacing: 0.03em; }
+.member-shop-summary-line { margin: 0; padding: 0.46rem 0.72rem; border-radius: 0.85rem; background: radial-gradient(circle at 30% 35%, var(--n-paper, #fffdf9) 0%, var(--n-pink-soft, #ffeaf2) 60%, #ffd6e6 100%); border: 2px solid #ffffff; box-shadow: 0 0.18rem 0 #eca8c2, inset 0 1.5px 0 #ffffff; color: var(--n-pink-ink, #7a1f49); font-weight: 700; }
+.member-shop-selected-line { align-self: flex-start; margin: 0; padding: 0.24rem 0.68rem; border-radius: 99rem; background: linear-gradient(90deg, var(--n-paper, #fffdf9) 0%, var(--n-butter-soft, #fff6d6) 100%); border: 2px solid #ffffff; box-shadow: 0 0.14rem 0 #e5be68, inset 0 1px 0 #ffffff; font-weight: 800; color: var(--n-butter-ink, #9c3b4e); }
+.member-shop-plans { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.58rem; margin: 0.1rem 0; width: 100%; min-width: 0; }
+.member-shop-plan { position: relative; overflow: hidden; min-width: 0; min-height: 44px; display: grid; gap: 0.36rem; padding: 0.68rem 0.78rem; border: 2px solid #ffffff; border-radius: 1.08rem; background: radial-gradient(circle at 50% 34%, var(--n-paper, #fffdf9) 0%, var(--n-pink-soft, #ffeaf2) 56%, #ffd6e6 100%); color: var(--n-pink-ink, #7a1f49); font: inherit; text-align: left; cursor: pointer; box-sizing: border-box; box-shadow: 0 0.24rem 0 #eca8c2, 0 8px 18px rgba(190, 100, 132, 0.14), inset 0 2px 0 #ffffff; transition: transform 0.16s var(--ease-pop), border-color 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease; }
+.member-shop-plan--year { background: radial-gradient(circle at 50% 34%, var(--n-paper, #fffdf9) 0%, var(--n-butter-soft, #fff6d6) 56%, #ffe59e 100%); color: var(--n-butter-ink, #9c3b4e); box-shadow: 0 0.24rem 0 #e5be68, 0 8px 18px rgba(215, 162, 48, 0.14), inset 0 2px 0 #ffffff; }
+.member-shop-plan:hover:not(:disabled) { border-color: #ffffff; transform: translateY(-2px); filter: brightness(1.02); }
+.member-shop-plan:active:not(:disabled) { transform: translateY(1.5px) scale(0.985); }
+.member-shop-plan[aria-pressed="true"] { border-color: #ffffff; box-shadow: 0 0 0 2.5px var(--n-pink-deep, #ee749f), 0 0.24rem 0 #de7aa1, 0 10px 22px rgba(214, 85, 131, 0.2), inset 0 2px 0 #ffffff; }
+.member-shop-plan:disabled { opacity: 0.55; cursor: not-allowed; }
+.member-shop-plan-top { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; flex-wrap: wrap; }
+.member-shop-plan-badge { display: inline-flex; align-items: center; padding: 0.14rem 0.52rem; border-radius: 99rem; border: 1.5px solid #ffffff; background: linear-gradient(135deg, var(--n-paper, #fffdf9) 0%, #ffd4e5 100%); color: var(--n-pink-ink, #7a1f49); box-shadow: 0 0.12rem 0 #eca8c2, inset 0 1px 0 #ffffff; font-size: max(10px, 0.68rem); font-weight: 800; line-height: 1.3; }
+.member-shop-plan--year .member-shop-plan-badge { background: linear-gradient(135deg, var(--n-paper, #fffdf9) 0%, #ffe6a3 100%); color: var(--n-butter-ink, #9c3b4e); box-shadow: 0 0.12rem 0 #e5be68, inset 0 1px 0 #ffffff; }
+.member-shop-plan-pill { padding: 0.12rem 0.48rem; border-radius: 99rem; background: rgba(255, 253, 249, 0.94); border: 1.5px solid #ffffff; color: inherit; box-shadow: inset 0 1px 0 #ffffff, 0 1px 3px rgba(190, 100, 132, 0.1); font-size: max(10px, 0.66rem); font-weight: 800; }
+.member-shop-plan-main { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; flex-wrap: wrap; }
+.member-shop-plan-main b { font-family: var(--font-d); font-size: 1.08rem; color: inherit; letter-spacing: 0.04em; }
+.member-shop-price { font-size: 1.02rem; font-weight: 900; color: #d64b78; text-shadow: 0 1px 0 #ffffff; font-variant-numeric: tabular-nums; }
+.member-shop-plan--year .member-shop-price { color: var(--n-butter-ink, #9c3b4e); }
+.member-shop-perks { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.06rem; }
+.member-shop-perk { padding: 0.12rem 0.42rem; border-radius: 99rem; background: rgba(255, 253, 249, 0.92); border: 1.5px solid #ffffff; color: inherit; box-shadow: inset 0 1px 0 #ffffff, 0 1px 2px rgba(190, 100, 132, 0.08); font-size: max(10px, 0.65rem); font-weight: 700; white-space: normal; }
+.member-shop-official, .member-shop-backup { margin: 0; padding: 0.72rem 0.84rem; border-radius: 1.05rem; background: radial-gradient(circle at 30% 30%, var(--n-paper, #fffdf9) 0%, var(--n-sky-soft, #e8f6ff) 58%, #cfe8fc 100%); border: 2px solid #ffffff; box-shadow: 0 0.22rem 0 #9ec9ef, var(--shadow-s), inset 0 2px 0 #ffffff; box-sizing: border-box; }
+.member-shop-backup { background: radial-gradient(circle at 30% 30%, var(--n-paper, #fffdf9) 0%, var(--n-lav-soft, #f3edff) 58%, #e4d8fc 100%); box-shadow: 0 0.22rem 0 #c2aef0, var(--shadow-s), inset 0 2px 0 #ffffff; }
+.member-shop-tile-head { display: flex; align-items: center; justify-content: space-between; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.25rem; }
+.member-shop-tile-head b { font-size: 0.96rem; color: var(--n-sky-ink, #22689c); }
+.member-shop-backup .member-shop-tile-head b { color: var(--n-lav-ink, #6a429c); }
+.member-shop-tile-tag { padding: 0.14rem 0.56rem; border-radius: 99rem; background: linear-gradient(135deg, var(--n-paper, #fffdf9), #cfe8fc); border: 1.5px solid #ffffff; color: var(--n-sky-ink, #22689c); box-shadow: 0 0.1rem 0 #9ec9ef, inset 0 1px 0 #ffffff; font-size: max(10px, 0.68rem); font-weight: 800; }
+.member-shop-tile-tag.is-sub { background: linear-gradient(135deg, var(--n-paper, #fffdf9), #e4d8fc); color: var(--n-lav-ink, #6a429c); border-color: #ffffff; box-shadow: 0 0.1rem 0 #c2aef0, inset 0 1px 0 #ffffff; }
+.member-shop-terms-row {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.45rem; margin: 0.4rem 0;
+  /* 滚至订单时，服务说明仍要避开浮在正文上方的关闭键。 */
+  padding-inline-end: max(2.75rem, 44px);
+}
+.member-shop-terms { display: inline-flex; flex: 1 1 14rem; gap: 0.5rem; align-items: center; min-height: 44px; min-width: 44px; margin: 0; padding: 0.25rem 0.5rem; border-radius: 0.75rem; background: rgba(255, 253, 249, 0.86); border: 1.5px solid #ffffff; font-size: 0.82rem; line-height: 1.4; cursor: pointer; box-sizing: border-box; }
+.member-shop-terms input { width: 1.15rem; height: 1.15rem; margin: 0; flex: 0 0 auto; accent-color: var(--n-pink-deep, #ee749f); cursor: pointer; }
+.member-shop-terms-link { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; min-height: 44px; min-width: 44px; text-decoration: none; white-space: nowrap; }
+.member-shop-official > .btn { width: 100%; min-height: 44px; margin-top: 0.35rem; }
+.member-shop-records { display: grid; min-width: 0; gap: .35rem; margin-block: .6rem; }
+.member-shop-records[hidden] { display: none; }
+.member-shop-records select {
+  min-width: 0; width: 100%; min-height: 44px; padding-inline: .6rem; text-overflow: ellipsis;
+  background: #fffcf8; color: #573d36; border: 1px solid #b48074; border-radius: .65rem; font: inherit;
+}
+.member-shop-refresh, .member-shop-order .btn { min-height: 44px; }
+.member-shop-refresh[hidden], .member-shop-order[hidden] { display: none; }
+.member-shop-order { overflow-wrap: anywhere; margin-top: 0.55rem; padding: 0.68rem 0.82rem; border-radius: 0.92rem; background: radial-gradient(circle at 30% 35%, var(--n-paper, #fffdf9) 0%, var(--n-mint-soft, #e6fbf2) 58%, #c6f2de 100%); border: 2px solid #ffffff; box-shadow: 0 0.2rem 0 #8fd9ba, inset 0 1.5px 0 #ffffff; color: var(--n-mint-ink, #1e785e); }
+.member-shop-order .fine { font-size: max(12px, .9rem); }
+.member-shop-order .btn { display: block; margin-top: 0.5rem; width: 100%; }
+.member-shop-backup .row { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.45rem; }
+.member-shop-backup .row > * { min-height: 44px; min-width: 44px; }
+.member-shop-pair { display: grid; gap: 0.45rem; padding: 0.68rem 0.82rem; border-radius: 1rem; border: 2px solid #ffffff; background: radial-gradient(circle at 30% 35%, var(--n-paper, #fffdf9) 0%, var(--n-sky-soft, #e8f6ff) 58%, #cfe8fc 100%); box-shadow: 0 0.2rem 0 #9ec9ef, inset 0 1.5px 0 #ffffff; }
+.member-shop-pair-box { width: 100%; box-sizing: border-box; padding: 0.48rem 0.68rem; border-radius: 0.82rem; border: 2px solid #ffffff; background: var(--n-paper, #fffdf9); color: var(--n-sky-ink, #22689c); font-family: var(--font-n); font-size: 0.78rem; box-shadow: 0 0.14rem 0 #9ec9ef, inset 0 2px 4px rgba(40, 80, 112, 0.06); resize: vertical; }
+.redeem-body .redeem-gift-hero { border: 2px solid #ffffff; border-radius: 1.05rem; background: radial-gradient(circle at 30% 35%, var(--n-paper, #fffdf9) 0%, var(--n-pink-soft, #ffeaf2) 56%, #ffd6e6 100%); box-shadow: 0 0.22rem 0 #eca8c2, var(--shadow-s), inset 0 2px 0 #ffffff; }
+.redeem-body .redeem-gift-icon, .redeem-body .redeem-receipt-icon { border: 2px solid #ffffff; border-radius: 0.9rem; background: radial-gradient(circle at 50% 45%, var(--n-paper, #fffdf9) 0%, var(--n-pink-soft, #ffeaf2) 100%); box-shadow: 0 0.14rem 0 #eca8c2, inset 0 1px 0 #ffffff; }
+.redeem-body .redeem-gift-tag, .redeem-body .redeem-receipt-badge { border: 1.5px solid #ffffff; background: linear-gradient(135deg, var(--n-paper, #fffdf9) 0%, #ffe59e 100%); color: var(--n-butter-ink, #9c3b4e); box-shadow: 0 0.1rem 0 #e5be68, inset 0 1px 0 #ffffff; }
+.redeem-body .redeem-input-bar { padding: 0.62rem 0.75rem; border-radius: 1.05rem; border: 2px solid #ffffff; background: radial-gradient(circle at 30% 35%, var(--n-paper, #fffdf9) 0%, var(--n-butter-soft, #fff6d6) 58%, #ffe59e 100%); box-shadow: 0 0.22rem 0 #e5be68, var(--shadow-s), inset 0 2px 0 #ffffff; gap: 0.55rem; }
+.redeem-body .redeem-code-input { width: 100%; min-height: 44px; padding: 0.42rem 0.9rem; border-radius: 99rem; border: 2px solid #ffffff; background: var(--n-paper, #fffdf9); color: var(--n-pink-ink, #7a1f49); font-family: var(--font-n); font-weight: 800; letter-spacing: 0.08em; box-shadow: 0 0.14rem 0 #e5be68, inset 0 2px 4px rgba(215, 162, 48, 0.1); box-sizing: border-box; }
+.redeem-body .redeem-receipt { border: 2px solid #ffffff; border-radius: 1.05rem; background: radial-gradient(circle at 30% 35%, var(--n-paper, #fffdf9) 0%, var(--n-mint-soft, #e6fbf2) 58%, #c6f2de 100%); box-shadow: 0 0.22rem 0 #8fd9ba, inset 0 1.5px 0 #ffffff; color: var(--n-mint-ink, #1e785e); }
+@media (max-width: 540px) { .member-shop { width: min(40rem, 92vw); } .member-shop-plans { grid-template-columns: 1fr; } }
+@media (max-height: 460px) {
+  .member-shop { gap: 0.36rem; width: min(46rem, 92vw); }
+  .member-shop-plan { padding: 0.48rem 0.62rem; gap: 0.24rem; }
+  .member-shop-official, .member-shop-backup { padding: 0.52rem 0.68rem; }
+  .member-shop-summary-line { padding: 0.34rem 0.58rem; font-size: 0.78rem; }
+}

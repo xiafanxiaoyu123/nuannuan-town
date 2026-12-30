@@ -51,10 +51,10 @@ export class PartitionSystem {
   get enabled(){return housePlan(S.house).canPartition;}
   blocks(x,z,r=.36){return this.rects.some(b=>hit(b,x,z,r));}
   lineBlocked(ax,az,bx,bz,padding=.02){const n=Math.max(1,Math.ceil(Math.hypot(bx-ax,bz-az)/.08));for(let i=0;i<=n;i++)if(this.blocks(ax+(bx-ax)*i/n,az+(bz-az)*i/n,padding))return true;return false;}
-  furnitureRect(e){const [a,b]=DECO[e.id].size,[w,d]=e.rot%2?[b,a]:[a,b],p=housePlan(S.house);return{x0:p.x0+e.gx+.12,x1:p.x0+e.gx+w-.12,z0:p.z0+e.gz+.12,z1:p.z0+e.gz+d-.12};}
+  furnitureRect(e){const [a,b]=DECO[e?.id]?.size||[1,1],[w,d]=(e?.rot||0)%2?[b,a]:[a,b],p=housePlan(S.house);return{x0:p.x0+e.gx+.12,x1:p.x0+e.gx+w-.12,z0:p.z0+e.gz+.12,z1:p.z0+e.gz+d-.12};}
   furnitureCollisions(e,walls=S.wallsIn||[]){
     if(this.town.decors?.house?.houseCollisionRects)return this.town.decors.house.houseCollisionRects(e,walls);
-    if(e.id==='picnic'||DECO[e.id].flat)return [];
+    if(e?.id==='picnic'||DECO[e?.id]?.flat)return [];
     const r=this.furnitureRect(e);
     if(e.id!=='arch'&&e.id!=='swing')return [r];
     const x=(r.x0+r.x1)/2,z=(r.z0+r.z1)/2;
@@ -87,7 +87,7 @@ export class PartitionSystem {
     // 与摆家具使用同一套墙芯/门洞规则，不能用整套墙的装饰厚度重判家具。
     // 否则一件合法贴墙家具就会让远处建墙、移动、拆墙乃至保存方案全部失败。
     const furnitureConflict=placed.find(e=>!this.fitsFurniture(e,walls));
-    if(furnitureConflict)return fail(`墙或门洞与「${DECO[furnitureConflict.id].name}」重叠，请调整位置`);
+    if(furnitureConflict)return fail(`墙或门洞与「${DECO[furnitureConflict.id]?.name||furnitureConflict.id}」重叠，请调整位置`);
     if(this.town.zone==='house'&&rects.some(r=>hit(r,this.town.pos.x,this.town.pos.z,.36)))return fail('暖暖正站在这里，请先走开再建墙');
     const doors=[{x:500,z:p.z0+1},{x:500,z:p.z0+p.rows-1}];
     if(doors.some(v=>rects.some(r=>hit(r,v.x,v.z,.8))))return fail('请给前门和后门留出通道');

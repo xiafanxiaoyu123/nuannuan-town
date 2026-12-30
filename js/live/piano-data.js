@@ -1,4 +1,4 @@
-// 三排七音：音域C3–B5，中央C为C4（261.63Hz），完全由本地WebAudio合成。
+// 三排七音：音域C3–B5，中央C为C4（261.63Hz），以本地乐器采样演奏。
 const STEPS = [0, 2, 4, 5, 7, 9, 11], NAMES = ['C','D','E','F','G','A','B'];
 const SOLFEGE = ['Do','Re','Mi','Fa','Sol','La','Si'];
 export const PIANO_ROWS = Object.freeze([

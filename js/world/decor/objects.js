@@ -58,7 +58,7 @@ export function applyHouseFit(decor, obj, e, walls = decor.houseWalls(), preview
 }
 
 // 只把本次操作的适配结果转为碰撞矩形，不计算适配、不缓存，也不修改模型或存档。
-function collisionRectsFromFit(decor, e, fit) {
+export function collisionRectsFromFit(decor, e, fit) {
   if(e.id==='picnic'||DECO[e.id].flat)return [];
   if(e.id==='fence'){
     const [w,d]=decor.size(e.id,e.rot);
@@ -157,18 +157,18 @@ export function removeObj(decor, rec) {
 
 /** @param {import('../decor.js').DecorSys} decor */
 export function rebuildObjects(decor, placed, floor, walls=[]) {
-  decor.selectFloor(null);
+  decor.selectFloor(null); if (decor.focus) decor.setFocus(null);
   for (const rec of [...decor.entries]) decor.removeObj(rec);
   S[decor.pk] = copy(placed); S[decor.fk] = copy(floor);
   for (const e of S[decor.pk]) decor.addObj(e, false);
   decor.rebuildFloor();
-  if(decor.cfg.key==='house'){S.wallsIn=copy(walls);decor.town.partitions?.rebuild();}
+  if(decor.cfg.key==='house'){S.wallsIn=copy(walls);decor.town.partitions?.rebuild?.();}
 }
 
 /** @param {import('../decor.js').DecorSys} decor */
 export function reload(decor) {
   decor.stroke = null; decor.clearHistory(false);
-  decor.selectFloor(null);
+  decor.selectFloor(null); if (decor.focus) decor.setFocus(null);
   decor.continuous = false;
   decor.pendingCost = 0;
   globalThis.__nuannuanDecorTransaction = Object.values(decor.town.decors || {}).some(d => d.active);
@@ -183,5 +183,5 @@ export function reload(decor) {
     decor.addObj(e, false); return true;
   });
   decor.rebuildFloor();
-  if(decor.cfg.key==='house')decor.town.partitions?.rebuild();
+  if(decor.cfg.key==='house')decor.town.partitions?.rebuild?.();
 }

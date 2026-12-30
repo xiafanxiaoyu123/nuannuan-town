@@ -166,7 +166,9 @@ async function main() {
       assert.equal(h.town.decors.house.lot, h.ns.RLOT);
     }
     const names=Object.getOwnPropertyNames(h.ns.Town.prototype).sort();
-    assert.equal(names.length,53);for(const name of ['update','resolve','setZone','groundPoint','buildRoom','talk','bindInput'])assert.ok(names.includes(name));
+    // 2026-11-05 实测 54 个成员（act/findInters/moveOnYard/yardHeightAt 等自由视角与后院方法已在契约内）；
+    // 增删 Town 原型方法时同步这里，并跑 qa:town-module 复核。
+    assert.equal(names.length,54);for(const name of ['update','resolve','setZone','groundPoint','buildRoom','talk','bindInput'])assert.ok(names.includes(name));
     return names.map(name => {
       const descriptor = Object.getOwnPropertyDescriptor(h.ns.Town.prototype, name);
       return [name, typeof descriptor.value, descriptor.value?.length, !!descriptor.get, !!descriptor.set];
@@ -225,12 +227,13 @@ async function main() {
     }
     t.moveTo=null;t.stick.x=t.stick.y=0;t.keys.clear();h.state.flushSave();
   }, true);
-  test('居民聊天初见、礼物、好友和夜间秘密沿用真实奖励与保存次数', h => {
+  test('居民聊天初见、礼物、好友和夜间秘密沿用真实奖励与保存次数（按天结算）', h => {
     const t=h.town, result=[];
     for(const n of t.npcs){
       h.state.S.npc[n.def.id]={t:0};n.follow=0;t.night=n.def.egg==='night'?.9:0;
       const coins=h.state.S.coins;
-      for(let i=0;i<12;i++)t.talk(n);
+      // 交流按现实天结算：逐次清掉当天记录，模拟连续 12 天来验证礼物/好友阈值仍会发放
+      for(let i=0;i<12;i++){delete h.state.S.npc[n.def.id].day;t.talk(n);}
       result.push([n.def.id,h.state.S.npc[n.def.id],h.state.S.coins-coins]);
     }
     h.state.flushSave();assert.ok(result.every(([, ,coins])=>coins>=360),'gift and friendship thresholds still reward');return result;

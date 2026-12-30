@@ -1,0 +1,892 @@
+/* 奇想染坊大厅（原型 ① 主次混合画廊 / Bento 权重网格 + 原型 ② 选图备战页 + 原型 ④ 布料展柜/纪录页）：
+   主题色：--hub-accent: #9b82cf（香芋生乳奶油紫）；
+   顶栏：返回键 + 标题 + 称号胶囊 + 右侧 Bento 胶囊工具栏；
+   首页：法式生乳奶油马卡龙四色画廊（草莓炼乳粉 / 海盐椰奶蓝 / 香芋生乳紫 / 开心果抹茶奶绿），遵循一动百静视线管制；
+   子页：顶部胶囊分段器 + 5 列微缩 3D 地图磁贴 + 单层滚动选项区 + 固定底栏唯一主 CTA。 */
+.modal.dye-modal {
+  background: linear-gradient(180deg, #fffdf8 0%, #fff3f7 100%);
+  border-color: #f6d8e5;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.55rem 1.8rem rgba(95, 65, 50, 0.16);
+}
+.dye-modal .dye-panel {
+  --hub-accent: #9b82cf;
+  --hub-accent-deep: #6a429c;
+  --hub-accent-soft: #f5effb;
+  --hub-scrim: rgba(45, 32, 62, 0.82);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: min(52.5rem, calc(100vw - 64px));
+  height: min(29.5rem, calc(100dvh - 52px));
+  min-height: 0;
+  overflow: hidden;
+}
+.dye-modal .dye-panel .dye-modes {
+  flex: 1;
+  min-height: 0;
+  display: block;
+  overflow: hidden;
+}
+.dye-modal .dye-panel .dye-layer-pane.active {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.dye-modal .dye-panel .dye-subpage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex: 1;
+  min-height: 0;
+}
+.dye-modal .dye-panel .dye-subpage.scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  overflow-y: auto;
+  padding-right: 0.15rem;
+}
+
+.dye-ico {
+  display: block;
+  width: 1.9rem;
+  height: 1.9rem;
+  flex: none;
+  object-fit: contain;
+}
+.dye-tool-pill svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+/* 顶部 Bento 导航栏：返回 + 主题色竖条页名 + 称号胶囊 + 右侧 Bento 胶囊工具栏 */
+.dye-modal .dye-panel .dye-hero.dye-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 2.4rem 0 0;
+  margin: 0;
+  background: none;
+  box-shadow: none;
+  border: 0;
+  min-height: 2.75rem;
+  flex: none;
+}
+.dye-modal .dye-topbar h2 {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.42rem;
+  margin: 0;
+  font-family: var(--font-d);
+  font-size: clamp(1.12rem, 2vw, 1.32rem);
+  color: #912d58;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.dye-topbar h2::before {
+  content: '';
+  width: 0.28rem;
+  height: 1.18rem;
+  border-radius: 99rem;
+  background: linear-gradient(180deg, #cbb8eb 0%, var(--hub-accent) 100%);
+  box-shadow: 0 2px 6px rgba(145, 115, 190, 0.25);
+}
+.dye-topbar .dye-title {
+  padding: 0.18rem 0.64rem;
+  border-radius: 99rem;
+  background: linear-gradient(180deg, #fffdf9 0%, #f6effa 100%);
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: #6a429c;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1.5px rgba(155, 130, 207, 0.26), 0 2px 5px rgba(95, 70, 125, 0.07);
+}
+.dye-topbar .dye-title[hidden] {
+  display: none;
+}
+.dye-modal .dye-panel .dye-topbar-back {
+  width: 2.75rem;
+  height: 2.75rem;
+  min-width: 44px;
+  min-height: 44px;
+  border: 1.5px solid #fffdf9;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff3f7 100%);
+  color: #88355a;
+  font-size: 1.35rem;
+  line-height: 1;
+  box-shadow: 0 2px 0 #f6d8e5, var(--shadow-s);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-pop), background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dye-modal .dye-panel .dye-topbar-back:hover {
+  background: #fffdf9;
+  transform: translateY(-1px);
+}
+.dye-modal .dye-panel .dye-topbar-back:active {
+  transform: translateY(2px) scale(0.96);
+}
+.dye-modal .dye-panel .dye-topbar-back[hidden] {
+  display: none;
+}
+.dye-topbar .dye-topbar-tools {
+  margin-left: auto;
+  width: auto;
+  display: flex;
+  gap: 0.32rem;
+  align-items: center;
+  padding: 0.2rem;
+  border-radius: 999px;
+  background: #fff3f7;
+  box-shadow: inset 0 1px 2px rgba(105, 75, 60, 0.08), inset 0 0 0 1px rgba(255, 253, 249, 0.85);
+}
+.dye-modal .dye-panel .dye-tool-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  min-width: 44px;
+  justify-content: center;
+  padding: 0 0.78rem;
+  border: 1.5px solid #fffdf9;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff3f7 100%);
+  color: #88355a;
+  font: inherit;
+  font-size: max(10px, 0.78rem);
+  font-weight: 800;
+  box-shadow: 0 2px 0 #f6d8e5, 0 3px 8px rgba(95, 70, 60, 0.07);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.14s var(--ease-pop), background-color 0.15s ease, box-shadow 0.15s ease;
+}
+.dye-modal .dye-panel .dye-tool-pill:hover:not(:disabled) {
+  background: #fffdf9;
+  transform: translateY(-1px);
+  box-shadow: 0 3px 0 #f3c4d7, 0 5px 12px rgba(135, 105, 165, 0.14);
+}
+.dye-modal .dye-panel .dye-tool-pill:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+}
+.dye-modal .dye-panel .dye-tool-pill.on {
+  background: linear-gradient(180deg, #e8dcf7 0%, #d8c7f0 100%);
+  color: #6a429c;
+  border-color: #fffdf9;
+  box-shadow: 0 2px 0 #bda8df, 0 4px 10px rgba(125, 95, 175, 0.18);
+}
+.dye-modal .dye-panel .dye-tool-pill:disabled {
+  opacity: 0.5;
+}
+
+/* 首页（原型 ①）：主次混合画廊 / Bento 权重网格（1.18fr : 1.15fr : 1fr : 0.96fr，压控高度呈饱满 3:4 比例） */
+.dye-modal .dye-panel .dye-hub-wrap {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(12rem, 0.88fr); /* 与店铺大厅 .sl-home-split 同比例 */
+  gap: 0.72rem;
+  min-height: 0;
+}
+.dye-modal .dye-panel .dye-hub-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: 1.25fr 1fr;
+  gap: 0.6rem;
+  min-height: 0;
+}
+.dye-modal .dye-panel .dye-hub-card {
+  --card-accent: var(--hub-accent);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-height: 0;
+  padding: 0.68rem 0.65rem 0.62rem;
+  border: 2px solid #fffdf9;
+  border-radius: 1.15rem;
+  cursor: pointer;
+  font: inherit;
+  color: #6a429c;
+  text-align: center;
+  background: linear-gradient(180deg, #fffdf9 0%, #f7f0fa 60%, #e8ddf5 100%);
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.24rem 0 #cbbbe2, 0 0.48rem 1rem rgba(105, 80, 140, 0.1);
+  transition: transform 0.2s var(--ease-pop), box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.dye-modal .dye-panel .dye-hub-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(circle at 50% 34%, rgba(255, 253, 249, 0.55) 0%, rgba(255, 253, 249, 0) 64%);
+  pointer-events: none;
+}
+
+/* 法式生乳奶油马卡龙四色模式画廊：单机模式（草莓炼乳粉） / 联机模式（海盐椰奶蓝） / 趣味挑战（香芋生乳紫） / 训练营（开心果抹茶奶绿） */
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"],
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] {
+  color: #88355a;
+  padding: 0.7rem 0.68rem 0.65rem;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"] {
+  --card-accent: #e58ca5;
+  background:
+    radial-gradient(circle at 50% 36%, #fffdf9 0%, #fceef2 54%, #f7d5df 100%);
+  border-color: #fffdf9;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.26rem 0 #e2b4c2, 0 0.5rem 1.05rem rgba(175, 110, 130, 0.14);
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] {
+  --card-accent: #78add6;
+  color: #22689c;
+  background:
+    radial-gradient(circle at 50% 36%, #fffdf9 0%, #eef6fb 54%, #d5e6f5 100%);
+  border-color: #fffdf9;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.26rem 0 #aec9e2, 0 0.5rem 1.05rem rgba(90, 130, 168, 0.13);
+}
+
+/* 后两张生乳奶油马卡龙磁贴（趣味挑战：香芋生乳紫 / 训练营：开心果抹茶奶绿） */
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="challenge"] {
+  --card-accent: #9b82cf;
+  color: #6a429c;
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #f5effb 54%, #e3d7f4 100%);
+  border-color: #fffdf9;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.24rem 0 #c2b2de, 0 0.46rem 0.95rem rgba(115, 90, 155, 0.12);
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="camp"],
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="practice"] {
+  --card-accent: #6db896;
+  color: #1e785e;
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #eef8f2 54%, #d2ebdc 100%);
+  border-color: #fffdf9;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.24rem 0 #a8d1b9, 0 0.46rem 0.95rem rgba(75, 135, 105, 0.12);
+}
+
+/* 左上活态角标 + 中央柔光生乳底座舞台 + 底部同心圆角杏仁奶霜信息栏 */
+.dye-modal .dye-panel .dye-hub-badge {
+  position: relative;
+  z-index: 1;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.2rem 0.64rem;
+  border-radius: 999px;
+  font-size: max(10px, 0.74rem);
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  background: rgba(255, 253, 249, 0.95);
+  color: #6a429c;
+  box-shadow: inset 0 1px 0 #fffdf9, 0 2px 6px rgba(95, 70, 115, 0.08);
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"] .dye-hub-badge {
+  background: rgba(255, 253, 249, 0.95);
+  color: #7a1f49;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] .dye-hub-badge {
+  background: rgba(255, 253, 249, 0.95);
+  color: #22689c;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="camp"] .dye-hub-badge,
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="practice"] .dye-hub-badge {
+  background: rgba(255, 253, 249, 0.95);
+  color: #1e785e;
+}
+
+.dye-modal .dye-panel .dye-hub-stage {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle closest-side at 50% 48%, rgba(255, 253, 248, 0.96) 0%, rgba(255, 250, 242, 0.52) 68%, rgba(255, 250, 242, 0) 100%);
+}
+.dye-modal .dye-panel .dye-hub-card .dye-ico {
+  /* 模型原图有自己的像素尺寸，不参与舞台最小高度的计算。 */
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 98%;
+  max-height: 7.4rem;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  filter: drop-shadow(0 0.28rem 0.42rem rgba(95, 65, 90, 0.18));
+  transition: transform 0.22s var(--ease-pop), filter 0.22s ease;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="challenge"] .dye-ico,
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="camp"] .dye-ico,
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="practice"] .dye-ico {
+  height: 98%;
+  max-height: 6.4rem;
+}
+
+.dye-modal .dye-panel .dye-hub-foot {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.28rem;
+  padding: 0.56rem 0.58rem 0.52rem;
+  border-radius: 0.85rem;
+  background: rgba(255, 251, 245, 0.94);
+  box-shadow: inset 0 0 0 1.5px #fffdf9, 0 2px 6px rgba(105, 75, 95, 0.07);
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"] .dye-hub-foot,
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] .dye-hub-foot {
+  background: rgba(255, 251, 245, 0.95);
+  box-shadow: inset 0 0 0 1.5px #fffdf9, 0 3px 8px rgba(105, 70, 90, 0.08);
+}
+
+.dye-modal .dye-panel .dye-hub-title {
+  margin: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  font-family: var(--font-d);
+  font-size: clamp(1.08rem, 1.75vw, 1.24rem);
+  font-weight: 800;
+  color: inherit;
+  letter-spacing: 0.03em;
+  line-height: 1.15;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"] .dye-hub-title,
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] .dye-hub-title {
+  font-size: clamp(1.16rem, 1.95vw, 1.34rem);
+  color: inherit;
+  text-shadow: none;
+}
+
+.dye-modal .dye-panel .dye-hub-sub {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #6a429c;
+  text-align: center;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"] .dye-hub-sub {
+  color: #a34870;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] .dye-hub-sub {
+  color: #22689c;
+}
+
+.dye-modal .dye-panel .dye-hub-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.05rem;
+  padding: 0;
+  background: none;
+  color: var(--hub-accent, #a83e60);
+  font-size: max(12px, 0.78rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  box-shadow: none;
+}
+/* 右侧展台：唯一主按钮 */
+.dye-modal .dye-panel .dye-hub-showcase {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.5rem;
+  min-height: 0; padding: 0.8rem; border-radius: 1.05rem;
+  background: linear-gradient(180deg, #fffdf9 0%, #fceef2 100%); box-shadow: inset 0 0 0 2px #fffdf9, 0 0.3rem 0.9rem rgba(110, 60, 80, 0.12);
+}
+.dye-modal .dye-panel .dye-hub-showcase-title { font-family: var(--font-d); font-size: max(12px, 0.92rem); color: var(--ink); text-align: center; }
+.dye-modal .dye-panel .dye-hub-main, .dye-modal .dye-panel .dye-duet-start { width: 100%; min-height: 44px; }
+.dye-modal .dye-panel .dye-hub-showcase .dye-hub-stage { flex: 1 1 0; min-height: 0; width: 100%; max-height: 11rem; }
+.dye-modal .dye-panel .dye-hub-showcase .dye-ico { height: 84%; max-height: 9.2rem; width: auto; max-width: 100%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 0.28rem 0.42rem rgba(95, 65, 90, 0.18)); }
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"] .dye-hub-cta {
+  color: #7a1f49;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] .dye-hub-cta {
+  color: #22689c;
+}
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="camp"] .dye-hub-cta,
+.dye-modal .dye-panel .dye-hub-card[data-dye-hub="practice"] .dye-hub-cta {
+  color: #1e785e;
+}
+
+/* 一动百静视线管制：仅 Hover / :focus-visible 的卡片触发 1.06x 图标放大 + 边框点亮 + 上浮 -3px */
+@media (hover: hover) {
+  .dye-modal .dye-panel .dye-hub-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--hub-accent);
+    box-shadow: inset 0 1.5px 0 #ffffff, 0 0.34rem 0 var(--hub-accent-deep), 0 0.75rem 1.45rem rgba(108, 72, 196, 0.28);
+  }
+  .dye-modal .dye-panel .dye-hub-card:hover .dye-ico {
+    transform: translateY(-2px) scale(1.06);
+  }
+}
+.dye-modal .dye-panel .dye-hub-card:focus-visible {
+  outline: 3px solid var(--hub-accent);
+  outline-offset: 2px;
+  transform: translateY(-3px);
+  border-color: var(--hub-accent);
+}
+.dye-modal .dye-panel .dye-hub-card:focus-visible .dye-ico {
+  transform: translateY(-2px) scale(1.06);
+}
+.dye-modal .dye-panel .dye-hub-card:active {
+  transform: translateY(2px) scale(0.98);
+}
+
+/* 分段胶囊页签（选中态生乳奶霜胶囊 + 2px 糖霜白边 + 可可紫字） */
+.dye-segs {
+  display: flex; gap: 0.32rem; padding: 0.22rem; border-radius: 999px; border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff3f7 100%);
+  box-shadow: inset 0 1px 2px rgba(105, 75, 60, 0.08), 0 0.14rem 0 #f6d8e5;
+  flex: none; align-self: flex-start;
+}
+.dye-seg {
+  display: inline-flex; align-items: center; gap: 0.32rem; min-height: 44px; padding: 0 0.98rem;
+  border: 2px solid transparent; border-radius: 999px; background: none; color: #a34870;
+  font: inherit; font-size: 0.86rem; font-weight: 700; cursor: pointer; white-space: nowrap;
+  transition: transform 0.16s var(--ease-pop), background-color 0.15s ease, box-shadow 0.16s ease, color 0.15s ease;
+}
+.dye-seg:hover:not(.on) { background: rgba(255, 253, 249, 0.65); color: #88355a; }
+.dye-seg:active { transform: scale(0.96); }
+.dye-seg.on {
+  border-color: #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #f5effb 100%);
+  color: #6a429c; font-weight: 800; transform: translateY(-1px);
+  box-shadow: 0 2px 0 #c2b2de, 0 4px 10px rgba(105, 75, 130, 0.12), inset 0 1px 0 #fffdf9;
+}
+.dye-seg-pane { display: none; flex: 1; min-height: 0; }
+.dye-seg-pane.active { display: flex; }
+
+/* 原型 ② 选图备战页：可滚动生乳奶油选项区 + 底部固定操作栏（左说明 + 右唯一主 CTA） */
+.dye-modal .dye-panel .dye-card.dye-play {
+  display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; padding: 0; margin: 0;
+  border: 2px solid #ffffff; border-radius: 1.1rem;
+  background: linear-gradient(180deg, #fffdf8 0%, #fff3f7 100%);
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.22rem 0 #f6d8e5, 0 0.42rem 0.92rem rgba(168, 88, 122, 0.08);
+  overflow: hidden;
+}
+.dye-play-main {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 0.65rem 0.92rem;
+  /* safe：内容比卡片高时改为顶端对齐，避免居中溢出把第一行裁到滚动区外 */
+  display: flex; flex-direction: column; justify-content: safe center; gap: 0.62rem;
+}
+.dye-play-foot {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+  padding: 0.42rem 0.82rem; background: linear-gradient(90deg, #fff3f7 0%, #f5effb 100%);
+  border-top: 2px solid #ffffff;
+}
+.dye-play-foot p { margin: 0; font-size: 0.8rem; font-weight: 700; color: #a34870; line-height: 1.3; min-width: 0; }
+.dye-play-foot .btn {
+  flex: none; min-height: 44px; padding: 0 1.25rem; border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #fcebf0 0%, #f4cdd9 100%); color: #7a1f49;
+  text-shadow: 0 1px 0 #fffdf9;
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.2rem 0 #dfb0c0, 0 0.36rem 0.75rem rgba(155, 100, 120, 0.16);
+}
+.dye-pattern-starts { flex: none; display: flex; gap: 0.38rem; }
+.dye-pattern-starts .btn { font-size: max(12px, 0.86rem); padding-inline: 0.74rem; }
+.dye-modal .dye-panel .dye-duet-start {
+  background: linear-gradient(115deg, #ffedf4, #e5f5ff);
+  color: #674282;
+  border: 2px solid white;
+  box-shadow: inset 0 1px #fff, 0 3px #c6b3db;
+  font-size: max(12px, 0.9rem);
+}
+.dye-modal .dye-panel .dye-pattern-starts .dye-duet-start { width: auto; }
+.dye-field { display: flex; align-items: center; flex-wrap: wrap; gap: 0.36rem; }
+.dye-field-label { width: 3rem; font-size: 0.82rem; font-weight: 800; color: #88355a; flex: none; }
+.dye-fields-row { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; }
+.dye-fields-row .dye-field-label { width: auto; }
+.dye-modal .dye-panel .dye-chip {
+  min-height: 44px; min-width: 44px; padding: 0 0.86rem; border: 2px solid #ffffff; border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff3f7 100%); color: #88355a;
+  font: inherit; font-size: 0.84rem; font-weight: 700;
+  box-shadow: 0 0.16rem 0 #f6d8e5, inset 0 1.5px 0 #fffdf9;
+  cursor: pointer; white-space: nowrap;
+  transition: transform 0.16s var(--ease-pop), background-color 0.15s ease, box-shadow 0.16s ease;
+}
+@media (hover: hover) {
+  .dye-modal .dye-panel .dye-chip:hover:not(.on) { background: #fffdf9; transform: translateY(-1px); }
+}
+.dye-modal .dye-panel .dye-chip:active { transform: translateY(1.5px) scale(0.96); }
+.dye-modal .dye-panel .dye-chip.on {
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #f5effb 54%, #e3d7f4 100%);
+  color: #6a429c; font-weight: 800; border-color: #ffffff; transform: translateY(-1.5px);
+  box-shadow: 0 0.18rem 0 #c2b2de, 0 4px 10px rgba(115, 90, 155, 0.16), inset 0 1.5px 0 #fffdf9;
+}
+.dye-play-note { margin: 0; font-size: 0.8rem; color: #a34870; line-height: 1.38; }
+#ui .dye-modal .dye-panel :is(.dye-map-tile,.dye-pattern-tile).on {
+  outline: 2px solid #b43d73; outline-offset: -2px;
+  background: linear-gradient(150deg,#fff4f8,#ffdade);
+  box-shadow: inset 0 0 0 3px #ffeff5, 0 3px 0 #edbcc9;
+}
+.dye-modal .dye-panel .dye-card-teams .dye-play-note,
+.dye-modal .dye-panel .dye-card-tactical .dye-play-note { font-size: max(12px,.8rem); }
+/* 大乱斗染料颜色：色点 + 色名（不只靠颜色），居民委托想要的颜色挂「委」角标 */
+.dye-color-field { gap: max(8px, 0.5rem); }
+.dye-modal .dye-panel .dye-color-chip { position: relative; gap: 0.3rem; padding: 0 0.58rem 0 0.42rem; }
+.dye-color-dot { flex: none; width: 1.02rem; height: 1.02rem; border-radius: 50%; background: var(--dye-swatch); box-shadow: inset 0 0 0 2px rgba(255, 253, 249, 0.85), 0 0 0 1px rgba(120, 70, 90, 0.18); }
+.dye-color-chip.on .dye-color-dot { box-shadow: inset 0 0 0 2px #fffdf9, 0 0 0 2px var(--dye-swatch); }
+.dye-color-want {
+  position: absolute; top: -0.34rem; right: -0.3rem; min-width: 1.1rem; height: 1.1rem; padding: 0 0.2rem; border: 1.5px solid #fffdf9; border-radius: 999px;
+  background: #f5a13a; color: #fff; font-style: normal; font-size: 0.62rem; font-weight: 800; line-height: 0.85rem; text-align: center;
+}
+.dye-color-tip { padding: 0.34rem 0.6rem; border-radius: 0.7rem; background: rgba(255, 246, 225, 0.9); color: #7a4a14; font-weight: 700; }
+
+/* 5 列微缩 3D 地图生乳马卡龙磁贴：饱满舞台卡片 + 五味生乳马卡龙底色 */
+.dye-modal .dye-panel .dye-maps {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.52rem; flex: none;
+}
+.dye-modal .dye-panel .dye-map-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.42rem;
+  min-height: 7.8rem; padding: 0.58rem 0.48rem; border: 2px solid #ffffff; border-radius: 1.02rem;
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #fceef2 56%, #f7d5df 100%);
+  color: #88355a; font: inherit; font-size: 0.86rem; font-weight: 800; line-height: 1.2; text-align: center;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.22rem 0 #e2b4c2, 0 0.38rem 0.8rem rgba(145, 95, 110, 0.1);
+  cursor: pointer; transition: transform 0.16s var(--ease-pop), background-color 0.15s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.dye-modal .dye-panel .dye-map-tile:nth-child(2) {
+  background: radial-gradient(circle at 50% 36%, #fffdf8 0%, #fff6d6 56%, #ffe29a 100%); color: var(--n-butter-ink, #9c3b4e);
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.22rem 0 #dfc288, 0 0.38rem 0.8rem rgba(165, 125, 50, 0.1);
+}
+.dye-modal .dye-panel .dye-map-tile:nth-child(3) {
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #eef6fb 56%, #d5e6f5 100%); color: #22689c;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.22rem 0 #aec9e2, 0 0.38rem 0.8rem rgba(85, 125, 165, 0.1);
+}
+.dye-modal .dye-panel .dye-map-tile:nth-child(4) {
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #eef8f2 56%, #d2ebdc 100%); color: #1e785e;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.22rem 0 #a8d1b9, 0 0.38rem 0.8rem rgba(75, 135, 105, 0.1);
+}
+.dye-modal .dye-panel .dye-map-tile:nth-child(5) {
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #f5effb 56%, #e3d7f4 100%); color: #6a429c;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.22rem 0 #c2b2de, 0 0.38rem 0.8rem rgba(115, 90, 155, 0.1);
+}
+@media (hover: hover) {
+  .dye-modal .dye-panel .dye-map-tile:hover:not(.on) { transform: translateY(-2px); }
+}
+.dye-modal .dye-panel .dye-map-tile:active { transform: translateY(1.5px) scale(0.97); }
+.dye-modal .dye-panel .dye-map-tile .dye-ico { width: 4.1rem; height: 4.1rem; filter: drop-shadow(0 0.24rem 0.36rem rgba(90, 55, 75, 0.18)); }
+.dye-modal .dye-panel .dye-map-tile.dye-map-card.on {
+  border: 2.5px solid #ffffff; transform: translateY(-3px);
+  box-shadow: inset 0 0 0 2px var(--hub-accent), 0 0.28rem 0 var(--hub-accent-deep), 0 0.5rem 1.1rem rgba(125, 95, 175, 0.2);
+}
+.dye-modal .dye-panel .dye-map-tile.on .dye-map-name { color: inherit; font-weight: 800; }
+
+/* 四阶训练营：4 张生乳奶油马卡龙教学海报磁贴 */
+.dye-modal .dye-panel .dye-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.58rem; flex: 1; min-height: 0; }
+.dye-modal .dye-panel .dye-step {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  gap: 0.3rem; min-height: 44px; padding: 0.6rem 0.5rem 0.55rem; border: 2px solid #ffffff; border-radius: 1.1rem;
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #eef8f2 54%, #d2ebdc 100%);
+  color: #1e785e; font: inherit; text-align: center;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.24rem 0 #a8d1b9, 0 0.45rem 0.95rem rgba(75, 135, 105, 0.11);
+  cursor: pointer; transition: transform 0.18s var(--ease-pop), box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.dye-modal .dye-panel .dye-step:nth-child(1) {
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #fceef2 54%, #f7d5df 100%); color: #7a1f49;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.24rem 0 #e2b4c2, 0 0.45rem 0.95rem rgba(165, 105, 125, 0.11);
+}
+.dye-modal .dye-panel .dye-step:nth-child(2) {
+  background: radial-gradient(circle at 50% 36%, #fffdf8 0%, #fff6d6 54%, #ffe29a 100%); color: var(--n-butter-ink, #9c3b4e);
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.24rem 0 #dfc288, 0 0.45rem 0.95rem rgba(165, 125, 50, 0.11);
+}
+.dye-modal .dye-panel .dye-step:nth-child(3) {
+  background: radial-gradient(circle at 50% 36%, #fffdf9 0%, #eef6fb 54%, #d5e6f5 100%); color: #22689c;
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.24rem 0 #aec9e2, 0 0.45rem 0.95rem rgba(85, 125, 165, 0.11);
+}
+.dye-step-badge {
+  align-self: flex-start; padding: 0.14rem 0.54rem; border-radius: 999px; border: 1.5px solid #ffffff;
+  background: rgba(255, 253, 249, 0.95); color: inherit; font-family: var(--font-n); font-size: 0.66rem; font-weight: 800; letter-spacing: 0.05em;
+  box-shadow: inset 0 1px 0 #fffdf9, 0 2px 5px rgba(95, 70, 80, 0.08);
+}
+@media (hover: hover) {
+  .dye-modal .dye-panel .dye-step:hover { transform: translateY(-3px); }
+  .dye-modal .dye-panel .dye-step:hover .dye-ico { transform: scale(1.06); }
+}
+.dye-modal .dye-panel .dye-step:active { transform: translateY(2px) scale(0.98); }
+.dye-modal .dye-panel .dye-step .dye-ico { width: clamp(3.2rem, 18vh, 5rem); height: clamp(3.2rem, 18vh, 5rem); transition: transform 0.2s var(--ease-pop); }
+.dye-modal .dye-panel .dye-step b { font-size: 0.94rem; color: inherit; }
+.dye-modal .dye-panel .dye-step i {
+  font-style: normal; font-size: 0.72rem; font-weight: 800; color: inherit; border: 1.5px solid #ffffff;
+  background: rgba(255, 253, 249, 0.94); padding: 0.16rem 0.62rem; border-radius: 999px;
+  box-shadow: inset 0 1px 0 #fffdf9, 0 1.5px 4px rgba(85, 65, 75, 0.08);
+}
+
+/* 奇想印花：左 3×3 图案网格 + 右侧节奏/补色设置与今日最佳仪表 */
+.dye-pattern-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr); gap: 0.72rem; flex: 1; min-height: 0; }
+.dye-pattern-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 1fr; gap: 0.36rem; }
+.dye-modal .dye-panel .dye-pattern-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.14rem;
+  padding: 0.22rem; min-height: 44px; border: 2px solid #ffffff; border-radius: 0.85rem;
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #fff3f7 60%, #ffeaf2 100%);
+  color: #88355a; font: inherit; font-size: 0.74rem; font-weight: 700;
+  box-shadow: 0 0.16rem 0 #f6d8e5, inset 0 1.5px 0 #fffdf9;
+  cursor: pointer; transition: transform 0.16s var(--ease-pop), background-color 0.15s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+@media (hover: hover) {
+  .dye-modal .dye-panel .dye-pattern-tile:hover:not(.on) { background: #fffdf9; transform: translateY(-1.5px); }
+}
+.dye-modal .dye-panel .dye-pattern-tile:active { transform: translateY(1.5px) scale(0.96); }
+.dye-modal .dye-panel .dye-pattern-tile .dye-ico { width: clamp(1.75rem, 8.5vh, 3.2rem); height: clamp(1.75rem, 8.5vh, 3.2rem); }
+.dye-modal .dye-panel .dye-pattern-tile.on {
+  border: 2px solid #ffffff;
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #f5effb 54%, #e3d7f4 100%);
+  color: #6a429c; font-weight: 800; transform: translateY(-2px);
+  box-shadow: 0 3px 0 #c2b2de, 0 5px 12px rgba(115, 90, 155, 0.16), inset 0 1.5px 0 #fffdf9;
+}
+.dye-pattern-side {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 0.45rem;
+  padding: 0.52rem 0.65rem; border-radius: 0.95rem; border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff3f7 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.18rem 0 #f6d8e5;
+}
+.dye-modal .dye-panel .dye-daily {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 0.38rem;
+  padding: 0.38rem 0.72rem; border-radius: 0.85rem; border: 2px solid #ffffff;
+  background: radial-gradient(circle at 30% 35%, #fffdf8 0%, #fff6d6 58%, #ffe29a 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.16rem 0 #dfc288;
+  font-size: 0.76rem; color: var(--n-butter-ink, #9c3b4e);
+}
+.dye-modal .dye-panel .dye-daily b { font-family: var(--font-n); font-variant-numeric: tabular-nums; font-size: 1.14rem; color: var(--n-butter-ink, #9c3b4e); }
+.dye-modal .dye-panel .dye-submode {
+  border: 2px solid #ffffff; border-radius: 0.95rem;
+  background: radial-gradient(circle at 30% 35%, #fffdf9 0%, #eef8f2 58%, #d2ebdc 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.18rem 0 #a8d1b9;
+}
+.dye-modal .dye-panel .dye-submode.dye-defense-plan {
+  display: grid; grid-template-columns: minmax(168px,34%) minmax(0,1fr); gap: max(10px,.85rem);
+  align-items: center; min-height: 0; padding: .42rem;
+}
+.dye-defense-board {
+  align-self: stretch; position: relative; min-height: 132px; max-height: 15rem; overflow: hidden;
+  border: 2px solid #e8c59e; border-radius: 1rem;
+  background: linear-gradient(#0000 47%, #aa7860 47% 48%, #f5cc68 48% 52%, #aa7860 52% 53%, #0000 53%),
+    repeating-linear-gradient(#d59d801c 0 1px,transparent 1px 10px),
+    repeating-linear-gradient(90deg,#d59d801c 0 1px,transparent 1px 10px),#fff1d7;
+}
+.dye-modal .dye-panel .dye-defense-post {
+  position: absolute; left: var(--x); top: var(--z); transform: translate(-50%,-50%);
+  width: clamp(51px,14vh,66px); aspect-ratio: 1; padding: 0; border: 2px solid white; border-radius: 50%;
+  display: grid; align-content: center; justify-items: center; line-height: 1.15;
+  background: #e5f3ff; color: #2f5076; outline: 2px solid #80adca; box-shadow: 0 4px 0 #beab93;
+  font: inherit; font-size: max(12px,.8rem); cursor: pointer; touch-action: manipulation;
+}
+.dye-modal .dye-panel .dye-defense-post[aria-pressed="true"] { background: #c03765; color: white; outline-color: #b62a59; }
+.dye-defense-post small { font-size: max(11px,.76rem); }
+.dye-defense-brief { display: grid; gap: .36rem; }
+.dye-modal .dye-panel .dye-defense-brief strong { font-size: max(14px,1rem); }
+.dye-modal .dye-panel .dye-defense-brief .dye-field { gap: .48rem; }
+
+/* 原型 ④ 布料展柜、今日主题装裱横幅与生涯纪录陈列（五味生乳马卡龙小卡 + 2px 糖霜白边） */
+.dye-modal .dye-panel .dye-gallery,
+.dye-modal .dye-panel .dye-stats {
+  border: 2px solid #ffffff; border-radius: 1.15rem;
+  background: linear-gradient(180deg, #fffdf8 0%, #fff3f7 100%);
+  box-shadow: inset 0 2px 0 #fffdf9, 0 0.22rem 0 #f6d8e5, 0 0.42rem 0.92rem rgba(168, 88, 122, 0.08);
+}
+.dye-modal .dye-panel .dye-cloth {
+  position: relative; padding: 0.36rem; border: 2px solid #ffffff; border-radius: 0.9rem;
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #fceef2 58%, #f7d5df 100%);
+  box-shadow: 0 0.18rem 0 #e2b4c2, inset 0 1.5px 0 #fffdf9, 0 5px 12px rgba(145, 95, 110, 0.08);
+  transition: transform 0.18s var(--ease-pop), box-shadow 0.18s ease, border-color 0.15s ease;
+}
+.dye-modal .dye-panel .dye-cloth:nth-child(4n+2) {
+  background: radial-gradient(circle at 50% 35%, #fffdf8 0%, #fff6d6 58%, #ffe29a 100%);
+  box-shadow: 0 0.18rem 0 #dfc288, inset 0 1.5px 0 #fffdf9, 0 5px 12px rgba(165, 125, 50, 0.08);
+}
+.dye-modal .dye-panel .dye-cloth:nth-child(4n+3) {
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #eef6fb 58%, #d5e6f5 100%);
+  box-shadow: 0 0.18rem 0 #aec9e2, inset 0 1.5px 0 #fffdf9, 0 5px 12px rgba(85, 125, 165, 0.08);
+}
+.dye-modal .dye-panel .dye-cloth:nth-child(4n+4) {
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #f5effb 58%, #e3d7f4 100%);
+  box-shadow: 0 0.18rem 0 #c2b2de, inset 0 1.5px 0 #fffdf9, 0 5px 12px rgba(115, 90, 155, 0.08);
+}
+@media (hover: hover) {
+  .dye-modal .dye-panel .dye-cloth:hover {
+    transform: translateY(-3px) scale(1.02); border-color: #ffffff;
+    box-shadow: 0 4px 0 #c2b2de, 0 8px 18px rgba(115, 90, 155, 0.16);
+  }
+}
+.dye-modal .dye-panel .dye-cloth:active { transform: translateY(1.5px) scale(0.97); }
+.dye-modal .dye-panel .dye-cloth canvas {
+  border-radius: 0.48rem;
+  box-shadow: inset 0 0 0 1.5px #ffffff, 0 2px 4px rgba(74, 48, 118, 0.08);
+}
+.dye-modal .dye-panel .dye-exhibit-today {
+  padding: 0.56rem 0.78rem; border: 2px solid #ffffff; border-radius: 1rem;
+  background: linear-gradient(135deg, #fffdf8 0%, #fff6d6 52%, #fceef2 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.2rem 0 #dfc288, 0 4px 12px rgba(135, 95, 65, 0.08);
+}
+.dye-modal .dye-panel .dye-stat {
+  border: 2px solid #ffffff; border-radius: 0.88rem;
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #f5effb 58%, #e3d7f4 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.16rem 0 #c2b2de;
+}
+.dye-modal .dye-panel .dye-stat b { font-variant-numeric: tabular-nums; color: #88355a; }
+.dye-modal .dye-panel .dye-collection-rewards {
+  border: 2px solid #ffffff; border-radius: 0.92rem;
+  background: linear-gradient(135deg, #fffdf8 0%, #fff6d6 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.16rem 0 #dfc288;
+}
+.dye-modal .dye-panel .dye-ach-row {
+  border: 2px solid #ffffff; border-radius: 0.88rem;
+  background: radial-gradient(circle at 30% 35%, #fffdf9 0%, #fceef2 60%, #f7d5df 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.16rem 0 #e2b4c2;
+}
+.dye-modal .dye-panel .dye-ach-row.done {
+  background: radial-gradient(circle at 30% 35%, #fffdf8 0%, #fff6d6 56%, #ffe29a 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.18rem 0 #dfc288;
+}
+
+/* 联机对战房间面板（海盐椰奶蓝与草莓生乳双栏礼盒卡 + 房间码输入胶囊 + 成员胶囊条） */
+.dye-modal .dye-panel .dye-online { display: flex; flex-direction: column; gap: 0.5rem; flex: 1; min-width: 0; min-height: 0; overflow-y: auto; }
+.dye-modal .dye-panel .dye-online-split { display: grid; grid-template-columns: 1fr 1fr; gap: 0.55rem; }
+.dye-modal .dye-panel .dye-online-block {
+  display: flex; flex-direction: column; gap: 0.42rem; padding: 0.58rem 0.74rem;
+  border: 2px solid #ffffff; border-radius: 0.95rem;
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #eef6fb 56%, #d5e6f5 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.2rem 0 #aec9e2, 0 0.36rem 0.75rem rgba(85, 125, 165, 0.09);
+}
+.dye-modal .dye-panel .dye-online-block:nth-child(2) {
+  background: radial-gradient(circle at 50% 35%, #fffdf9 0%, #fceef2 56%, #f7d5df 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.2rem 0 #e2b4c2, 0 0.36rem 0.75rem rgba(165, 100, 120, 0.09);
+}
+.dye-online-block h4 { margin: 0; font-size: 0.9rem; color: #912d58; }
+.dye-modal .dye-panel .dye-code-input {
+  min-height: 44px; padding: 0.35rem 0.85rem; border: 2px solid #ffffff; border-radius: 99rem;
+  background: #fffdf9; color: #88355a; font-family: var(--font-n); font-size: 0.92rem; font-weight: 800; letter-spacing: 0.1em;
+  box-shadow: 0 0.14rem 0 #e2b4c2, inset 0 2px 4px rgba(120, 70, 90, 0.08);
+}
+.dye-modal .dye-panel .dye-code {
+  padding: 0.24rem 0.72rem; border-radius: 99rem; border: 2px solid #ffffff;
+  background: linear-gradient(135deg, #fffdf8 0%, #fff6d6 100%);
+  box-shadow: 0 0.16rem 0 #dfc288, inset 0 1.5px 0 #fffdf9;
+}
+.dye-modal .dye-panel .dye-roster {
+  border: 2px solid #ffffff; border-radius: 0.92rem;
+  background: linear-gradient(180deg, #fffdf9 0%, #eef6fb 100%);
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.18rem 0 #aec9e2;
+}
+.dye-modal .dye-panel .dye-roster p {
+  padding: 0.26rem 0.58rem; border-radius: 99rem; border: 1.5px solid #ffffff;
+  background: #fffdf9; color: #22689c; font-weight: 700;
+  box-shadow: 0 0.1rem 0 #aec9e2, inset 0 1px 0 #fffdf9;
+}
+.dye-modal .dye-panel .dye-roster p.is-ready {
+  background: linear-gradient(180deg, #fffdf9 0%, #d2ebdc 100%); color: #1e785e;
+  box-shadow: 0 0.12rem 0 #a8d1b9, inset 0 1px 0 #fffdf9;
+}
+.dye-modal .dye-panel .dye-online .btn:not(.alt) {
+  min-height: 44px; border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #e8f3fb 100%);
+  color: #22689c; text-shadow: 0 1px 0 #fffdf9;
+  box-shadow: inset 0 1.5px 0 #fffdf9, 0 0.16rem 0 #acc7e0;
+}
+.sr-only-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+
+/* 紧凑横屏视口（640×360 / 866×412）自适应：保证零横向溢出、零嵌套滚动且全部按钮命中区 ≥44×44px */
+/* 小横屏把五张地图纵排在玩法左侧，保留每个操作的触摸面积。 */
+@media (max-height: 510px) and (min-width: 628px) {
+  .dye-modal .dye-panel [data-dye-layer="solo"] .dye-subpage {
+    display: grid; grid-template-columns: clamp(121px, 21vw, 142px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr); column-gap: .55rem;
+  }
+  .dye-modal .dye-panel [data-dye-layer="solo"] .dye-maps {
+    grid-row: 1 / -1; grid-template-columns: 1fr; grid-template-rows: repeat(5,minmax(44px,1fr));
+    gap: 4px; padding: 2px 0 4px; min-height: 0; overflow-y: auto;
+  }
+  .dye-modal .dye-panel .dye-maps .dye-map-tile {
+    flex-direction: row; justify-content: flex-start; min-height: 44px; gap: 3px; padding: 1px 3px;
+  }
+  .dye-modal .dye-panel .dye-maps .dye-map-tile .dye-ico { width: 28%; height: auto; max-height: 2.9rem; object-fit: contain; }
+  .dye-modal .dye-panel .dye-maps .dye-map-name { white-space: normal; font-size: max(12px,.78rem); }
+  .dye-modal .dye-panel .dye-seg-pane { min-width: 0; }
+  .dye-modal .dye-panel .dye-seg-pane .dye-play-main { padding: 3px 5px; gap: 4px; }
+  .dye-modal .dye-panel .dye-seg-pane .dye-play-foot { padding: 2px 6px; gap: 6px; }
+  .dye-modal .dye-panel .dye-seg-pane .dye-play-foot p { font-size: 12px; line-height: 1.2; }
+  .dye-modal .dye-panel .dye-seg-pane .dye-play-foot .btn { padding: 0 .8rem; font-size: 13px; }
+  .dye-modal .dye-panel .dye-seg-pane .dye-field-label { width: auto; font-size: 12px; }
+  .dye-modal .dye-panel .dye-color-field { display: grid; grid-template-columns: auto repeat(8,minmax(44px,1fr)); gap: 3px; }
+  .dye-modal .dye-panel .dye-color-field .dye-color-chip {
+    display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 2px 0; font-size: 12px;
+  }
+  .dye-modal .dye-panel .dye-color-field .dye-color-dot { width: 13px; height: 13px; }
+  .dye-modal .dye-panel .dye-pattern-layout {
+    grid-template-columns: minmax(0,.86fr) minmax(0,1.14fr); gap: 6px;
+  }
+  .dye-modal .dye-panel .dye-pattern-grid .dye-pattern-tile {
+    flex-direction: row; padding: 0 2px; gap: 3px; font-size: 12px;
+  }
+  .dye-modal .dye-panel .dye-pattern-grid .dye-ico { width: 28px; height: 28px; }
+  .dye-modal .dye-panel .dye-pattern-side { gap: 3px; padding: 2px; }
+  .dye-modal .dye-panel .dye-pattern-side .dye-field { margin: 0; gap: 4px; }
+  .dye-modal .dye-panel .dye-pattern-side .dye-chip { font-size: 12px; padding-inline: 5px; }
+}
+
+@media (max-height: 440px) {
+  .dye-modal .dye-panel {
+    width: calc(100vw - 24px);
+    height: calc(100dvh - 28px);
+    gap: 0.32rem;
+  }
+  .dye-modal .dye-panel .dye-subpage {
+    gap: 0.3rem;
+  }
+  .dye-topbar .dye-title {
+    display: none;
+  }
+  .dye-modal .dye-panel .dye-hub-grid {
+    gap: 0.45rem;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+  }
+  .dye-modal .dye-panel .dye-hub-card,
+  .dye-modal .dye-panel .dye-hub-card[data-dye-hub="solo"],
+  .dye-modal .dye-panel .dye-hub-card[data-dye-hub="online"] {
+    padding: 0.38rem 0.44rem 0.36rem;
+    gap: 0.14rem;
+  }
+  .dye-modal .dye-panel .dye-hub-card .dye-hub-badge {
+    position: absolute;
+    left: .36rem;
+    top: .38rem;
+    z-index: 2;
+    padding: .1rem .38rem;
+  }
+  .dye-modal .dye-panel .dye-hub-card .dye-hub-stage {
+    width: min(68%, 8.8rem);
+    margin: .28rem auto .06rem;
+  }
+  .dye-modal .dye-panel .dye-hub-foot {
+    padding: 0.3rem 0.36rem;
+    gap: 0.14rem;
+  }
+  .dye-modal .dye-panel .dye-hub-sub {
+    font-size: max(11px, 0.68rem);
+  }
+  .dye-modal .dye-panel .dye-hub-cta {
+    font-size: max(11px, 0.68rem);
+  }
+  .dye-play-main {
+    padding: 0.38rem 0.62rem;
+    gap: 0.32rem;
+  }
+  .dye-play-foot {
+    padding: 0.28rem 0.62rem;
+  }
+  .dye-modal .dye-panel .dye-step {
+    padding: 0.36rem 0.35rem;
+    gap: 0.16rem;
+  }
+  .dye-modal .dye-panel .dye-step .dye-ico {
+    width: clamp(2.4rem, 14vh, 3.4rem);
+    height: clamp(2.4rem, 14vh, 3.4rem);
+  }
+}

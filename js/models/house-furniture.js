@@ -1,6 +1,8 @@
 // 可组合的室内厨房 / 卫浴。正面统一朝 +Z，全部落地、不依赖墙面或外部贴图。
 // 复用 kit 的缓存几何与材质，小配件不投影，保持手机端低多边形风格。
 import { cbox, box, cyl, torus, group, mat } from '../core/kit.js';
+import { HOUSE_FURNITURE_INDOOR_BUILD } from './house-furniture-indoor.js';
+import { HOUSE_FURNITURE_YARD_BUILD } from './house-furniture-yard.js';
 
 const CREAM = '#fff6e8', WHITE = '#fffdf8', MINT = '#abd9c5', MINT_D = '#83bca6';
 const PINK = '#f5b5c9', GOLD = '#d6b17b', DARK = '#586879', WOOD = '#d4aa83';
@@ -53,7 +55,7 @@ function jar(g, x, y, z, color, h = 0.2) {
   g.add(cyl(0.095, 0.095, 0.035, WOOD, x, y + h, z, { seg: 10, ...ns }));
 }
 
-export const HOUSE_FURNITURE_BUILD = {
+const KITCHEN_BATH_BUILD = {
   kitchen_counter() {
     const g = cabinet();
     g.add(cbox(0.5, 0.035, 0.34, WOOD, -0.4, 0.92, 0.06, { r: 0.045 }));
@@ -238,11 +240,17 @@ export const HOUSE_FURNITURE_BUILD = {
 };
 
 // 门把手仍在其占地内，靠墙与相邻家具并排时不会额外穿出网格。
-for (const [id, build] of Object.entries(HOUSE_FURNITURE_BUILD)) {
-  HOUSE_FURNITURE_BUILD[id] = () => {
+for (const [id, build] of Object.entries(KITCHEN_BATH_BUILD)) {
+  KITCHEN_BATH_BUILD[id] = () => {
     const g = build();
     for (const part of g.children) part.position.z -= 0.03;
     g.userData.indoorOnly = true;
     return g;
   };
 }
+
+export const HOUSE_FURNITURE_BUILD = {
+  ...KITCHEN_BATH_BUILD,
+  ...HOUSE_FURNITURE_YARD_BUILD,
+  ...HOUSE_FURNITURE_INDOOR_BUILD,
+};

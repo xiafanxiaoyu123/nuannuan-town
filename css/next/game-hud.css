@@ -1,0 +1,229 @@
+/* v4.1 局内 HUD 与面包房奶油马卡龙交互：开心果薄荷计时条、柠檬星章与大喵圆钮 */
+:root[data-ui="next"] #ui .ghud :is(.gtop, .pill.coin, .gquit, .gmomo-skill, .cb, .gbonus, .gbonus-intro, .bubble, .bake-prep, .bake-preorder, .bk-craft-ticket, .bk-critic-badge, .touch-ghost) {
+  border: 1.5px solid #ffffff;
+  background: var(--n-paper);
+  box-shadow: var(--n-float);
+  color: var(--n-ink);
+  text-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-ui="next"] #ui .ghud .num { font-family: var(--n-display); font-weight: 400; color: var(--n-ink); }
+
+/* ——— 1. 通用局内顶栏、左上金币连击与右上暂停/大喵奶油马卡龙圆钮（触控热区 >= 44x44px） ——— */
+:root[data-ui="next"] #ui .ghud .gtop {
+  min-height: 44px; padding: var(--n-s1) var(--n-s2) var(--n-s1) var(--n-s1); gap: var(--n-s2);
+  border-radius: var(--n-r-pill);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%);
+}
+:root[data-ui="next"] #ui .ghud .gtop .name {
+  padding: 0.24rem var(--n-s3); border: 1px solid #ffffff; border-radius: var(--n-r-pill);
+  background: linear-gradient(180deg, #ffc4da 0%, var(--n-pink) 100%); color: var(--n-pink-ink);
+  font-family: var(--n-display); font-size: var(--n-t-m); letter-spacing: 0.03em;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85); text-shadow: none;
+}
+:root[data-ui="next"] #ui .ghud .gtimer {
+  border: 1.5px solid #ffffff; border-radius: var(--n-r-pill);
+  background: var(--n-mint-soft);
+  box-shadow: inset 0 1px 2px rgba(71, 181, 140, 0.16); overflow: hidden;
+}
+:root[data-ui="next"] #ui .ghud .gtimer > i {
+  background: linear-gradient(90deg, #98ebd0 0%, var(--n-mint) 100%);
+  box-shadow: none;
+}
+:root[data-ui="next"] #ui .ghud .gtimer.low { background: var(--n-danger-soft); }
+:root[data-ui="next"] #ui .ghud .gtimer.low > i { background: linear-gradient(90deg, #ff99a8 0%, var(--n-danger) 100%); }
+:root[data-ui="next"] #ui .ghud .gtimer.fever { background: var(--n-butter-soft); }
+:root[data-ui="next"] #ui .ghud .gtimer.fever > i { background: linear-gradient(90deg, #ffe799 0%, var(--n-butter) 100%); }
+:root[data-ui="next"] #ui .ghud .gtimer > b {
+  font-family: var(--n-display); font-weight: 400; font-size: var(--n-t-l);
+  color: var(--n-ink); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+:root[data-ui="next"] #ui .ghud .ggoal {
+  border: 1px solid #ffffff; background: var(--n-butter-soft); box-shadow: inset 0 1px 0 #ffffff;
+  padding: 0.14rem 0.55rem; border-radius: var(--n-r-pill);
+  font-size: var(--n-t-xs); font-weight: 700; color: var(--n-butter-ink);
+}
+:root[data-ui="next"] #ui .ghud .ggoal.done { background: var(--n-mint-soft); color: var(--n-mint-ink); }
+:root[data-ui="next"] #ui .ghud .ggoal.full { background: linear-gradient(180deg, #fff6d6 0%, #ffe49c 100%); color: var(--n-butter-ink); }
+:root[data-ui="next"] #ui .ghud .ggoal .ggoal-stars {
+  color: #eb9f10; text-shadow: 0 1px 0 #ffffff; letter-spacing: 0.05em;
+}
+:root[data-ui="next"] #ui .ghud .ggoal b { font-family: var(--n-display); font-weight: 400; font-size: var(--n-t-l); color: var(--n-heading-ink); }
+
+:root[data-ui="next"] #ui .ghud .gcombo > .pill.coin {
+  min-width: 44px; min-height: 44px; padding: 0 var(--n-s3) 0 var(--n-s2); border-radius: var(--n-r-pill);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-butter-soft) 100%); pointer-events: auto; cursor: pointer;
+}
+:root[data-ui="next"] #ui .ghud .gcombo .pill.coin .num { font-size: var(--n-t-l); }
+:root[data-ui="next"] #ui .ghud .gcombo .cb.zero { display: none; }
+:root[data-ui="next"] #ui .ghud:not(.info-open) .gcombo :is(.gbonus, .gcoop-pill) { display: none; }
+:root[data-ui="next"] #ui .ghud.info-open .gcombo { z-index: 20; }
+:root[data-ui="next"] #ui .ghud :is(.cb, .gbonus) {
+  padding: 0.14rem var(--n-s2); border-radius: var(--n-r-pill);
+  font-size: var(--n-t-xs); font-weight: 700; box-shadow: var(--n-lip);
+}
+:root[data-ui="next"] #ui .ghud .cb.fever { background: var(--n-butter); color: var(--n-butter-ink); }
+:root[data-ui="next"] #ui .ghud .cb.tacit { background: var(--n-mint-soft); color: var(--n-mint-ink); }
+:root[data-ui="next"] #ui .ghud .gbonus b { color: var(--n-pink-ink); }
+:root[data-ui="next"] #ui .ghud .gbonus-intro { border-radius: var(--n-r-pill); padding: var(--n-s2) var(--n-s4); }
+:root[data-ui="next"] #ui :is(.ghud, .dye-hud, .park-hud) .gquit,
+:root[data-ui="next"] #ui .ghud:not(.tailor) .gmomo-skill {
+  min-width: 44px; min-height: 44px; width: 3rem; height: 3rem; padding: 0; gap: 0;
+  border: 2px solid #ffffff; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%); color: var(--n-pink-deep);
+}
+:root[data-ui="next"] #ui .ghud:not(.tailor) .gmomo-skill {
+  right: max(1rem, calc(env(safe-area-inset-right, 0px) + 0.6rem));
+  top: calc(var(--hud-top, 1.2rem) + 3.5rem); left: auto; bottom: auto;
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-butter-soft) 100%); color: var(--n-butter-ink);
+}
+:root[data-ui="next"] #ui .ghud:not(.tailor) .gmomo-skill > span { display: none; }
+:root[data-ui="next"] #ui :is(.ghud, .dye-hud, .park-hud) .gquit .gquit-ic {
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--n-pink-deep); font-family: var(--n-display);
+}
+:root[data-ui="next"] #ui .ghud .gmomo-skill > i { background: linear-gradient(180deg, #ffeaa6 0%, var(--n-butter) 100%); }
+:root[data-ui="next"] #ui .ghud .gmomo-skill.ready {
+  background: linear-gradient(180deg, #fff6d6 0%, var(--n-butter) 100%);
+  box-shadow: 0 0.2rem 0 #dfa92c, 0 0.45rem 1rem rgba(223, 169, 44, 0.28), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .ghud :is(.gquit, .gmomo-skill):active { transform: var(--n-press); box-shadow: none; }
+
+/* ——— 2. 顾客订单气泡：生乳白糖霜卡 + 马卡龙风味胶囊 + 薄荷耐心条 ——— */
+:root[data-ui="next"] #ui .ghud .bakery-orders { position: absolute; inset: 0; pointer-events: none; }
+:root[data-ui="next"] #ui .ghud .bubble {
+  padding: var(--n-s2) var(--n-s3); gap: 0.22rem; border-radius: var(--n-r-m);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%);
+}
+:root[data-ui="next"] #ui .ghud .bubble::after { border-top-color: var(--n-paper-2); filter: none; }
+:root[data-ui="next"] #ui .ghud .bubble .viptag {
+  padding: 0.08rem var(--n-s2); border: 1px solid #ffffff; border-radius: var(--n-r-pill);
+  background: var(--n-butter-soft); color: var(--n-butter-ink); font-size: var(--n-t-xs); font-weight: 700; box-shadow: none;
+}
+:root[data-ui="next"] #ui .ghud .bubble .viptag.critictag { background: var(--n-pink-soft); color: var(--n-pink-ink); }
+:root[data-ui="next"] #ui .ghud .bubble .its {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.24rem;
+  padding: 0.14rem 0.36rem; border-radius: var(--n-r-pill); background: #fffdf9; border: 1px solid var(--n-line);
+}
+:root[data-ui="next"] #ui .ghud .bubble .its img { filter: none; }
+:root[data-ui="next"] #ui .ghud .bubble .rw { font-size: var(--n-t-xs); font-weight: 700; color: var(--n-ink-2); }
+:root[data-ui="next"] #ui .ghud .bubble .pt { height: 0.28rem; border: 0; border-radius: var(--n-r-pill); background: var(--n-pink-soft); box-shadow: none; }
+:root[data-ui="next"] #ui .ghud .bubble .pt i { border-radius: var(--n-r-pill); background: var(--n-mint); }
+:root[data-ui="next"] #ui .ghud .bubble[data-low="1"] .pt i { background: var(--n-danger); }
+:root[data-ui="next"] #ui .ghud .bubble.ready {
+  background: linear-gradient(180deg, #8ce6c3 0%, var(--n-mint) 100%);
+  box-shadow: 0 0.2rem 0 #47b58c, 0 0.5rem 1.1rem rgba(71, 181, 140, 0.24), inset 0 1.5px 0 rgba(255, 255, 255, 0.72);
+  outline: 0;
+}
+:root[data-ui="next"] #ui .ghud .bubble.ready::after { border-top-color: var(--n-mint); }
+:root[data-ui="next"] #ui .ghud .bubble.ready .its { background: rgba(255, 255, 255, 0.36); border-color: rgba(255, 255, 255, 0.6); }
+:root[data-ui="next"] #ui .ghud .bubble.ready .rw { color: #17583f; }
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble.ready:not([data-low="1"]) .pt i { background: #23785c; }
+:root[data-ui="next"] #ui .ghud .bubble.ready .pt { background: rgba(255, 255, 255, 0.45); }
+:root[data-ui="next"] #ui .ghud[data-shift-theme="custom"] .bubble.ready:not(.shift-ready) {
+  background: var(--n-butter-soft);
+  box-shadow: 0 .2rem 0 #e4ad51, inset 0 1.5px 0 #fff;
+}
+:root[data-ui="next"] #ui .ghud[data-shift-theme="custom"] .bubble.ready:not(.shift-ready)::after { border-top-color: var(--n-butter-soft); }
+
+/* 烘焙提示避开柜台上方的三份订单，案板下沿留给单行说明。 */
+:root[data-ui="next"] #ui .ghud [data-game-coach="bakery"] {
+  top: auto; bottom: max(5px, env(safe-area-inset-bottom, 0px));
+  width: max-content; max-width: calc(100% - 2rem); padding-block: .2rem;
+}
+:root[data-ui="next"] #ui .ghud[data-workshop="bakery"]:not(.info-open) .gcombo {
+  display: grid; left: .5rem; grid-template-columns: max-content max-content; align-items: center; gap: .16rem;
+}
+:root[data-ui="next"] #ui .ghud[data-workshop="bakery"]:not(.info-open) .gcombo > .pill.coin {
+  grid-area: 1 / 1 / 3 / 2;
+}
+:root[data-ui="next"] #ui .ghud[data-workshop="bakery"]:not(.info-open) .gcombo > :is(.cb, .grush-pill, .gduo-pill) {
+  grid-column: 2; align-self: center; padding: .12rem .35rem; font-size: var(--n-t-xs);
+}
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble { gap: 3px 5px; padding: 5px 9px 8px; border-radius: 1rem; }
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .its { padding: 0; gap: 0; border: 0; background: none; }
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .viptag { padding: 0; border: 2px solid #fffdf9; border-radius: 50%; font-size: 14px; }
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble.ready:not(.shake) { animation-name: bakery-order-ready; }
+@keyframes bakery-order-ready {
+  from { outline: 2px solid transparent; }
+  to { outline: 2px solid var(--n-mint); outline-offset: 1px; }
+}
+@media (max-width: 720px) {
+  :root[data-ui="next"] #ui .ghud[data-workshop="bakery"] .gtimer:not(.endless) { width: clamp(64px, 11vw, 82px); }
+}
+
+/* ——— 3. 开局选料卡（.bake-prep / .prep-card）与预订单（.bake-preorder） ——— */
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep {
+  border: 1.5px solid #ffffff; border-radius: var(--n-r-m);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%);
+}
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-hd { background: none; box-shadow: none; border: 0; font-family: var(--n-display); color: var(--n-heading-ink); }
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-hd .prep-title { display: inline-flex; align-items: center; gap: 0.24rem; }
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep :is(.prep-ups, .prep-picks) { background: none; border: 0; box-shadow: none; }
+
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card {
+  min-height: clamp(88px, 22vh, 112px); padding: var(--n-s2); border: 1.5px solid #ffffff; border-radius: var(--n-r-m);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%); color: var(--n-ink); box-shadow: var(--n-lip);
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:nth-child(3n+2):not(.on) {
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-butter-soft) 100%);
+}
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:nth-child(3n+3):not(.on) {
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-mint-soft) 100%);
+}
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:hover:not(:disabled) { transform: translateY(-1px); }
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:active:not(:disabled) { transform: var(--n-press); box-shadow: none; }
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card.on {
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-pink-soft) 100%);
+  border-color: var(--n-pink-deep); color: var(--n-pink-ink);
+  box-shadow: 0 0.18rem 0 var(--n-pink-deep), inset 0 1.5px 0 #ffffff;
+}
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card.on::after {
+  border: 1px solid #ffffff; background: var(--n-pink); color: var(--n-pink-ink); box-shadow: none;
+}
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card :is(.prep-guests, em.craft) { color: var(--n-pink-ink); }
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card b { font-family: var(--n-display); font-weight: 400; font-size: var(--n-t-m); color: var(--n-ink); }
+
+:root[data-ui="next"] #ui .ghud .bake-prep .btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.22rem;
+  border: 1.5px solid #ffffff; border-radius: var(--n-r-s);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%); color: var(--n-ink);
+  font-family: var(--n-body); font-weight: 700; box-shadow: var(--n-lip); text-shadow: none;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-ups .btn { min-height: 48px; padding: 0 var(--n-s3); }
+:root[data-ui="next"] #ui .ghud .bake-prep .btn.on {
+  background: linear-gradient(180deg, #ffc4da 0%, var(--n-pink) 100%); color: var(--n-pink-ink);
+  box-shadow: 0 0.18rem 0 var(--n-pink-deep), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .btn:active:not(:disabled) { transform: var(--n-press); box-shadow: none; }
+
+:root[data-ui="next"] #ui .ghud .bake-preorder :is(.pre-btn, .pre-end) .i-svg { width: 22px; height: 22px; }
+:root[data-ui="next"] #ui .ghud .bake-preorder .pre-time { background: var(--n-pink-soft); }
+
+/* ——— 4. 暂停键旁的工艺小章与奶油拖拽残影 ——— */
+@media (max-width: 720px), (max-height: 420px) {
+  :root[data-ui="next"] #ui .ghud :is(.world-tag, .wtag) .i-svg {
+    width: 0.68rem; height: 0.68rem;
+  }
+}
+:root[data-ui="next"] #ui .ghud :is(.world-tag, .wtag).hide { display: none; }
+
+:root[data-ui="next"] #ui .ghud .bk-craft-hud > span { box-shadow: var(--n-lip); }
+:root[data-ui="next"] #ui .ghud .bk-craft-hud .bk-craft-ticket[data-medal="gold"],
+:root[data-ui="next"] #ui .ghud .bk-craft-hud .bk-critic-badge[data-critic-verdict="pass"] { background: #ffdf8c; color: var(--n-butter-ink); }
+:root[data-ui="next"] #ui .ghud .bk-craft-hud .bk-craft-ticket[data-medal="silver"] { background: #e6ebf2; color: #4d5a70; }
+:root[data-ui="next"] #ui .ghud .bk-craft-hud .bk-craft-ticket[data-medal="bronze"] { background: #f1d3b9; color: #7a4320; }
+
+:root[data-ui="next"] #ui .ghud .touch-ghost {
+  width: 3.4rem; height: 3.4rem; padding: 0.26rem;
+  border: 2px dashed var(--n-pink-deep); border-radius: 50%;
+  background: var(--n-paper);
+  box-shadow: 0 0.22rem 0 var(--n-pink-deep), 0 0.6rem 1.25rem rgba(214, 85, 131, 0.24), inset 0 1.5px 0 #ffffff;
+  opacity: 0.95;
+}
+:root[data-ui="next"] #ui .ghud .touch-ghost img {
+  width: 100%; height: 100%; object-fit: contain; filter: none;
+  transform: scale(1.06) rotate(-4deg);
+}

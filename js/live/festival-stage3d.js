@@ -2,17 +2,22 @@
 // 每个舞台有自己的小渲染器（放在活动窗口里），只读模型、不改模型；窗口关掉就一起释放。
 import * as THREE from 'three';
 import { cbox, box, cyl, sph, torus, group, mat, glow, textPlane, disposeSceneResources } from '../core/kit.js';
+import { app } from '../core/app.js';
+import { feel } from '../core/kernel.js';
+import { isMobileDevice } from '../core/orient.js';
 import { S } from '../core/state.js';
-import { h } from '../core/util.js';
-import { Character, outfitToLook, randomNpcLook, NONOY_LOOK } from '../models/character.js';
+import { h, squashPulse } from '../core/util.js';
+import { Character, Momo, outfitToLook, randomNpcLook, NONOY_LOOK } from '../models/character.js';
 import { treeSakura, treePine, treeRound } from '../models/props.js';
 import { RESIDENT_LAYOUT } from './people.js';
+import { FLOWERS, RIBBONS } from './festival-spring.js';
+import { BALLS, NAMES as SNOW_NAMES, nearSize } from './festival-winter.js';
 import { phrase as summerPhrase, hitWindow } from './festival-summer.js';
 import { BASKET_WEIGHTS } from './festival-harvest.js';
 
 const ns = { cast: false, receive: false };
 const resident = (id) => new Character(randomNpcLook(RESIDENT_LAYOUT[id]?.look || 0));
-const nikki = () => new Character(outfitToLook(S.outfit));
+const nikki = () => new Character(outfitToLook(S.outfit,{fabricThumb:S.dye?.dressPrints?.[S.outfit.dress]?.thumb}));
 const ease = (k) => 1 - Math.pow(1 - Math.max(0, Math.min(1, k)), 3);
 const lerp = (a, b, k) => a + (b - a) * k;
 
@@ -46,7 +51,7 @@ function label(parent, x, y, z, opt = {}) {
     if (text === cur) return;
     cur = text;
     if (mesh) { parent.remove(mesh); disposeSceneResources(mesh); }
-    mesh = text ? textPlane(text, { color: opt.color || '#5b4252', height: opt.height || 0.26, size: 56 }) : null;
+    mesh = text ? textPlane(text, { color: opt.color || '#88355a', height: opt.height || 0.26, size: 56 }) : null;
     if (mesh) { mesh.position.set(x, y, z); parent.add(mesh); }
   };
 }
@@ -54,18 +59,23 @@ function label(parent, x, y, z, opt = {}) {
 // ═════════ 樱花祭：花环台 ═════════
 function flower(id) {
   const g = group();
-  if (id === 'pink') {
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.add(cbox(0.2, 0.2, 0.07, '#ff9fbd', Math.sin(a) * 0.16, Math.cos(a) * 0.16, 0, { r: 0.08, rz: -a })); }
-    g.add(cbox(0.14, 0.14, 0.1, '#ffe27a', 0, 0, 0.02, { r: 0.06 }));
-  } else if (id === 'cream') {
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.78; g.add(cbox(0.19, 0.19, 0.07, '#fffaf0', Math.sin(a) * 0.13, Math.cos(a) * 0.13, 0, { r: 0.09 })); }
-    g.add(cbox(0.12, 0.12, 0.1, '#ffd24f', 0, 0, 0.02, { r: 0.05 }));
-  } else {
+  if (id === 'leaf') {
     g.add(cbox(0.36, 0.17, 0.07, '#8fd694', 0.1, 0.04, 0, { r: 0.07, rz: 0.5 }));
     g.add(cbox(0.3, 0.15, 0.07, '#72c58a', -0.1, -0.02, 0.01, { r: 0.06, rz: -0.6 }));
+    return g;
   }
+  const color = FLOWERS[id]?.color || FLOWERS.pink.color;
+  const petals = { pink: 5, cream: 4, blue: 6, sun: 8 }[id] || 5;
+  const radius = petals === 4 ? .13 : .16;
+  for (let i = 0; i < petals; i++) {
+    const a = i * Math.PI * 2 / petals + (petals === 4 ? .78 : 0);
+    const x = Math.sin(a) * radius, y = Math.cos(a) * radius;
+    g.add(cbox(petals > 5 ? .14 : .2, .2, .07, color, x, y, 0, { r: .07, rz: -a }));
+  }
+  g.add(cbox(.14, .14, .1, id === 'sun' ? '#b97434' : '#ffe27a', 0, 0, .02, { r: .06 }));
   return g;
 }
+
 function wreath(items, total, radius = 0.9, ghost = null) {
   const g = group();
   g.add(torus(radius, 0.07, '#a67c58', 0, 0, 0));
@@ -83,6 +93,12 @@ function sakuraStage(scene, fxs) {
   scene.add(cyl(2.6, 2.6, 0.03, '#ffd0de', 0.2, 0, 0.6, { seg: 28, cast: false }));
   const t1 = treeSakura(1.25); t1.position.set(-3.6, 0, -1.8); scene.add(t1);
   const t2 = treeSakura(1.0); t2.position.set(3.9, 0, -2.4); scene.add(t2);
+  const petals = [];
+  for (let i = 0; i < 24; i++) {
+    const p = cbox(0.08, 0.02, 0.06, i % 2 ? '#ffb7ce' : '#ffdbe7', (Math.random() - 0.5) * 9, Math.random() * 5.2, (Math.random() - 0.5) * 5 - 0.6, { r: 0.02, ...ns });
+    p.userData.v = 0.35 + Math.random() * 0.45;
+    scene.add(p); petals.push(p);
+  }
   // 桌子和立着的花环架
   scene.add(box(2.6, 0.12, 1.2, '#fff6ea', 0, 0.86, 0, { r: 0.05 }));
   for (const [x, z] of [[-1.1, 0.4], [1.1, 0.4], [-1.1, -0.4], [1.1, -0.4]]) scene.add(box(0.12, 0.86, 0.12, '#c99d77', x, 0, z, { r: 0.03 }));
@@ -96,6 +112,7 @@ function sakuraStage(scene, fxs) {
   rack.rotation.y = 0.45;
   scene.add(rack);
   const me = nikki(); me.root.position.set(-0.9, 0, -1.05); me.root.rotation.y = 0.25; scene.add(me.root);
+  const momo = new Momo(); momo.root.position.set(-1.65, 0, -0.55); momo.root.rotation.y = 0.45; scene.add(momo.root);
   const host = resident('nuo'); host.root.position.set(1.9, 0, -0.6); host.root.rotation.y = -0.6; scene.add(host.root);
   const guest = new Character(NONOY_LOOK); guest.root.position.set(2.9, 0, 0.5); guest.root.rotation.y = -0.9; guest.root.visible = false; scene.add(guest.root);
   const holder = group(0, 2.25, 0.05), sampleHolder = group(0, 1.55, 0.08), doneHolder = group();
@@ -107,14 +124,14 @@ function sakuraStage(scene, fxs) {
   return {
     update(s) {
       const total = s.phase === 0 ? s.pattern.length : s.phase === 1 ? s.memoryPattern.length : 8;
-      const k = [s.phase, s.flowers.join(), s.ribbon, s.samples.length, s.hintOpen, s.memoryStarted, s.done].join('|');
+      const k = [s.phase, s.pattern.join(), s.memoryPattern.join(), s.flowers.join(), s.ribbon, s.samples.length, s.hintOpen, s.memoryStarted, s.done].join('|');
       if (k === key) return;
       key = k;
       holder.clear();
       const w = wreath(s.flowers, total, 0.9, true);
       holder.add(w);
-      if (s.ribbon) { const c = { rose: '#cf6b84', sky: '#84b8d4', sun: '#e3bd60' }[s.ribbon]; bow = group(0, -0.98, 0.12); bow.add(cbox(0.3, 0.2, 0.08, c, -0.18, 0, 0, { r: 0.06, rz: 0.3 }), cbox(0.3, 0.2, 0.08, c, 0.18, 0, 0, { r: 0.06, rz: -0.3 }), cbox(0.12, 0.14, 0.1, c, 0, 0, 0.01, { r: 0.04 }), cbox(0.09, 0.4, 0.05, c, -0.08, -0.26, 0, { r: 0.03, rz: -0.2 }), cbox(0.09, 0.4, 0.05, c, 0.08, -0.26, 0, { r: 0.03, rz: 0.2 })); holder.add(bow); }
-      if (s.flowers.length > count) { pop = 1; me.setPose('work'); host.setPose('cheer'); setTimeout(() => { me.setPose('idle'); host.setPose('idle'); }, 500); fxs.burst(Math.sin((s.flowers.length - 1) / total * Math.PI * 2) * 0.9, 2.25 + Math.cos((s.flowers.length - 1) / total * Math.PI * 2) * 0.9, 0.3, ['#ff9fbd', '#fffaf0', '#ffe27a'], 6, 1.4); }
+      if (s.ribbon) { const c = RIBBONS[s.ribbon].color; bow = group(0, -0.98, 0.12); bow.add(cbox(0.3, 0.2, 0.08, c, -0.18, 0, 0, { r: 0.06, rz: 0.3 }), cbox(0.3, 0.2, 0.08, c, 0.18, 0, 0, { r: 0.06, rz: -0.3 }), cbox(0.12, 0.14, 0.1, c, 0, 0, 0.01, { r: 0.04 }), cbox(0.09, 0.4, 0.05, c, -0.08, -0.26, 0, { r: 0.03, rz: -0.2 }), cbox(0.09, 0.4, 0.05, c, 0.08, -0.26, 0, { r: 0.03, rz: 0.2 })); holder.add(bow); }
+      if (s.flowers.length > count) { pop = 1; squashPulse(w, 0.12, 0.22); me.setPose('work'); momo.setPose('cheer'); host.setPose('cheer'); setTimeout(() => { me.setPose('idle'); momo.setPose('idle'); host.setPose('idle'); }, 500); fxs.burst(Math.sin((s.flowers.length - 1) / total * Math.PI * 2) * 0.9, 2.25 + Math.cos((s.flowers.length - 1) / total * Math.PI * 2) * 0.9, 0.3, ['#ff9fbd', '#fffaf0', '#ffe27a'], 6, 1.4); }
       count = s.flowers.length;
       // 花架上：这一圈的样例（记忆圈收起后盖上布），以及已经编好的前几圈
       sampleHolder.clear();
@@ -124,14 +141,15 @@ function sakuraStage(scene, fxs) {
       doneHolder.clear();
       s.samples.forEach((items, i) => { const dw = wreath(items, items.length, 0.5); dw.scale.setScalar(0.55); dw.position.set(-0.5 + i * 1.0, 2.2, 0.08); doneHolder.add(dw); });
       guest.root.visible = s.recipient === 'nonoy';
-      if (s.done && !doneT) { doneT = 0.001; fxs.burst(0, 2.3, 0.3, ['#ff9fbd', '#ffe27a', '#ffffff', '#9fe0c5'], 30, 3.2); me.setPose('cheer'); host.setPose('cheer'); guest.setPose('cheer'); }
+      if (s.done && !doneT) { doneT = 0.001; squashPulse(rack, 0.1, 0.26); fxs.burst(0, 2.3, 0.3, ['#ff9fbd', '#ffe27a', '#ffffff', '#9fe0c5'], 30, 3.2); me.setPose('cheer'); momo.setPose('cheer'); host.setPose('cheer'); guest.setPose('cheer'); }
       if (!s.done) doneT = 0;
     },
     tick(t, dt, s) {
-      me.update(dt); host.update(dt); if (guest.root.visible) guest.update(dt);
+      me.update(dt); momo.update(dt); host.update(dt); if (guest.root.visible) guest.update(dt);
       pop = Math.max(0, pop - dt * 3);
-      holder.scale.setScalar(1 + Math.sin(pop * Math.PI) * 0.06);
+      holder.scale.setScalar((s.preview ? 1.15 : 1) + Math.sin(pop * Math.PI) * 0.06);
       holder.rotation.z = Math.sin(t * 0.8) * 0.03;
+      holder.rotation.y = s.preview ? Math.sin(t * .95) * .62 : 0;
       if (doneT) {
         doneT += dt;
         // 送出：花环飞向收花的人（留给自己就戴到暖暖头上）
@@ -140,6 +158,12 @@ function sakuraStage(scene, fxs) {
         holder.position.set(lerp(0, to[0], k), lerp(2.25, to[1], k) + Math.sin(k * Math.PI) * 0.6, lerp(0.05, to[2], k));
         holder.scale.setScalar(lerp(1, to[3], k)); holder.rotation.x = -k * 1.3;
       } else { holder.position.set(0, 2.25, 0.05); holder.rotation.x = 0; }
+      for (const p of petals) {
+        p.position.y -= p.userData.v * dt;
+        p.position.x += Math.sin(t * 1.4 + p.position.z) * dt * 0.25;
+        p.rotation.z += dt * 1.5;
+        if (p.position.y < 0) { p.position.y = 5.2; p.position.x = (Math.random() - 0.5) * 9; }
+      }
     },
   };
 }
@@ -182,6 +206,7 @@ function summerStage(scene, fxs, getBody) {
   // 鼓谱：一排小灯，打中的亮起来
   const scoreG = group(0, 3.25, 0.4); scene.add(scoreG);
   const me = nikki(); me.root.position.set(0, 0, -0.75); scene.add(me.root);
+  const momo = new Momo(); momo.root.position.set(-2.1, 0, -0.35); momo.root.rotation.y = 0.55; scene.add(momo.root);
   const host = resident('qi'); host.root.position.set(2.9, 0, -0.3); host.root.rotation.y = -0.7; scene.add(host.root);
   let key = '', hitL = 0, hitR = 0, lastBeat = -1, swing = 0, swingSide = 1, doneFx = false;
   return {
@@ -193,16 +218,16 @@ function summerStage(scene, fxs, getBody) {
         target.forEach((pad, i) => { const hit = i < s.phraseIndex, c = pad === 'left' ? '#ff8f7a' : pad === 'right' ? '#7fb8f0' : '#ffe27a'; const m = cbox(0.26, 0.26, 0.1, hit ? glow(c, c, 1, 2.2) : mat(c, { opacity: 0.35 }), (i - (target.length - 1) / 2) * 0.42, 0, 0, { r: 0.1, ...ns }); if (i === s.phraseIndex && !s.ready) m.scale.setScalar(1.35); scoreG.add(m); });
       }
       if (s.lastBeat !== lastBeat) {
-        if (lastBeat !== -1 || s.hits > 0) { const left = s.lastPad === 'left'; if (left) hitL = 1; else hitR = 1; swing = 1; swingSide = left ? -1 : 1; fxs.burst(left ? -1.15 : 1.15, 1.6, 0.6, left ? ['#ff8f7a', '#ffd76a'] : ['#7fb8f0', '#ffffff'], 8, 1.8); host.setPose('cheer'); setTimeout(() => host.setPose('idle'), 400); }
+        if (lastBeat !== -1 || s.hits > 0) { const left = s.lastPad === 'left'; if (left) hitL = 1; else hitR = 1; swing = 1; swingSide = left ? -1 : 1; squashPulse(left ? L : R, 0.1, 0.18); fxs.burst(left ? -1.15 : 1.15, 1.6, 0.6, left ? ['#ff8f7a', '#ffd76a'] : ['#7fb8f0', '#ffffff'], 8, 1.8); momo.setPose('cheer'); host.setPose('cheer'); setTimeout(() => { momo.setPose('idle'); host.setPose('idle'); }, 400); }
         lastBeat = s.lastBeat;
       }
       const want = s.done || s.ready || !s.playing ? null : target[s.phraseIndex];
       L.userData.ring.visible = want === 'left' || want === 'any'; R.userData.ring.visible = want === 'right' || want === 'any';
-      if (s.done && !doneFx) { doneFx = true; for (let i = 0; i < 4; i++) setTimeout(() => fxs.burst(-2.5 + i * 1.7, 3.6 + (i % 2) * 0.6, -1, ['#ff9fbd', '#ffe27a', '#7fc4f5', '#ffffff'], 22, 2.6), i * 260); me.setPose('cheer'); }
+      if (s.done && !doneFx) { doneFx = true; for (let i = 0; i < 4; i++) setTimeout(() => fxs.burst(-2.5 + i * 1.7, 3.6 + (i % 2) * 0.6, -1, ['#ff9fbd', '#ffe27a', '#7fc4f5', '#ffffff'], 22, 2.6), i * 260); me.setPose('cheer'); momo.setPose('cheer'); }
       if (!s.done) doneFx = false;
     },
     tick(t, dt, s) {
-      me.update(dt); host.update(dt);
+      me.update(dt); momo.update(dt); host.update(dt);
       const body = getBody(), ph = s.playing && body ? Number(body.dataset.beatPhase || 0) : 0;
       dot.position.x = -2.1 + ph * 4.2; dot.visible = !!s.playing;
       dot.scale.setScalar(ph >= hitWindow[0] && ph <= hitWindow[1] ? 1.35 : 1);
@@ -273,6 +298,7 @@ function harvestStage(scene, fxs) {
   for (const x of [-2.4, 2.4]) scene.add(box(0.14, 0.8, 0.8, '#a67c58', x, 0, -2.2, { r: 0.04 }));
   const tableHolder = group(0, 0.96, -2.2); scene.add(tableHolder);
   const me = nikki(); me.root.position.set(-1.9, 0, 0.5); me.root.rotation.y = 0.8; scene.add(me.root);
+  const momo = new Momo(); momo.root.position.set(-2.55, 0, 0.85); momo.root.rotation.y = 0.65; scene.add(momo.root);
   const hosts = { man: resident('man'), he: resident('he'), qi: resident('qi') };
   Object.values(hosts).forEach((c, i) => { c.root.position.set(2.1, 0, 0.4); c.root.rotation.y = -0.8; scene.add(c.root); });
   let key = '', n = 0, drop = 0, target = 0, shown = 0, okFx = false;
@@ -285,7 +311,7 @@ function harvestStage(scene, fxs) {
       key = k;
       basketHolder.clear();
       if (!s.done) basketHolder.add(basketModel(s.basket));
-      if (s.basket.length > n) { drop = 1; me.setPose('work'); setTimeout(() => me.setPose('idle'), 400); }
+      if (s.basket.length > n) { drop = 1; squashPulse(scale, 0.08, 0.22); squashPulse(basketHolder, 0.12, 0.22); fxs.burst(0, 1.15, 0.35, ['#f6a03c', '#e8425e', '#f3d27a'], 6, 1.4); me.setPose('work'); momo.setPose('cheer'); setTimeout(() => { me.setPose('idle'); momo.setPose('idle'); }, 400); }
       n = s.basket.length;
       say(s.done ? '开席啦' : `${weight} / ${order.target}`);
       lamp.material = s.ready || s.done ? glow('#9fe0c5', '#6fcf9f', 1.2, 2.6) : mat('#d9cfc9');
@@ -297,12 +323,12 @@ function harvestStage(scene, fxs) {
         if (cur) c.root.position.set(2.1, 0, 0.4); else c.root.position.set(-1.6 + i * 1.6, 0, -3.1);
         c.root.rotation.y = cur ? -0.8 : 0;
       });
-      if (s.ready && !okFx) { okFx = true; fxs.burst(0, 2.0, 0.4, ['#9fe0c5', '#ffe27a', '#ffffff'], 16, 2.2); hosts[order.id]?.setPose('cheer'); setTimeout(() => hosts[order.id]?.setPose('idle'), 800); }
+      if (s.ready && !okFx) { okFx = true; squashPulse(dial, 0.1, 0.24); fxs.burst(0, 2.0, 0.4, ['#9fe0c5', '#ffe27a', '#ffffff'], 16, 2.2); momo.setPose('cheer'); hosts[order.id]?.setPose('cheer'); setTimeout(() => { momo.setPose('idle'); hosts[order.id]?.setPose('idle'); }, 800); }
       if (!s.ready) okFx = false;
-      if (s.done) { me.root.position.set(2.6, 0, -1.2); me.root.rotation.y = -0.4; me.setPose('cheer'); Object.values(hosts).forEach((c) => c.setPose('cheer')); fxs.burst(0, 2.2, -2, ['#f6a03c', '#e8425e', '#f3d27a', '#ffffff'], 30, 3); }
+      if (s.done) { me.root.position.set(2.6, 0, -1.2); me.root.rotation.y = -0.4; me.setPose('cheer'); momo.setPose('cheer'); Object.values(hosts).forEach((c) => c.setPose('cheer')); fxs.burst(0, 2.2, -2, ['#f6a03c', '#e8425e', '#f3d27a', '#ffffff'], 30, 3); }
     },
     tick(t, dt) {
-      me.update(dt); Object.values(hosts).forEach((c) => c.root.visible && c.update(dt));
+      me.update(dt); momo.update(dt); Object.values(hosts).forEach((c) => c.root.visible && c.update(dt));
       drop = Math.max(0, drop - dt * 4);
       basketHolder.position.y = 0.72 - Math.sin(drop * Math.PI) * 0.06; tray.position.y = 0.66 - Math.sin(drop * Math.PI) * 0.06;
       // 指针：正上方是目标重量，轻了偏左、重了偏右
@@ -313,8 +339,8 @@ function harvestStage(scene, fxs) {
 }
 
 // ═════════ 初雪祭：雪人工坊 ═════════
-const BALL_IDS = ['large', 'medium', 'small'], BALL_TARGET = { large: 100, medium: 72, small: 44 }, SLOT_OF = { large: 'bottom', medium: 'middle', small: 'head' };
-const SNOW_NAMES = { nuantuan: '暖团', xiaodong: '小冬', xuemian: '雪绵', qingqing: '晴晴' };
+const BALL_IDS = BALLS.map(b => b.id);
+const SLOT_OF = Object.fromEntries(BALLS.map(b => [b.id, b.slot]));
 const rad = (size) => 0.12 + size * 0.0052;
 function snowStage(scene, fxs) {
   scene.background = new THREE.Color('#dbeeff');
@@ -329,6 +355,7 @@ function snowStage(scene, fxs) {
   const line = cbox(0.03, 3.2, 0.03, mat('#7fc4f5', { opacity: 0.6 }), 0, 1.6, 0.2, ns); scene.add(line);
   const deco = group(0, 0, 0.2); scene.add(deco);
   const me = nikki(); me.root.position.set(-1.7, 0, 0.5); me.root.rotation.y = 0.9; scene.add(me.root);
+  const momo = new Momo(); momo.root.position.set(-2.35, 0, 0.75); momo.root.rotation.y = 0.7; scene.add(momo.root);
   const host = new Character(NONOY_LOOK); host.root.position.set(2.2, 0, 0.3); host.root.rotation.y = -0.8; scene.add(host.root);
   const flag = Object.fromEntries(BALL_IDS.map((id) => { const f = cbox(0.2, 0.2, 0.06, glow('#9fe0c5', '#6fcf9f', 1, 2), 0, 0, 0, { r: 0.06, ...ns }); scene.add(f); return [id, f]; }));
   const pos = Object.fromEntries(BALL_IDS.map((id) => [id, new THREE.Vector3()])), cur = Object.fromEntries(BALL_IDS.map((id) => [id, { x: 0, y: 0, z: 0, r: 0.2 }]));
@@ -336,7 +363,7 @@ function snowStage(scene, fxs) {
   return {
     update(s) {
       const sizes = BALL_IDS.map((id) => s.balls[id].size).join();
-      if (sizes !== lastSize) { roll = 1; lastSize = sizes; me.setPose('work'); setTimeout(() => me.setPose('idle'), 350); }
+      if (sizes !== lastSize) { roll = 1; lastSize = sizes; me.setPose('work'); momo.setPose('cheer'); setTimeout(() => { me.setPose('idle'); momo.setPose('idle'); }, 350); if (s.rolling && cur[s.rolling]) fxs.burst(cur[s.rolling].x, cur[s.rolling].y + 0.2, cur[s.rolling].z + 0.2, ['#ffffff', '#dbeeff'], 4, 1.1); }
       // 每团雪该在哪：滚雪时当前这团在中间，其余排在一边；搭建时按层叠起来，拿起的那团悬在上面
       const R = Object.fromEntries(BALL_IDS.map((id) => [id, rad(s.balls[id].size)]));
       let top = 0;
@@ -351,19 +378,36 @@ function snowStage(scene, fxs) {
         cur[id].r = R[id];
         flag[id].visible = s.phase === 0 && s.balls[id].ready;
       });
-      const b = s.phase === 0 ? s.rolling : null;
-      ghost.visible = !!b; if (b) { const tr = rad(BALL_TARGET[b]); ghost.scale.set(tr, tr, tr); ghost.material = Math.abs(s.balls[b].size - BALL_TARGET[b]) <= 4 ? glow('#9fe0c5', '#6fcf9f', 1.2, 2.4) : glow('#ffd76a', '#ffc23d', 0.6, 1.4); }
+      const b = s.phase === 0 ? BALLS.find(ball => ball.id === s.rolling) : null;
+      ghost.visible = !!b;
+      if (b) {
+        ghost.scale.setScalar(rad(b.target));
+        ghost.material = nearSize(s, b) ? glow('#9fe0c5', '#6fcf9f', 1.2, 2.4) : glow('#ffd76a', '#ffc23d', 0.6, 1.4);
+      }
       line.visible = s.phase === 1;
       // 装扮：围巾、帽子、表情、名字牌
-      const dk = [s.phase, s.done, s.scarf, s.hat, s.face, s.name, sizes].join('|');
+      const dk = [s.phase, s.done, s.scarf, s.hat, s.face, s.name, s.customName, s.props.join(), sizes].join('|');
       if (dk !== decoKey) {
         decoKey = dk; disposeSceneResources(deco); deco.clear();
         if (s.phase === 2 || s.done) {
           const yM = stackY.medium, yH = stackY.small, rM = R.medium, rH = R.small;
-          for (let i = 0; i < 3; i++) deco.add(cbox(0.08, 0.08, 0.06, '#5b4252', 0, yM - rM * 0.4 + i * rM * 0.4, rM * 0.94, { r: 0.03 }));
-          for (const sx of [-1, 1]) deco.add(cbox(0.7, 0.05, 0.05, '#8a6a45', sx * (rM + 0.3), yM + 0.1, 0, { r: 0.02, rz: sx * 0.5 }));
-          deco.add(cbox(0.1, 0.1, 0.34, '#f0935a', 0, yH, rH + 0.12, { r: 0.04 }));
+          if (s.props.includes('berry')) {
+            for (let i = -1; i <= 1; i++) deco.add(sph(.072, '#5d639e', 0, yM + i * rM * .36, rM * .96, {}));
+          }
+          if (s.props.includes('twig')) {
+            for (const side of [-1, 1]) {
+              const x = side * (rM + .28);
+              deco.add(cbox(.8, .068, .068, '#98633d', x, yM + .13, 0, { r: .024, rz: side * .5 }));
+              deco.add(cbox(.31, .055, .055, '#98633d', x + side * .17, yM + .30, 0, { r: .022, rz: side * 1.32 }));
+            }
+          }
+          if (s.props.includes('carrot')) deco.add(cbox(0.1, 0.1, 0.34, '#f0935a', 0, yH, rH + 0.12, { r: 0.04 }));
           if (s.scarf) { const c = s.scarf === 'rose' ? '#e2527c' : '#5fa8ee'; deco.add(cyl(rH * 0.86, rM * 0.72, 0.16, c, 0, yH - rH * 0.98, 0, { seg: 14 })); deco.add(cbox(0.16, 0.5, 0.08, c, rH * 0.5, yH - rH - 0.3, rM * 0.62, { r: 0.03, rz: -0.15 })); }
+          if (s.props.includes('bell')) {
+            const y = yH - rH * .9, z = Math.max(rH * .92, rM * .76);
+            deco.add(cyl(.065, .11, .14, '#f4ad39', -.05, y - .1, z, { seg: 12 }));
+            deco.add(sph(.045, '#8f5e36', -.05, y - .11, z, {}));
+          }
           if (s.hat === 'knit') { deco.add(cyl(rH * 0.7, rH * 0.92, rH * 0.7, '#e8425e', 0, yH + rH * 0.55, 0, { seg: 14 })); deco.add(cyl(rH * 0.96, rH * 0.96, 0.1, '#ffffff', 0, yH + rH * 0.5, 0, { seg: 14 })); deco.add(sph(0.12, '#ffffff', 0, yH + rH * 1.34, 0, {})); }
           if (s.hat === 'bucket') { deco.add(cyl(rH * 0.62, rH * 0.8, rH * 0.8, '#7fc4f5', 0, yH + rH * 0.6, 0, { seg: 14 })); deco.add(torus(rH * 0.6, 0.02, '#cfd6e0', 0, yH + rH * 1.4, 0, {})); }
           const ey = yH + rH * 0.22, ez = rH * 0.9;
@@ -371,14 +415,15 @@ function snowStage(scene, fxs) {
           else if (s.face === 'sleepy') for (const sx of [-1, 1]) deco.add(cbox(0.13, 0.03, 0.05, '#3d3550', sx * rH * 0.36, ey, ez, { r: 0.012 }));
           else for (const sx of [-1, 1]) deco.add(cbox(0.08, 0.1, 0.05, '#3d3550', sx * rH * 0.36, ey, ez, { r: 0.03 }));
           if (s.face) for (let i = -2; i <= 2; i++) deco.add(cbox(0.045, 0.045, 0.04, '#3d3550', i * rH * 0.16, yH - rH * 0.3 - (s.face === 'sleepy' ? 0 : (2 - Math.abs(i)) * 0.03), rH * 0.88, { r: 0.015 }));
-          if (s.name) { const board = group(1.15, 0, 0.7); board.add(box(0.07, 0.7, 0.07, '#8a6a45', 0, 0, 0, { r: 0.02 })); board.add(cbox(0.9, 0.4, 0.06, '#fff6ea', 0, 0.8, 0, { r: 0.06 })); const tx = textPlane(SNOW_NAMES[s.name] || '', { color: '#5b4252', height: 0.24, size: 56 }); tx.position.set(0, 0.8, 0.05); board.add(tx); board.rotation.y = -0.3; deco.add(board); }
+          if (s.name) { const board = group(1.15, 0, 0.7); board.add(box(0.07, 0.7, 0.07, '#8a6a45', 0, 0, 0, { r: 0.02 })); board.add(cbox(0.9, 0.4, 0.06, '#fff3f7', 0, 0.8, 0, { r: 0.06 })); const tx = textPlane(s.name === 'custom' ? (s.customName || '') : (SNOW_NAMES[s.name] || ''), { color: '#88355a', height: 0.24, size: 56 }); tx.position.set(0, 0.8, 0.05); board.add(tx); board.rotation.y = -0.3; deco.add(board); }
+          squashPulse(deco, 0.1, 0.24);
         }
       }
-      if (s.done && !doneFx) { doneFx = true; me.root.position.set(-1.25, 0, 0.5); me.root.rotation.y = 0.35; host.root.position.set(1.9, 0, 0.5); host.root.rotation.y = -0.4; me.setPose('cheer'); host.setPose('cheer'); fxs.burst(0, 2.6, 0.6, ['#ffffff', '#cfeeff', '#ffe27a', '#ff9fbd'], 30, 3); }
+      if (s.done && !doneFx) { doneFx = true; me.root.position.set(-1.25, 0, 0.5); me.root.rotation.y = 0.35; host.root.position.set(1.9, 0, 0.5); host.root.rotation.y = -0.4; me.setPose('cheer'); momo.setPose('cheer'); host.setPose('cheer'); fxs.burst(0, 2.6, 0.6, ['#ffffff', '#cfeeff', '#ffe27a', '#ff9fbd'], 30, 3); }
       if (!s.done && doneFx) { doneFx = false; me.root.position.set(-1.7, 0, 0.5); me.root.rotation.y = 0.9; host.root.position.set(2.2, 0, 0.3); host.root.rotation.y = -0.8; }
     },
     tick(t, dt, s) {
-      me.update(dt); host.update(dt);
+      me.update(dt); momo.update(dt); host.update(dt);
       roll = Math.max(0, roll - dt * 2.5);
       BALL_IDS.forEach((id, i) => {
         const b = balls[id], c = cur[id], p = pos[id], k = Math.min(1, dt * 8);
@@ -416,40 +461,73 @@ export function createFestivalStage(kind, getBody = () => null) {
   const fxs = sparks(scene);
   const stage = BUILD[kind](scene, fxs, getBody);
   const el = h('div', { class: 'fa-3d', 'data-stage': kind }, canvas);
-  let model = null, raf = 0, last = performance.now(), time = 0, dead = false, w0 = 0, h0 = 0;
+  let model = null, raf = 0, last = performance.now(), time = 0, dead = false, w0 = 0, h0 = 0, pr0 = 0;
+  const isStageVisible = () => {
+    if (dead || !el.isConnected || !canvas.isConnected) return false;
+    if (document.hidden || app?.suspended) return false;
+    if (el.hidden || canvas.hidden || el.closest?.('[hidden]')) return false;
+    if (el.offsetParent === null && globalThis.getComputedStyle?.(el).position !== 'fixed') return false;
+    return el.clientWidth > 0 && el.clientHeight > 0;
+  };
+  const stopPump = () => {
+    if (!raf) return;
+    cancelAnimationFrame(raf);
+    raf = 0;
+  };
   const frame = () => {
-    if (dead) return;
-    raf = requestAnimationFrame(frame);
-    if (!el.isConnected || document.hidden) { last = performance.now(); return; }
+    raf = 0;
+    if (!isStageVisible()) { last = performance.now(); return; }
     const w = el.clientWidth, hh = el.clientHeight;
-    if (!w || !hh) return;
-    if (w !== w0 || hh !== h0) {
-      w0 = w; h0 = hh;
-      renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    const maxPr = app?.mobile || isMobileDevice() ? 1.35 : 2;
+    const pr = Math.min(window.devicePixelRatio || 1, maxPr);
+    if (w !== w0 || hh !== h0 || pr !== pr0) {
+      w0 = w; h0 = hh; pr0 = pr;
+      renderer.setPixelRatio(pr);
       renderer.setSize(w, hh, false);
       camera.aspect = w / hh;
-      // 画面越窄，镜头退得越远，保证整张桌子和两边的人都在画面里
-      const back = Math.pow(Math.max(1, 1.45 / camera.aspect), 0.75);
-      camera.position.set(0, 2.9 + back * 0.5, 6.9 * back);
-      // 操作条叠在画面下半部分：镜头往下看一点，把场景抬到上半部分
-      // 手机横屏时按钮栏在右侧：把画面中心移到左边那一块
-      const side = el.classList.contains('lifted') && hh <= 500 && w > hh;
-      if (side) { camera.setViewOffset(w, hh, w * 0.22, 0, w, hh); camera.position.set(0, 3.3, 7.8); camera.lookAt(0, 1.75, 0); }
-      else { camera.clearViewOffset(); camera.lookAt(0, el.classList.contains('lifted') ? 0.55 - (back - 1) * 0.5 : 1.35, 0); }
+      // 操作时让整张桌子落在左页，留出下沿的提示与右侧的工具。
+      const side = el.classList.contains('lifted') && w > hh;
+      const fraction = side ? .56 : 1;
+      const distance = Math.max(side ? 8 : 6.9, 11.2 / (camera.aspect * fraction));
+      if (side) camera.setViewOffset(w, hh, w * .22, hh * .054, w, hh);
+      else camera.clearViewOffset();
+      camera.position.set(0, 1.35 + distance * .25, distance);
+      camera.lookAt(0, 1.42, 0);
       camera.updateProjectionMatrix();
     }
-    const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000);
+    const now = performance.now(), dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
     last = now; time += dt;
     if (model) stage.tick(time, dt, model);
     fxs.tick(dt);
     renderer.render(scene, camera);
+    if (isStageVisible()) raf = requestAnimationFrame(frame);
   };
-  raf = requestAnimationFrame(frame);
+  const syncPump = () => {
+    if (!isStageVisible()) { stopPump(); return; }
+    if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); }
+  };
+  document.addEventListener('visibilitychange', syncPump);
+  window.addEventListener('resize', syncPump, { passive: true });
+  window.addEventListener('focus', syncPump, { passive: true });
+  window.addEventListener('nn:app-resume', syncPump);
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(syncPump) : null;
+  observer?.observe(el);
+  queueMicrotask(syncPump);
   return {
     el,
-    update(m) { model = m; try { stage.update(m); } catch (e) { console.warn('festival stage', e); } },
+    update(m) { model = m; try { stage.update(m); } catch (e) { console.warn('festival stage', e); } syncPump(); },
     // 叠在画面上的界面（标题、提示、按钮）；不传就清空
-    overlay(...nodes) { for (const c of [...el.children]) if (c !== canvas) c.remove(); el.append(...nodes.filter(Boolean)); const lift = nodes.length > 0; if (lift !== el.classList.contains('lifted')) { el.classList.toggle('lifted', lift); w0 = 0; } },
-    dispose() { dead = true; cancelAnimationFrame(raf); try { disposeSceneResources(scene); renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* 已释放 */ } el.remove(); },
+    overlay(...nodes) { for (const c of [...el.children]) if (c !== canvas) c.remove(); el.append(...nodes.filter(Boolean)); const lift = nodes.length > 0; if (lift !== el.classList.contains('lifted')) { el.classList.toggle('lifted', lift); w0 = 0; } syncPump(); },
+    dispose() {
+      dead = true;
+      stopPump();
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', syncPump);
+      window.removeEventListener('resize', syncPump);
+      window.removeEventListener('focus', syncPump);
+      window.removeEventListener('nn:app-resume', syncPump);
+      try { disposeSceneResources(scene); renderer.dispose(); renderer.forceContextLoss(); } catch (e) { /* 已释放 */ }
+      el.remove();
+    },
   };
 }

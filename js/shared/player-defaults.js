@@ -3,6 +3,8 @@ import { CLOTHES, DEFAULT_OUTFIT } from './clothing.js';
 import { RESIDENTS as NPCS } from '../live/people.js';
 import { normalizeGraphicsSettings } from '../core/graphics-settings.js';
 import { createHomestead } from './homestead.js';
+import { createDyeState } from './dye.js';
+import { createParkState } from './seaside-park.js';
 export const createStartingPlot = (i) => ({ id: 'plot', gx: 3 + (i % 4) * 2, gz: 9 + Math.floor(i / 4) * 2, rot: 0 });
 
 export function createPlayerDefaults() {
@@ -11,7 +13,7 @@ export function createPlayerDefaults() {
     coins: 200,
     tut: {},
     started: false,
-    owned: CLOTHES.filter((c) => c.price === 0).map((c) => c.id),
+    owned: CLOTHES.filter((c) => c.price === 0 && !c.only).map((c) => c.id),
     outfit: { ...DEFAULT_OUTFIT },
     momoCloak: 'classic',
     momoOwned: ['classic'],
@@ -28,6 +30,10 @@ export function createPlayerDefaults() {
       book: { fish: {}, crop: {}, set: {}, npc: {}, flower: {}, claimed: {} },
       miles: [],
       project: { phase: 0, paid: 0 },
+      postOffice: { records: {}, featured: '' },
+      bandstand: { scores: [null, null, null], echo: 0 },
+      aquarium: { habitat: 'sunlit', fish: [], notes: {}, portraits: {}, prints: {} },
+      coast: { prints: {}, stamp: '' },
       visit: { day: '', npc: '', claimed: false, beauty: 0 },
       story: Object.fromEntries(NPCS.map((n) => [n.id, 0])),
       storyClaimed: {},
@@ -55,9 +61,11 @@ export function createPlayerDefaults() {
     npc: {},
     req: {},
     shops: { cafe: { lv: 1, best: 0, plays: 0 }, flower: { lv: 1, best: 0, plays: 0 }, tailor: { lv: 1, best: 0, plays: 0 }, fish: { lv: 1, best: 0, plays: 0 }, bakery: { lv: 1, best: 0, plays: 0 } },
+    dye: createDyeState(),
+    park: createParkState(),
     stats: {},
     quest: 0,
     clock: 0.22,
-    settings: normalizeGraphicsSettings({ music: 0.6, sfx: 0.8, quality: 'high' }),
+    settings: normalizeGraphicsSettings({ music: 0.6, sfx: 0.8, quality: 'high', shopCoop: false, autoTutorials: true, tutorialSeen: {} }),
   };
 }

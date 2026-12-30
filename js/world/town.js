@@ -15,8 +15,9 @@ import { LOT, RLOT } from './town/layout.js';
 import { buildIsland, optimizeStatic, place, marker, buildTown } from './town/scenery.js';
 import { buildHome, rebuildHouse, updateRoomPlan, roomBlocked, buildRoom, houseSign, rebuildYard } from './town/housing.js';
 import { buildLights, buildSky, buildAmbient, applySky, updateAmbient } from './town/environment.js';
+import { installGroundShade } from './town/ground-shade.js';
 import { onPath, inLot, blocked, addRect, addCircle, setZone, wallPoint, groundPoint, walkPoint, yardHeightAt, moveOnYard, resolve } from './town/navigation.js';
-import { bindInput, noInput, isActive, setModal, allInter, findInter, interact, updatePrompts } from './town/input.js';
+import { bindInput, noInput, isActive, setModal, allInter, findInters, findInter, interact, updatePrompts } from './town/input.js';
 import { buildActors, talk, refreshReqMarks, updateNpcs } from './town/residents.js';
 import { act, face, refreshOutfit, celebrate, updatePlayer } from './town/player.js';
 import { resetCam, updateBuildRoofView, updateCamera, updatePostProcessing } from './town/camera.js';
@@ -44,6 +45,7 @@ export class Town {
     this.frozen = true;
     this.lock = 0;
     this.moveTo = null;
+    this.arrivedAt = null;
     this.dynFps = true;
     this.night = 0;
     this.stepAcc = 0;
@@ -92,8 +94,9 @@ export class Town {
     this.applySky(0);
     for (const obj of [this.sky,this.stars,this.moon,...this.clouds]) obj.userData.renderGlobal=true;
     this.renderOptimizer = new ScenePerformance(this);
-    bus.on('decorChanged', () => this.renderOptimizer.invalidateDecor());
-    for (const event of ['houseResized','partitionChanged']) bus.on(event, () => this.renderOptimizer.invalidateBounds());
+    installGroundShade(this);
+    bus.on('decorChanged', () => { this.renderOptimizer.invalidateDecor(); this.groundShade?.invalidate(); });
+    for (const event of ['houseResized','partitionChanged']) bus.on(event, () => { this.renderOptimizer.invalidateBounds(); this.groundShade?.invalidate(); });
   }
 
   // 构建与重建：入口保持兼容，构造顺序仍由上面的 constructor 明确编排。
@@ -134,7 +137,8 @@ export class Town {
   setModal(on) { return setModal(this, on); }
   allInter() { return allInter(this); }
   findInter() { return findInter(this); }
-  interact() { return interact(this); }
+  findInters(maxCount = Infinity) { return findInters(this, maxCount); }
+  interact(index = 0) { return interact(this, index); }
 
   // 角色、居民和镜头。
   act(pose, dur = 0.6) { return act(this, pose, dur); }
@@ -164,6 +168,7 @@ export class Town {
   onExit() {
     this.farm.clearCarry();
     this.farm.clearHarvestLook?.();
+    this.farm.clearPlantLook?.();
     this.active = false;
     this.keys.clear();
     bus.emit('prompt', null);

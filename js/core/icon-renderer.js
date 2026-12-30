@@ -2,32 +2,46 @@
 import * as THREE from 'three';
 import { disposeSceneResources } from './kit.js';
 
-let R, scene, cam, holder;
+let R, scene, cam, holder, noWebGL = false;
 const cache = new Map();
 const SIZE = 192;
+const FALLBACK_URL = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 
 function setup() {
-  const c = document.createElement('canvas');
-  R = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true });
-  R.setPixelRatio(1);
-  R.setSize(SIZE, SIZE, false);
-  R.outputColorSpace = THREE.SRGBColorSpace;
-  R.toneMapping = THREE.NeutralToneMapping;
-  scene = new THREE.Scene();
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xffe2cf, 1.45));
-  const d = new THREE.DirectionalLight(0xfff6ea, 2.3);
-  d.position.set(-3, 5, 4);
-  scene.add(d);
-  cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
-  holder = new THREE.Group();
-  scene.add(holder);
+  try {
+    const c = document.createElement('canvas');
+    R = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, preserveDrawingBuffer: true });
+    // 与主渲染器一致：默认不同步查着色器日志，排查时加 ?glcheck。
+    R.debug.checkShaderErrors = new URLSearchParams(location.search).has('glcheck');
+    R.setPixelRatio(1);
+    R.setSize(SIZE, SIZE, false);
+    R.outputColorSpace = THREE.SRGBColorSpace;
+    R.toneMapping = THREE.NeutralToneMapping;
+    scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xffe2cf, 1.45));
+    const d = new THREE.DirectionalLight(0xfff6ea, 2.3);
+    d.position.set(-3, 5, 4);
+    scene.add(d);
+    cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
+    holder = new THREE.Group();
+    scene.add(holder);
+  } catch {
+    noWebGL = true;
+  }
 }
 
 export function icon(key, build, o = {}) {
   if (cache.has(key)) return cache.get(key);
-  if (!R) setup();
+  if (!R && !noWebGL) setup();
+  if (noWebGL) {
+    const obj = build();
+    disposeSceneResources(obj);
+    cache.set(key, FALLBACK_URL);
+    return FALLBACK_URL;
+  }
   const size = o.size || SIZE;
-  R.setSize(size, size, false);
+  // 重设画布尺寸会清空绘制缓冲。连续生成同规格缩略图时沿用它。
+  if (R.domElement.width !== size || R.domElement.height !== size) R.setSize(size, size, false);
   const obj = build();
   holder.add(obj);
   try {

@@ -2,10 +2,23 @@
 import { disposeSceneResources } from '../../core/kit.js';
 import { S, bus, save } from '../../core/state.js';
 import { audio } from '../../core/audio.js';
+import { tween, ease } from '../../core/util.js';
 import { buildDecor } from '../../models/props.js';
 import { YARD_LEVEL_HEIGHT, isYardStructure, yardLevel } from '../yard-building.js';
 
 const copy = value => JSON.parse(JSON.stringify(value));
+const settlePulse = (obj, amp = 0.09) => {
+  if (!obj) return;
+  tween({
+    dur: 0.22,
+    ease: ease.outCubic,
+    update: k => {
+      const w = Math.sin(k * Math.PI) * (1 - k) * amp;
+      obj.scale.set(1 + w * 0.55, Math.max(0.2, 1 - w), 1 + w * 0.55);
+      if (k >= 1) obj.scale.set(1, 1, 1);
+    },
+  });
+};
 
 // 可编辑模型优先，格子仅作地毯等薄物件的兜底；自由建造按当前楼层射线选择。
 export function furnitureAt(decor, event) {
@@ -75,6 +88,9 @@ export function updateFurnitureDrag(decor) {
   decor.plate.material.color.setHex(drag.ok ? 0x7fe0a0 : 0xff7f8f);
   const stamp = `${drag.ok}|${decor.placementError}`;
   if (stamp !== drag.stamp) { drag.stamp = stamp; bus.emit('decorPreview'); }
+  const cellStamp = `${gx},${gz}`;
+  if (drag.cellStamp && drag.cellStamp !== cellStamp) settlePulse(decor.ghostHolder, 0.06);
+  drag.cellStamp = cellStamp;
   return true;
 }
 
@@ -130,6 +146,7 @@ export function finishFurnitureDrag(decor, event) {
   // 保留原存档项和顺序（包括灯开关等字段）；移动不经过仓库，也不增加购买费用。
   e.gx = target.gx; e.gz = target.gz;
   const next = decor.addObj(e, false);
+  settlePulse(next.obj, 0.11);
   const placement = { id: e.id, e: copy(e), zone: decor.cfg.key };
   const edit = decor.recordEdit(before, '移动家具', { placements: [placement] });
   bus.emit('decorPlaced', { ...placement, obj: next.obj, provisional: true, editId: edit.id });

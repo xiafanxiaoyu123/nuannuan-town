@@ -47,3 +47,14 @@ apk/android/app/src/main/assets/
 
 tools/qa/out/
 desktop/tools/qa/out/
+vendor-src/trtc/trtc.esm.js
+.gradle/
+**/local.properties
+*.ks
+*.der
+*.p8
+*.cer
+*.crt
+*.mobileprovision
+*.bak
+*.orig

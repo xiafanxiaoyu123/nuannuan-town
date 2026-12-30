@@ -8,6 +8,14 @@ const bundle = buildSync({ entryPoints: [path.join(root, 'js/shared/homestead.js
 const mod = { exports: {} };
 new Function('module', 'exports', bundle.outputFiles[0].text)(mod, mod.exports);
 const H = mod.exports;
+const farmBundle = buildSync({ entryPoints: [path.join(root, 'js/shared/farming.js')], bundle: true, write: false, format: 'cjs', platform: 'node' });
+const farmMod = { exports: {} };
+new Function('module', 'exports', farmBundle.outputFiles[0].text)(farmMod, farmMod.exports);
+const FARMING = farmMod.exports.CROP.FARMING;
+const teaBundle = buildSync({ entryPoints: [path.join(root, 'js/shared/tea-hospitality.js')], bundle: true, write: false, format: 'cjs', platform: 'node' });
+const teaMod = { exports: {} };
+new Function('module', 'exports', teaBundle.outputFiles[0].text)(teaMod, teaMod.exports);
+const TEA_HOSPITALITY = teaMod.exports.TEA_TASTES.TEA_HOSPITALITY;
 const NOW = Date.parse('2026-10-19T02:00:00.000Z'), MIN = 60000;
 let checks = 0; const names = [];
 const check = (label, fn) => { fn(); checks++; names.push(label); process.stdout.write(`PASS ${label}\n`); };
@@ -206,7 +214,8 @@ check('legacy cooking without technique accepts old progress and transitions onc
   assert.equal(ok(run(s, 'cookFinish', { taskId: t.taskId })).score, 87);
 });
 check('pricing: all five legacy recipes preserve 1.30 opportunity cost', () => {
-  assert.deepEqual(['strawberry_tart', 'pumpkin_soup', 'blueberry_muffin', 'lemon_tea', 'moon_cake'].map(id => H.dishPrice(id)), [146, 354, 271, 301, 754]);
+  // 月见花耐心溢价（460→575）后月见星光糕随原料价上调 754→904，料理价值仍高于直接卖原料
+  assert.deepEqual(['strawberry_tart', 'pumpkin_soup', 'blueberry_muffin', 'lemon_tea', 'moon_cake'].map(id => H.dishPrice(id)), [146, 354, 271, 301, 904]);
   assert.equal(H.dishPrice('strawberry_tart', 'normal', 'milky'), Math.ceil((112 + 64) * 1.3));
 });
 check('milky variant: milk is actually consumed and only supported recipes accept it', () => {
@@ -233,10 +242,28 @@ check('furniture moved: surface-wide retrieval restores exactly one per instance
   ok(run(s, 'retrieveAll', { surface: 'house_dining_3_4_0_0' })); assert.equal(s.homestead.dishes[d.key], 2); assert.equal(s.homestead.placed.length, 0);
 });
 check('sell/eat/gift: a single dish cannot be consumed twice', () => {
-  for (const [type, extra] of [['sellDish', {}], ['eat', {}], ['gift', { resident: 'man' }]]) {
+  for (const [type, extra] of [['sellDish', {}], ['eat', {}], ['gift', { resident: 'man' }], ['shareFriend', { friendName: '顾长思' }]]) {
     const s = starter(), d = cook(s, 'egg_custard'); ok(run(s, type, { key: d.key, ...extra })); const before = copy(s);
     assert.equal(run(s, type, { key: d.key, ...extra }).ok, false); assert.deepEqual(s, before);
   }
+});
+check('friend dish sharing: shareFriend deducts dish, grants courtesy bonus, claimFriendDish stocks pantry and passes strict validation', () => {
+  const sender = starter(), d = cook(sender, 'egg_custard'), beforeCoins = sender.coins;
+  const expectedBonus = Math.max(18, Math.round(H.dishPrice(d.key) * 0.35));
+  const shared = ok(H.performHomestead.shareDishWithFriend(sender, { key: d.key, friendName: '顾长思' }, NOW));
+  assert.equal(shared.friendName, '顾长思');
+  assert.equal(shared.coins, expectedBonus);
+  assert.equal(sender.coins, beforeCoins + expectedBonus);
+  assert.equal(H.availableDish(sender, d.key), 0);
+  assert.deepEqual(H.validateHomesteadState(sender), []);
+  const receiver = fresh();
+  const claimed = ok(run(receiver, 'claimFriendDish', { key: d.key }, NOW));
+  assert.equal(claimed.key, d.key);
+  assert.equal(H.availableDish(receiver, d.key), 1);
+  assert.deepEqual(H.validateHomesteadState(receiver), []);
+  const badBefore = copy(receiver);
+  assert.equal(run(receiver, 'claimFriendDish', { key: 'invalid_dish:normal:plain' }, NOW).ok, false);
+  assert.deepEqual(receiver, badBefore);
 });
 check('request receipt: retry cannot sell another dish from same batch', () => {
   const s = starter(), d = cook(s, 'egg_custard'); s.homestead.dishes[d.key] = 2;
@@ -308,6 +335,81 @@ check('every recipe: manual cook, unique placement, roundtrip, sale with no doub
   }
   assert.equal(Object.keys(s.homestead.history).length, 24);
 });
+check('stardew 3x3 giant royal crop merge and solar term harvest bonuses', () => {
+  assert.equal(FARMING.GIANT_CROPS.giant_pumpkin.name, '👑皇家巨型南瓜');
+  assert.equal(FARMING.GIANT_CROPS.giant_pumpkin.yieldMult, 3.2);
+  assert.equal(FARMING.GIANT_CROPS.giant_pumpkin.minQuality, 'gold');
+  assert.equal(FARMING.GIANT_CROPS.giant_strawberry.name, '🍓星耀巨型草莓');
+  assert.equal(FARMING.GIANT_CROPS.giant_strawberry.yieldMult, 3.0);
+  assert.equal(FARMING.GIANT_CROPS.giant_strawberry.minQuality, 'gold');
+  assert.equal(FARMING.GIANT_CROPS.giant_melon.name, '🍈黄金蜜瓜王');
+  assert.equal(FARMING.GIANT_CROPS.giant_melon.yieldMult, 3.5);
+  assert.equal(FARMING.GIANT_CROPS.giant_melon.minQuality, 'iridium');
+  const pumpkinGrid = Array.from({ length: 9 }, () => ({ cropId: 'pumpkin', mature: true }));
+  const mergedPumpkin = FARMING.evalGiantCropMerge(pumpkinGrid);
+  assert.equal(mergedPumpkin.merged, true);
+  assert.equal(mergedPumpkin.giantCrop.id, 'giant_pumpkin');
+  assert.equal(mergedPumpkin.bonusYield, Math.round(9 * 3.2));
+  assert.equal(mergedPumpkin.guaranteedQuality, 'gold');
+  const melonGrid2D = Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => ({ cropId: 'melon', mature: true })));
+  const mergedMelon = FARMING.evalGiantCropMerge(melonGrid2D);
+  assert.equal(mergedMelon.merged, true);
+  assert.equal(mergedMelon.giantCrop.id, 'giant_melon');
+  assert.equal(mergedMelon.guaranteedQuality, 'iridium');
+  const immatureGrid = pumpkinGrid.map((c, idx) => (idx === 4 ? { cropId: 'pumpkin', mature: false } : c));
+  assert.equal(FARMING.evalGiantCropMerge(immatureGrid).merged, false);
+  const mixedGrid = pumpkinGrid.map((c, idx) => (idx === 8 ? { cropId: 'strawberry', mature: true } : c));
+  assert.equal(FARMING.evalGiantCropMerge(mixedGrid).merged, false);
+  assert.deepEqual(Object.keys(FARMING.SOLAR_TERMS), ['spring_rain', 'summer_solstice', 'autumn_dew', 'winter_snow']);
+  const springStrawberry = FARMING.evalSolarTermCropBonus('strawberry', 'spring_rain');
+  assert.equal(springStrawberry.matched, true);
+  assert(springStrawberry.growthMult > 1);
+  assert(springStrawberry.valueMult > 1);
+  assert.equal(springStrawberry.royalVintageEligible, true);
+  assert(springStrawberry.agingCycleFactor < 1);
+  const strawberryGrid = Array.from({ length: 9 }, () => ({ cropId: 'strawberry', mature: true, solarTermId: 'spring_rain' }));
+  const mergedStrawberry = FARMING.evalGiantCropMerge(strawberryGrid);
+  assert.equal(mergedStrawberry.merged, true);
+  assert.equal(mergedStrawberry.royalArtisanName, '🍯皇家星露莓果酱');
+  assert.equal(mergedStrawberry.solarBlessed, true);
+  assert.equal(mergedStrawberry.agingCycleFactor, 0.5);
+  const autumnPumpkin = FARMING.evalSolarTermCropBonus('pumpkin', 'autumn_dew');
+  assert.equal(autumnPumpkin.matched, true);
+  assert.equal(autumnPumpkin.growthMult, 1.25);
+  assert.equal(autumnPumpkin.valueMult, 1.3);
+  const offSeason = FARMING.evalSolarTermCropBonus('pumpkin', 'winter_snow');
+  assert.equal(offSeason.matched, false);
+  assert.equal(offSeason.growthMult, 1.0);
+  assert.equal(offSeason.valueMult, 1.0);
+});
+check('fire emblem three houses tea party topic resonance and keepsakes', () => {
+  assert.deepEqual(Object.keys(TEA_HOSPITALITY.TEA_TOPICS), [
+    'fashion_trends', 'baking_secrets', 'starry_legends', 'garden_blooms', 'music_melodies', 'cozy_memories',
+  ]);
+  const perfectRes = TEA_HOSPITALITY.evalTeaConversation('xu', 'fashion_trends', 'peach_milk');
+  assert.equal(perfectRes.resonanceGrade, 'PERFECT');
+  assert.equal(perfectRes.affinityGain, 35);
+  assert.equal(perfectRes.keepsakeUnlocked, true);
+  assert(perfectRes.guestReaction.includes('💖完美茶会共鸣'));
+  const goodRes = TEA_HOSPITALITY.evalTeaConversation('xu', 'fashion_trends', 'radish_omelet');
+  assert.equal(goodRes.resonanceGrade, 'GOOD');
+  assert.equal(goodRes.affinityGain, 20);
+  assert.equal(goodRes.keepsakeUnlocked, false);
+  const normalRes = TEA_HOSPITALITY.evalTeaConversation('xu', 'baking_secrets', 'radish_omelet');
+  assert.equal(normalRes.resonanceGrade, 'NORMAL');
+  assert.equal(normalRes.affinityGain, 10);
+  assert.equal(normalRes.keepsakeUnlocked, false);
+  const multiRound = TEA_HOSPITALITY.evalTeaPartyMultiRound('man', [
+    { topicId: 'baking_secrets', teaId: 'strawberry_tart', artisanId: 'royal_berry_jam' },
+    { topicId: 'garden_blooms', teaId: 'peach_milk', artisanId: 'royal_berry_jam' },
+    { topicId: 'cozy_memories', teaId: 'milk_pudding', artisanId: 'royal_berry_jam' },
+  ]);
+  assert.equal(multiRound.streak, 3);
+  assert.equal(multiRound.stageBanner, '🍵初品清香 → 🌸再叙知心 → 💖完美茶会共鸣');
+  assert.equal(multiRound.perfectReached, true);
+  assert(multiRound.heartfeltLine.includes('发酵箱'));
+  assert.equal(multiRound.keepsake, '💌暖暖小镇纪念火漆印章');
+});
 check('tutorial grants an unplaced coop and keeps unhoused production paused', () => {
   const s=fresh();ok(run(s,'tutorial'));assert.equal(s.decor.ranch_coop,1);assert.equal(s.placed.length,0);assert.equal(H.getAnimalHousing(s).totalHoused,0);
   ok(run(s,'feed'));const before=copy(s);H.advanceHomestead(s,NOW+8*60*MIN);assert.deepEqual(s,before);assert.equal(s.homestead.animals[0].feed,4);
@@ -376,6 +478,37 @@ check('tea needs an actual eligible table and checks capacity before reserving f
 check('v2 rejects old ranch placements, invalid housing clocks and forged tea surfaces', () => {
   const s=starter();for(const mutate of [h=>h.ranchLevel=1,h=>h.animals[0].housingKey='ranch_coop',h=>h.animals[0].pausedMs=-1,h=>{h.animals[0].pausedMs=1;h.animals[0].cycleAt=NOW+1;},h=>h.animals[0].pausedMs=999999999]){const h=copy(s.homestead);mutate(h);assert(H.validateHomestead(h).length);}
   const d=cook(s,'egg_custard'),before=copy(s);assert.equal(run(s,'place',{key:d.key,zone:'ranch',surface:'ranch_picnic',anchor:'a0'}).ok,false);assert.deepEqual(s,before);ok(run(s,'teaStart',{keys:[d.key],guests:['momo']}));s.homestead.tea.surface='constructor';assert(H.validateHomestead(s.homestead).length);
+});
+check('stardew 4-tier harvest quality and artisan cask aging up to 2.4x value', () => {
+  const HOMESTEAD = H.performHomestead;
+  assert.equal(HOMESTEAD.QUALITY_TIERS.normal.mult, 1.0);
+  assert.equal(HOMESTEAD.QUALITY_TIERS.silver.mult, 1.25);
+  assert.equal(HOMESTEAD.QUALITY_TIERS.gold.mult, 1.5);
+  assert.equal(HOMESTEAD.QUALITY_TIERS.iridium.mult, 2.0);
+  assert.equal(HOMESTEAD.rollHarvestQuality(0, false, 0).tier, 'normal');
+  assert.equal(HOMESTEAD.rollHarvestQuality(1, false, 0).tier, 'silver');
+  assert.equal(HOMESTEAD.rollHarvestQuality(2, true, 1).tier, 'gold');
+  const iridiumQ = HOMESTEAD.rollHarvestQuality(3, true, 2);
+  assert.equal(iridiumQ.tier, 'iridium');
+  assert.equal(iridiumQ.mult, 2.0);
+  assert.equal(HOMESTEAD.ARTISAN_GOODS.wheat.name, '🍺麦香精酿');
+  assert.equal(HOMESTEAD.ARTISAN_GOODS.milk.name, '🧀熟成金奶酪');
+  assert.equal(HOMESTEAD.ARTISAN_GOODS.berry.name, '🍯星露莓果酱');
+  assert.equal(HOMESTEAD.ARTISAN_GOODS.flower.name, '🌸凝香花露');
+  assert.equal(HOMESTEAD.ARTISAN_GOODS.egg.name, '🍮黄金蛋黄酱');
+  const goldAged = HOMESTEAD.calcArtisanAging('wheat', 100, 'gold');
+  assert.equal(goldAged.name, '🍺麦香精酿');
+  assert.equal(goldAged.mult, 1.8);
+  assert.equal(goldAged.agedPrice, 180);
+  const iridiumAged = HOMESTEAD.calcArtisanAging('milk', 100, 'iridium');
+  assert.equal(iridiumAged.name, '🧀熟成金奶酪');
+  assert.equal(iridiumAged.mult, 2.4);
+  assert.equal(iridiumAged.agedPrice, 240);
+  const royalBerry = HOMESTEAD.calcArtisanAging('giant_strawberry', 100, 'gold', { solarTermId: 'spring_rain' });
+  assert.equal(royalBerry.isRoyalVintage, true);
+  assert.equal(royalBerry.name, '🍯皇家星露莓果酱');
+  assert.equal(royalBerry.vintageTier, '👑皇家典藏陈酿');
+  assert(royalBerry.agingCycleFactor < 1 && royalBerry.agingHours < royalBerry.baseCycleHours);
 });
 const report = { ok: true, checks, names, scope: 'pure-rule synthetic saves; no database/network/device' };
 const out = process.argv.indexOf('--out'); if (out >= 0) { const target = path.resolve(process.argv[out + 1]); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, JSON.stringify(report, null, 2), { flag: 'wx' }); }

@@ -1,0 +1,122 @@
+/* 航行手账与海风工坊。地图边界、选区和材料均来自当前布局。 */
+.modal.build-island-modal {
+  width: min(820px, calc(100vw - 28px));
+  max-width: calc(100vw - 28px);
+  overflow: visible;
+}
+.build-island-panel {
+  width: 100%; min-width: 0; line-height: 1.55; font-size: 13px;
+  max-height: calc(100dvh - 94px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  color: #493d35; font-variant-numeric: tabular-nums;
+}
+.build-island-head {
+  min-height: 42px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding-right: max(3.1rem, 48px);
+}
+.modal:has(> .mback) .build-island-head { padding-left: max(5.6rem, 84px); }
+.build-island-head h2 { margin: 0; font-size: 18px; }
+.build-island-badge { font-size: 12px; font-weight: 700; color: #365e51; }
+.build-voyage {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.9fr); gap: 17px; align-items: center;
+  margin: 8px 0; padding: 12px; border: 1px solid #e9d9bd; border-radius: 18px;
+  background: linear-gradient(125deg, #fffefa, #fff9ec); box-shadow: inset 0 2px 0 #fff;
+}
+.build-voyage p { margin: 5px 0; }
+.build-postcard {
+  position: relative; align-self: stretch; min-height: 116px; overflow: hidden; isolation: isolate;
+  border-radius: 12px; border: 4px solid #fff; box-shadow: 0 2px 6px #6f422829;
+  background: radial-gradient(circle at 20% 20%, #fff5ad 0 10%, transparent 11%),
+    linear-gradient(#a3dfec, #fdf6d8 64%, #75c5c4 65%, #348a97);
+}
+.build-postcard::before, .build-postcard::after, .build-postcard i, .build-postcard b, .build-postcard b::before {
+  content: ''; display: block; position: absolute;
+}
+.build-postcard::before {
+  width: 80%; height: 35%; left: -24%; bottom: 35%; border-radius: 100% 100% 0 0; transform: skew(-19deg);
+  background: #78b59e; box-shadow: 93px 4px #9dccaa;
+}
+.build-postcard::after {
+  width: 69%; height: 18%; bottom: 18%; left: 18%;
+  background: linear-gradient(#fff9f1 30%, #dc826b 31%, #a8453b);
+  clip-path: polygon(0 0, 100% 0, 74% 100%, 18% 100%);
+}
+.build-postcard b { width: 3px; height: 55%; bottom: 37%; left: 50%; background: #956a52; }
+.build-postcard b::before { width: 23px; height: 11px; background: #db6168; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.build-postcard i {
+  width: 61%; height: 49%; bottom: 38%; left: 21%;
+  background: linear-gradient(103deg, #fffefa 53%, #ffda92 54%); clip-path: polygon(44% 9%, 44% 100%, 0 100%, 45% 7%, 100% 100%, 54% 100%);
+}
+.build-story-step { color: #a93e56; font-size: 15px; font-weight: 800; }
+.build-island-panel .fine { font-size: 12px; color: #705747; }
+.build-island-panel .btn, .build-island-panel .build-manual > summary { min-height: 44px; min-width: 44px; font-size: 12.5px; }
+.build-island-panel .build-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; margin: 8px 0; }
+.build-lunch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin: 6px 0; }
+.build-lunch > div { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 12px; background: #e4f3e9; color: #195e4e; }
+.build-lunch .missing { background: #fff0d8; color: #874123; }
+.build-lunch b { display: block; font-size: 12px; }
+.build-lunch img { width: 36px; height: 36px; object-fit: contain; }
+.build-lunch em { margin-left: auto; font-style: normal; font-weight: 700; }
+.build-lunch .btn { margin-left: auto; padding: 4px 8px; }
+.build-manual { margin-top: 10px; border-top: 1px dashed #d6bba4; }
+.build-manual > summary { display: flex; align-items: center; cursor: pointer; font-weight: 800; color: #3a6254; }
+.build-manual > summary::before { content: '›'; margin-right: 7px; font-size: 19px; }
+.build-manual[open] > summary::before { transform: rotate(90deg); }
+.build-manual ol { margin: 8px 0; padding-left: 1.5rem; }
+.build-manual li { margin-bottom: 5px; }
+.build-overview-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: 14px; align-items: center; margin: 8px 0; padding: 11px; border-radius: 16px; background: #f2f6ec; font-size: 12px; }
+.build-overview-card figure { margin: 0; position: relative; }
+.build-overview-card figcaption {
+  position: absolute; left: 0; bottom: 0; padding: 1px 6px; font-size: 11px;
+  background: #fffdf2e8; color: #375f53; border-radius: 5px;
+}
+.build-overview-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 800; margin-bottom: 7px; }
+.build-overview-pill { color: #76573d; font-size: 12px; }
+.build-overview-floors { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 7px; }
+.build-floor-tile { padding: 6px; border-radius: 10px; background: #fffaf2; border: 1px solid #e7d7c2; text-align: center; }
+.build-floor-tile.is-active { background: #ddf0e6; border-color: #bedbcc; }
+.build-floor-tile b { display: block; font-size: 12px; }
+.build-floor-tile span { font-size: 11px; font-weight: 700; color: #725249; }
+.build-overview-next { padding: 6px 0; color: #385749; font-weight: 700; }
+
+.decortop.is-island > .beautybar, .decortop.is-island > div > p { display: none; }
+.lookout-summary { display: block; color: #346357; font-size: 12px; font-variant-numeric: tabular-nums; }
+.lookout-guide {
+  position: absolute; z-index: 36; pointer-events: auto;
+  top: max(6.8rem, 92px); left: max(14px, env(safe-area-inset-left));
+  width: clamp(252px, 33vw, 292px); max-height: calc(100dvh - 10rem); overflow-y: auto; overscroll-behavior: contain;
+  padding: 14px; box-sizing: border-box; border: 1px solid #f6ece1; border-radius: 20px;
+  box-shadow: 0 4px 0 #6a553235, 0 14px 30px #4061412e;
+  background: linear-gradient(160deg, #f8ffed, #fffaf0 60%); color: #433729;
+}
+.lookout-guide h3 { margin: 0; color: #26574a; font-size: 17px; }
+.lookout-guide p, .lookout-guide small { line-height: 1.5; font-size: 12px; margin: 6px 0; }
+.lookout-guide strong { font-size: 12px; color: #7f4a34; }
+.lookout-guide small { display: block; margin-bottom: 0; color: #655448; }
+.lookout-actions, .lookout-arrows { display: flex; gap: 5px; margin-block: 8px; }
+#ui .lookout-guide .btn { flex: 1 1 0; padding: 3px 4px; min-width: 40px; min-height: 44px; font-size: 12px; }
+.lookout-arrows .btn { font-size: 16px; }
+.lookout-arrows .btn:last-child { font-size: 12px; }
+.lookout-actions .btn:first-child { flex-grow: 2; }
+
+.decor-plan-map { display: block; width: 100%; min-width: 0; height: 184px; background: #f5f9f3; border-radius: 12px; }
+.decor-plan-map.can-pick { cursor: crosshair; }
+.hs-bw-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px; border-radius: 17px; background: #edf4e8; }
+.hs-bw-overview .hs-bw-line { margin: 6px 0; color: #345b50; }
+
+@media (max-height: 500px) {
+  .modal.build-island-modal { width: min(780px, calc(100vw - 18px)); max-width: calc(100vw - 18px); }
+  .build-island-panel { max-height: calc(100dvh - 48px); font-size: 12px; }
+  .build-island-head { min-height: 37px; }
+  .build-island-head h2 { font-size: 16px; }
+  .build-overview-card { padding: 8px; gap: 8px; }
+  .build-island-panel .build-actions .btn { padding: 4px 11px; }
+  .build-voyage { gap: 10px; padding: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 3.4fr); }
+  .build-lunch > div { padding: 3px 5px; gap: 4px; }
+  .build-lunch img { width: 28px; height: 28px; }
+  .build-lunch .btn { font-size: 12px; padding: 3px 6px; }
+  .decor-plan-map { max-height: 140px; }
+  .lookout-guide { top: 64px; width: 256px; left: max(7px, env(safe-area-inset-left)); max-height: calc(100dvh - 78px); padding: 10px; border-radius: 15px; }
+  .lookout-guide h3 { font-size: 15px; }
+  .lookout-actions, .lookout-arrows { margin-block: 6px; gap: 4px; }
+  .lookout-guide p, .lookout-guide small { font-size: 11.5px; margin: 4px 0; }
+}

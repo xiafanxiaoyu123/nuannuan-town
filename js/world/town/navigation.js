@@ -30,7 +30,19 @@ export function addRect(town, x0, x1, z0, z1, tag) {
 }
 
 export function addCircle(town, x, z, r, tag) {
-  town.circles.push({ x, z, r, tag });
+  const circle = { x, z, r, tag };
+  town.circles.push(circle);
+  return circle;
+}
+
+// 旧布局可能在落脚点摆了床。沿同一条门线向预留格退让，避免把人推到隔断另一边。
+function roomEntryZ(town, x, fromYard) {
+  const position = depth => fromYard ? RLOT.z0 + depth : RLOT.z0 + RLOT.rows - depth;
+  let depth = fromYard ? 2.2 : 1.8;
+  while (town.zone === 'house' && depth > .5 && blocked(town, x, position(depth), .36)) {
+    depth = Math.max(.5, depth - .2);
+  }
+  return position(depth);
 }
 
 export function setZone(town, zone, x, z) {
@@ -39,13 +51,12 @@ export function setZone(town, zone, x, z) {
   if (zone !== from) for (const d of Object.values(town.decors)) if (d.active && d.exit() === false) return false;
   town.zone = zone;
   const isl = zone === 'build' ? BUILD_ISLAND : zone === 'home' ? HOME : ISLAND;
-  
   if (x === undefined) {
     // 从哪扇门进来，就出现在对应的门口
     if (zone === 'town') { x = TOWN_HOUSE.x; z = TOWN_HOUSE.z + 4.4; }
     else if (zone === 'home') { x = HOUSE_POS.x; z = HOUSE_POS.z + 4.6; }
     else if (zone === 'build') { x = BUILD_SPAWN.x; z = BUILD_SPAWN.z; }
-    else { x = 500; z = from === 'home' ? RLOT.z0 + 2.2 : RLOT.z0 + RLOT.rows - 1.8; }
+    else { x = 500; z = roomEntryZ(town, x, from === 'home'); }
   }
   town.pos.set(x, 0, z);
   town.momo.root.position.set(x + 1, 0, z + 0.4);
@@ -57,7 +68,6 @@ export function setZone(town, zone, x, z) {
   bus.emit('zoneChanged', zone);
   return true;
 }
-
 
 export function wallPoint(town, cx,cy) {
   if(!town.partitions)return null;town.partitions.root.updateMatrixWorld(true);
@@ -78,7 +88,7 @@ export function walkPoint(town, cx, cy) {
     const hit = app.ray(cx, cy, town.camera).intersectObjects(targets, true)[0];
     if (hit) return hit.point;
   }
-  return town.groundPoint(cx, cy);
+  return town.groundPoint(cx, cy, town.pos?.y || 0);
 }
 
 export function yardHeightAt(town, x, z, currentY = town.pos?.y || 0) {
@@ -103,6 +113,24 @@ export function moveOnYard(town, dx, dz) {
       if (!attempt(dx / n, 0)) attempt(0, dz / n);
     }
   }
+}
+
+// 岛内的栈桥入口可横向穿过。过了岸线才吸附到最近的桥面，两座桥的尽头都止步。
+const DECKS = [
+  [PIER[0] + .45, PIER[1] - .45, PIER[3] - .5],
+  [-13.5, -11.5, 26.8],
+];
+
+function landOnDeck(p, shoreDistance) {
+  if (p.z < ISLAND.d / 2 - .9) return false;
+  for (const [left, right, end] of DECKS) {
+    const x = clamp(p.x, left, right), z = Math.min(end, p.z);
+    if (Math.hypot(x - p.x, z - p.z) > shoreDistance) continue;
+    p.x = x;
+    p.z = z;
+    return true;
+  }
+  return false;
 }
 
 export function resolve(town, p, r) {
@@ -140,18 +168,13 @@ export function resolve(town, p, r) {
     return;
   }
   const home = town.zone === 'home' || town.zone === 'build';
-  const sdIsland = home ? (x, z) => sdRR(x, z, town.zone === 'build' ? BUILD_ISLAND : HOME) : (x, z) => sdRR(x, z, ISLAND);
-  const onPier = !home && p.x > PIER[0] + 0.3 && p.x < PIER[1] - 0.3 && p.z > PIER[2] && p.z < PIER[3] - 0.5;
-  if (!onPier) {
-    const sd = sdIsland(p.x, p.z);
-    if (sd > -0.9) {
-      const e = 0.05;
-      const gx = sdIsland(p.x + e, p.z) - sdIsland(p.x - e, p.z), gz = sdIsland(p.x, p.z + e) - sdIsland(p.x, p.z - e);
-      const gl = Math.hypot(gx, gz) || 1;
-      if (home || !(p.x > PIER[0] + 0.3 && p.x < PIER[1] - 0.3 && p.z > 15)) {
-        p.x -= (gx / gl) * (sd + 0.9);
-        p.z -= (gz / gl) * (sd + 0.9);
-      }
-    }
-  } else p.x = clamp(p.x, PIER[0] + 0.45, PIER[1] - 0.45);
+  const island = !home ? ISLAND : town.zone === 'build' ? BUILD_ISLAND : HOME;
+  const distance = sdRR(p.x, p.z, island) + .9;
+  if (distance <= 0 || (!home && landOnDeck(p, distance))) return;
+  const e = .05;
+  const gx = sdRR(p.x + e, p.z, island) - sdRR(p.x - e, p.z, island);
+  const gz = sdRR(p.x, p.z + e, island) - sdRR(p.x, p.z - e, island);
+  const gl = Math.hypot(gx, gz) || 1;
+  p.x -= gx / gl * distance;
+  p.z -= gz / gl * distance;
 }

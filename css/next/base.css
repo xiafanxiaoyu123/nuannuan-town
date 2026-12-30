@@ -1,0 +1,140 @@
+/* 通用按钮、场景标签、轻提示与转场。 */
+:root[data-ui="next"] .btn {
+  border: 1.5px solid #ffffff;
+  border-radius: var(--n-r-m);
+  font-family: var(--n-display);
+  letter-spacing: 0.04em;
+  text-shadow: none;
+  color: var(--n-pink-ink);
+  background: var(--n-primary);
+  box-shadow: 0 0.22rem 0 var(--n-pink-deep), inset 0 1.5px 0 rgba(255, 255, 255, 0.85);
+}
+:root[data-ui="next"] .btn:hover { filter: none; transform: none; }
+:root[data-ui="next"] .btn:active:not([disabled]) { transform: var(--n-press); box-shadow: none; }
+:root[data-ui="next"] .btn:focus-visible { outline: 0.16rem solid var(--n-sky); outline-offset: 0.12rem; }
+:root[data-ui="next"] .btn.alt {
+  border: 1.5px solid var(--n-line);
+  color: var(--n-ink);
+  background: var(--n-paper);
+  box-shadow: var(--n-lip);
+}
+:root[data-ui="next"] .btn.gold {
+  border: 1.5px solid #ffffff;
+  color: var(--n-butter-ink);
+  background: linear-gradient(180deg, #ffeaa8 0%, var(--n-butter) 100%);
+  box-shadow: 0 0.22rem 0 #dfa92c, inset 0 1.5px 0 rgba(255, 255, 255, 0.85);
+}
+:root[data-ui="next"] .btn[disabled] { filter: none; opacity: 0.52; }
+:root[data-ui="next"] svg.i-svg,
+:root[data-ui="next"] :is(.btn, button:not(.ibtn), .wtag, .bistro-strike-badge, .pbtn, .wstage-tool) > svg {
+  display: inline-block; width: 1.12em; height: 1.12em; vertical-align: -0.18em; flex-shrink: 0;
+}
+
+/* 3D 场景浮动字与全局轻提示：去霓虹描边、去毛玻璃，统一生乳白糖霜色阶 */
+:root[data-ui="next"] #ui .float {
+  padding: 0.18rem 0.62rem;
+  border: 1.5px solid #ffffff;
+  border-radius: var(--n-r-pill);
+  background: var(--n-paper);
+  color: var(--n-ink);
+  font-family: var(--n-display);
+  font-size: var(--n-t-s);
+  font-weight: 400;
+  text-shadow: none;
+  -webkit-text-stroke: 0;
+  box-shadow: var(--n-float);
+}
+:root[data-ui="next"] #ui .float.good {
+  border-color: var(--n-mint);
+  background: var(--n-mint-soft);
+  color: var(--n-mint-ink);
+}
+:root[data-ui="next"] #ui .float.bad {
+  border-color: var(--n-danger);
+  background: var(--n-danger-soft);
+  color: #b0264f;
+}
+:root[data-ui="next"] #ui .float.coin {
+  border-color: var(--n-butter);
+  background: var(--n-butter-soft);
+  color: var(--n-butter-ink);
+}
+
+:root[data-ui="next"] #ui:has(> .title:not(.out)) > .toasts {
+  left: auto;
+  right: max(1rem, env(safe-area-inset-right, 0px));
+  top: max(1rem, env(safe-area-inset-top, 0px));
+  transform: none;
+  width: min(26rem, 43vw);
+  align-items: flex-end;
+}
+:root[data-ui="next"] #ui .toast {
+  padding: 0.45rem 0.88rem;
+  border: 1.5px solid #ffffff;
+  border-radius: var(--n-r-pill);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%);
+  color: var(--n-ink);
+  box-shadow: var(--n-float);
+  text-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-ui="next"] #ui .toast.warn {
+  border-color: var(--n-butter);
+  background: var(--n-butter-soft);
+  color: var(--n-butter-ink);
+}
+:root[data-ui="next"] #ui .toast.quest {
+  border-color: var(--n-pink-deep);
+  background: var(--n-pink-soft);
+  color: var(--n-pink-ink);
+}
+:root[data-ui="next"] #ui .toast .toast-action {
+  min-width: 44px;
+  min-height: 44px;
+  margin-left: 0.45rem;
+  padding: 0 0.78rem;
+  border: 1.5px solid #ffffff;
+  border-radius: var(--n-r-pill);
+  background: var(--n-primary);
+  color: var(--n-pink-ink);
+  font-family: var(--n-display);
+  box-shadow: 0 0.14rem 0 var(--n-pink-deep), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+/* 启动加载层与场景樱粉虹膜转场：明亮樱粉奶油径向渐变 + 纯白奶油糖霜卡 */
+:root[data-ui="next"] #boot {
+  background: radial-gradient(circle at 50% 42%, var(--n-paper), var(--n-pink-soft));
+  color: var(--n-ink);
+}
+:root[data-ui="next"] #boot .boot-card {
+  padding: 1.3rem 1.85rem;
+  border: 2px solid #ffffff;
+  border-radius: var(--n-r-m);
+  background: #fffdf9;
+  box-shadow: var(--n-float);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-ui="next"] #boot .boot-card p {
+  margin: 0;
+  color: var(--n-pink-ink);
+  font-family: var(--n-display);
+  text-shadow: 0 1px 0 #ffffff;
+}
+:root[data-ui="next"] #boot .boot-cube i:nth-child(1) {
+  background: var(--n-pink);
+  box-shadow: 0 0.24rem 0 var(--n-pink-deep), inset 0 1.5px 0 rgba(255, 255, 255, 0.8);
+}
+:root[data-ui="next"] #boot .boot-cube i:nth-child(2) {
+  background: var(--n-butter);
+  box-shadow: 0 0.24rem 0 #dfa92c, inset 0 1.5px 0 rgba(255, 255, 255, 0.8);
+}
+:root[data-ui="next"] #boot .boot-cube i:nth-child(3) {
+  background: var(--n-mint);
+  box-shadow: 0 0.24rem 0 #47b58c, inset 0 1.5px 0 rgba(255, 255, 255, 0.8);
+}
+:root[data-ui="next"] #iris {
+  background: radial-gradient(circle at 50% 50%, transparent calc(var(--iris-r, 145%) - 2%), var(--n-pink) calc(var(--iris-r, 145%) + 1%));
+  box-shadow: 0 0 0 200vmax var(--n-pink);
+}

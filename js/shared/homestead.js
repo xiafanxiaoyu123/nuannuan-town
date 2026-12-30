@@ -22,52 +22,177 @@ const PREFERENCES = { momo: 'sweet', man: 'sweet', he: 'fresh', xu: 'milky', shi
 const dayPattern = /^(?:|\d{4}-\d{2}-\d{2})$/;
 const idPattern = /^[a-z][a-z0-9_-]{0,79}$/;
 
+// —— 《星露谷物语》四阶作物/牧产星级品质与工匠坊木桶陈酿熟成 ——
+const QUALITY_TIERS = Object.freeze({
+  normal: Object.freeze({ id: 'normal', name: '普通', mult: 1.0, rank: 0 }),
+  silver: Object.freeze({ id: 'silver', name: '🥈银星', mult: 1.25, rank: 1 }),
+  gold: Object.freeze({ id: 'gold', name: '⭐金星', mult: 1.5, rank: 2 }),
+  iridium: Object.freeze({ id: 'iridium', name: '🌟铱星', mult: 2.0, rank: 3 }),
+});
+function rollHarvestQuality(wateredCount = 2, fertilized = true, ranchCare = 1, harvestCtx = null) {
+  const w = Math.max(0, Number(wateredCount) || 0);
+  const f = Boolean(fertilized);
+  const c = Math.max(0, Number(ranchCare) || 0);
+  const solarBonus = harvestCtx?.solarTermId && harvestCtx?.cropId
+    ? CROP.evalSolarTermCropBonus?.(harvestCtx.cropId, harvestCtx.solarTermId)
+    : null;
+  const solarScore = solarBonus?.matched ? 20 : 0;
+  const score = w * 25 + (f ? 30 : 0) + c * 20 + solarScore;
+  let tierId = score >= 115 ? 'iridium' : score >= 75 ? 'gold' : score >= 25 ? 'silver' : 'normal';
+  if (harvestCtx?.isGiant && QUALITY_TIERS[tierId].rank < QUALITY_TIERS.gold.rank) tierId = 'gold';
+  const tier = QUALITY_TIERS[tierId];
+  return {
+    id: tier.id, tier: tier.id, quality: tier.id, name: tier.name,
+    mult: tier.mult, priceMult: tier.mult, score, wateredCount: w, fertilized: f, ranchCare: c,
+    solarBlessed: Boolean(solarBonus?.matched), isGiant: Boolean(harvestCtx?.isGiant),
+    royalCaskEligible: Boolean((solarBonus?.matched || harvestCtx?.isGiant) && tier.rank >= 2),
+  };
+}
+const ARTISAN_GOODS = Object.freeze({
+  wheat: Object.freeze({ id: 'wheat_ale', rawId: 'wheat', name: '🍺麦香精酿', royalId: 'royal_wheat_ale', royalName: '🍺皇家金穗麦香精酿', teaTag: 'drink', artisanMult: 1.2 }),
+  milk: Object.freeze({ id: 'milk_cheese', rawId: 'milk', name: '🧀熟成金奶酪', royalId: 'royal_milk_cheese', royalName: '🧀皇家熟成金奶酪', teaTag: 'milky', artisanMult: 1.2 }),
+  berry: Object.freeze({ id: 'berry_jam', rawId: 'berry', name: '🍯星露莓果酱', royalId: 'royal_berry_jam', royalName: '🍯皇家星露莓果酱', teaTag: 'sweet', artisanMult: 1.2 }),
+  flower: Object.freeze({ id: 'flower_dew', rawId: 'flower', name: '🌸凝香花露', royalId: 'royal_flower_dew', royalName: '🌸皇家月华凝香花露', teaTag: 'fresh', artisanMult: 1.2 }),
+  egg: Object.freeze({ id: 'egg_mayo', rawId: 'egg', name: '🍮黄金蛋黄酱', royalId: 'royal_egg_mayo', royalName: '🍮皇家松露黄金蛋黄酱', teaTag: 'warm', artisanMult: 1.2 }),
+  strawberry: Object.freeze({ id: 'berry_jam', rawId: 'strawberry', name: '🍯星露莓果酱', royalId: 'royal_berry_jam', royalName: '🍯皇家星露莓果酱', teaTag: 'sweet', artisanMult: 1.2 }),
+  giant_strawberry: Object.freeze({ id: 'berry_jam', rawId: 'giant_strawberry', name: '🍯星露莓果酱', royalId: 'royal_berry_jam', royalName: '🍯皇家星露莓果酱', teaTag: 'sweet', artisanMult: 1.2 }),
+  blueberry: Object.freeze({ id: 'berry_jam', rawId: 'blueberry', name: '🍯星露莓果酱', royalId: 'royal_berry_jam', royalName: '🍯皇家星露莓果酱', teaTag: 'sweet', artisanMult: 1.2 }),
+  moonflower: Object.freeze({ id: 'flower_dew', rawId: 'moonflower', name: '🌸凝香花露', royalId: 'royal_flower_dew', royalName: '🌸皇家月华凝香花露', teaTag: 'fresh', artisanMult: 1.2 }),
+  pumpkin: Object.freeze({ id: 'pumpkin_nectar', rawId: 'pumpkin', name: '🎃金秋南瓜醇露', royalId: 'royal_pumpkin_nectar', royalName: '🎃皇家金秋南瓜醇露', teaTag: 'warm', artisanMult: 1.2 }),
+  giant_pumpkin: Object.freeze({ id: 'pumpkin_nectar', rawId: 'giant_pumpkin', name: '🎃金秋南瓜醇露', royalId: 'royal_pumpkin_nectar', royalName: '🎃皇家金秋南瓜醇露', teaTag: 'warm', artisanMult: 1.2 }),
+  melon: Object.freeze({ id: 'melon_ambrosia', rawId: 'melon', name: '🍈黄金蜜瓜甘露', royalId: 'royal_melon_ambrosia', royalName: '🍈皇家黄金蜜瓜甘露', teaTag: 'sweet', artisanMult: 1.2 }),
+  giant_melon: Object.freeze({ id: 'melon_ambrosia', rawId: 'giant_melon', name: '🍈黄金蜜瓜甘露', royalId: 'royal_melon_ambrosia', royalName: '🍈皇家黄金蜜瓜甘露', teaTag: 'sweet', artisanMult: 1.2 }),
+});
+function calcArtisanAging(rawId, basePrice, agingStage = 'gold', options = null) {
+  const opts = options && typeof options === 'object' ? options : (typeof agingStage === 'object' && agingStage ? agingStage : {});
+  const stageKey = typeof agingStage === 'string' ? agingStage : (opts.agingStage || opts.quality || 'gold');
+  const rawKey = String(rawId || 'wheat').trim();
+  const baseCropId = rawKey.replace(/^giant_/, '');
+  const good = ARTISAN_GOODS[rawKey] || ARTISAN_GOODS[baseCropId] || ARTISAN_GOODS.berry;
+  const stage = QUALITY_TIERS[stageKey] || QUALITY_TIERS.gold;
+  const rawVal = Math.max(0, Number(basePrice) || PANTRY[baseCropId]?.sell || CROP[baseCropId]?.sell || 50);
+  const isGiant = rawKey.startsWith('giant_') || Boolean(opts.isGiant || opts.giantCrop || opts.merged);
+  const solarCheck = opts.solarTermId ? CROP.evalSolarTermCropBonus?.(baseCropId, opts.solarTermId, stage.id) : null;
+  const solarBlessed = Boolean(opts.solarBlessed || solarCheck?.matched);
+  const highStar = stage.id === 'gold' || stage.id === 'iridium';
+  const isRoyalVintage = Boolean(opts.royalVintage || ((isGiant || solarBlessed) && highStar));
+  const baseCycleHours = 24;
+  const agingCycleFactor = isRoyalVintage ? (isGiant && solarBlessed ? 0.5 : isGiant ? 0.65 : 0.72) : 1.0;
+  const agingHours = Math.round(baseCycleHours * agingCycleFactor * 10) / 10;
+  const artisanMult = good.artisanMult || 1.2;
+  const royalMult = isRoyalVintage ? (isGiant && solarBlessed ? 1.3 : isGiant ? 1.25 : 1.15) : 1.0;
+  const maxCap = isRoyalVintage ? 3.0 : 2.4;
+  const totalMult = Math.min(maxCap, Math.round(artisanMult * stage.mult * royalMult * 100) / 100);
+  const agedPrice = Math.round(rawVal * totalMult);
+  const finalName = isRoyalVintage ? (good.royalName || `👑皇家${good.name}`) : good.name;
+  const finalId = isRoyalVintage ? (good.royalId || `royal_${good.id}`) : good.id;
+  return {
+    rawId: rawKey, cropId: baseCropId, artisanId: finalId, name: finalName,
+    standardName: good.name, royalName: good.royalName, teaTag: good.teaTag || 'sweet',
+    agingStage: stage.id, stageName: stage.name, basePrice: rawVal,
+    artisanMult, stageMult: stage.mult, royalMult, mult: totalMult, totalMult,
+    agedPrice, price: agedPrice, value: agedPrice, bonusCoins: agedPrice - rawVal,
+    isGiant, solarBlessed, isRoyalVintage,
+    vintageTier: isRoyalVintage ? '👑皇家典藏陈酿' : '标准木桶陈酿',
+    baseCycleHours, agingCycleFactor, agingHours,
+    cycleReductionPct: Math.round((1 - agingCycleFactor) * 100),
+    teaResonanceBonus: isRoyalVintage ? 15 : 8,
+  };
+}
+
 export const ANIMALS = Object.freeze([
-  { id: 'chicken', name: '奶油小鸡', product: 'egg', cycleMs: 12 * MINUTE, price: 180 },
-  { id: 'cow', name: '斑点奶牛', product: 'milk', cycleMs: 18 * MINUTE, price: 650 },
-  { id: 'sheep', name: '云朵绵羊', product: 'wool', cycleMs: 24 * MINUTE, price: 850 },
-  { id: 'duck', name: '奶黄小鸭', product: 'duck_egg', cycleMs: 14 * MINUTE, price: 260 },
-  { id: 'goat', name: '山野山羊', product: 'goat_milk', cycleMs: 20 * MINUTE, price: 720 },
-  { id: 'rabbit', name: '棉花兔', product: 'rabbit_fur', cycleMs: 22 * MINUTE, price: 520 },
-  { id: 'alpaca', name: '蜜糖羊驼', product: 'alpaca_fiber', cycleMs: 28 * MINUTE, price: 1050 },
+  { id: 'chicken', name: '奶油小鸡', product: 'egg', cycleMs: 12 * MINUTE, price: 180,
+    desc: '羽毛呈淡淡香草奶油色的圆润小母鸡，走路一颠一颠，叫声清脆悦耳。',
+    story: '入住奶油鸡舍的第一批小住客。它们最喜欢在晴天排成一排晒翅膀，只要喂饱了金穗小麦做的通用饲料，再陪它们玩上一会儿，隔天就能在干草窝里摸到温热饱满的鸡蛋。' },
+  { id: 'cow', name: '斑点奶牛', product: 'milk', cycleMs: 18 * MINUTE, price: 650,
+    desc: '黑白花斑宛如水墨云朵的温顺奶牛，脖颈上的小铜铃会随步伐叮当轻响。',
+    story: '红顶畜棚里的大家伙，眼神湿漉漉的格外亲人。它产出的鲜牛奶自带一股青草与阳光混合的清甜，无论是直接饮用，还是在储藏室里发酵成酸奶与奶酪，都是家庭厨房不可或缺的灵魂基底。' },
+  { id: 'sheep', name: '云朵绵羊', product: 'wool', cycleMs: 24 * MINUTE, price: 850,
+    desc: '全身裹着厚实蓬松白毛的绵羊，远远趴在草地上时跟一团落地的白云毫无二致。',
+    story: '大喵曾经试图把云朵绵羊当成蹦床，结果陷进软乎乎的羊毛里半天没爬出来。定期为它温柔梳毛，不仅能让它在夏日里倍感清爽，还能收获织造「云朵长绒毯」与「渔夫帽」的上等羊毛。' },
+  { id: 'duck', name: '奶黄小鸭', product: 'duck_egg', cycleMs: 14 * MINUTE, price: 260,
+    desc: '绒毛明黄柔顺、扁嘴巴总是挂着笑意的水禽小搭档，和奶油小鸡同住一屋。',
+    story: '别看它摇摇摆摆走得慢，一看见水盆精神头比谁都足。奶黄小鸭产下的鸭蛋蛋黄尤为硕大金黄，拿来烤制鸭蛋吐司或是南瓜蛋奶派，能让整间厨房都弥漫起浓郁醇厚的脂香。' },
+  { id: 'goat', name: '山野山羊', product: 'goat_milk', cycleMs: 20 * MINUTE, price: 720,
+    desc: '头顶一对神气弯角、眼神机敏的灰白小山羊，好奇心旺盛却很有礼貌。',
+    story: '从小镇后山的青草坡引回牧场的矫健品种。它产出的山羊奶分子细腻、奶味更为独特浓郁，若在睡前与一朵月见花同煮成「月光山羊奶」，连七弦喝了都会写出一整夜的好诗。' },
+  { id: 'rabbit', name: '棉花兔', product: 'rabbit_fur', cycleMs: 22 * MINUTE, price: 520,
+    desc: '住在胡萝卜兔舍里的雪白长耳兔，三瓣嘴一动一动，浑身绒毛比棉花糖还要轻软。',
+    story: '小桃每次来你家做客，都要在胡萝卜兔舍前蹲上好半天。棉花兔胆子很小，但只要顺着耳根轻轻抚摸，它就会舒服地眯起红宝石般的眼睛，乖乖让你梳下最细腻保暖的兔绒。' },
+  { id: 'alpaca', name: '蜜糖羊驼', product: 'alpaca_fiber', cycleMs: 28 * MINUTE, price: 1050,
+    desc: '毛色如烤焦糖般温润的优雅羊驼，长长的睫毛下藏着一副波澜不惊的哲学家神情。',
+    story: '牧场里身价最高、气场也最独特的明星住客。它从不吐口水，反而喜欢迈着模特般的方步在草坪上巡视。它奉献的蓬松羊驼绒拥有丝绸般的光泽与极佳的弹性，是兑换高定地毯与帽饰的顶级材料。' },
 ]);
 export const ANIMAL = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(ANIMALS.map(v => [v.id, v]))));
 export const PANTRY = Object.freeze(Object.assign(Object.create(null), Object.fromEntries([
-  ['egg', '新鲜鸡蛋', 42, '小鸡产出'], ['milk', '鲜牛奶', 64, '奶牛产出'], ['wool', '柔软羊毛', 80, '绵羊产出'],
-  ['egg_prime', '优选鸡蛋', 50, '精心照料后下一轮正常饲料产物'], ['milk_prime', '优选牛奶', 77, '精心照料后下一轮正常饲料产物'],
-  ['wool_prime', '优选羊毛', 96, '精心照料后下一轮正常饲料产物'], ['cheese', '鲜奶酪', 128, '2份鲜奶加工'],
-  ['yogurt', '原味酸奶', 64, '1份鲜奶加工'], ['feed', '通用饲料', 0, '1份小麦换2份，或26噗灵购买'],
-  ['duck_egg', '新鲜鸭蛋', 48, '小鸭产出'], ['goat_milk', '鲜山羊奶', 70, '山羊产出'],
-  ['rabbit_fur', '柔软兔绒', 72, '兔子梳绒产出'], ['alpaca_fiber', '蓬松羊驼绒', 96, '羊驼梳绒产出'],
-  ['duck_egg_prime', '优选鸭蛋', 58, '精心照料后下一轮正常饲料产物'], ['goat_milk_prime', '优选山羊奶', 84, '精心照料后下一轮正常饲料产物'],
-  ['rabbit_fur_prime', '优选兔绒', 87, '精心照料后下一轮正常饲料产物'], ['alpaca_fiber_prime', '优选羊驼绒', 116, '精心照料后下一轮正常饲料产物'],
-].map(([id, name, sell, source]) => [id, { id, name, sell, source }]))));
-const recipe = (id, name, cost, method, category, tags, desc, milkOption = false) => ({ id, name, cost, method, category, tags, desc, milkOption, seconds: 24 });
+  ['egg', '新鲜鸡蛋', 42, '小鸡产出', '外壳呈温润浅褐色的农家鲜鸡蛋，磕开后蛋黄高高隆起。', '奶油小鸡每日准时奉上的心意。哪怕不加任何复杂调味，只在小陶碗里加少许温水蒸成平滑如镜的田园蒸蛋羹，也是最抚慰人心的牧场第一课。'],
+  ['milk', '鲜牛奶', 64, '奶牛产出', '刚从红顶畜棚挤出的巴氏鲜牛奶，挂杯浓厚，奶香纯正。', '清晨带着微温装进玻璃瓶的白色甘露。可以直接入锅烹调，也可以送进发酵罐变成浓稠酸奶与醇香奶酪。'],
+  ['wool', '柔软羊毛', 80, '绵羊产出', '从云朵绵羊身上修剪整理的洁白原毛，回弹力极佳。', '每一团羊毛都饱含着牧场午后阳光的味道。攒够几份拿去手工台，就能换成软乎乎的云朵长绒毯或大喵圆绒垫。'],
+  ['egg_prime', '优选鸡蛋', 50, '精心照料后下一轮正常饲料产物', '泛着珍珠般细腻光泽的特级鸡蛋，是小鸡心情愉悦时的回礼。', '唯有在喂食之外还得到了耐心陪伴与互动的小鸡，才会产下这样浓缩了双倍营养的优选好蛋。'],
+  ['milk_prime', '优选牛奶', 77, '精心照料后下一轮正常饲料产物', '表面自然凝结出一层金黄奶皮的特级鲜乳，甜度与醇度俱佳。', '斑点奶牛在听过牧场小调、享受过顺毛刷洗后产出的极品鲜奶，连小满拿去打发奶泡都说比平时挺括三倍。'],
+  ['wool_prime', '优选羊毛', 96, '精心照料后下一轮正常饲料产物', '纤维纤长、毫无杂质的特等初剪羊毛，手感堪比云锦。', '云朵绵羊在无忧无虑的照料下长出的精品绒毛，阿絮见了都忍不住想拿去裁缝铺做高定披肩。'],
+  ['cheese', '鲜奶酪', 128, '2份鲜奶加工', '由两份鲜牛奶慢火凝乳压制而成的金黄奶酪块，加热后拉丝绵长。', '将牧场的鲜甜浓缩进方寸之间的魔法食材。无论是铺在南瓜上进炉烘烤，还是夹进咸派里，都能瞬间激发出令人食指大动的咸香。'],
+  ['yogurt', '原味酸奶', 64, '1份鲜奶加工', '质地如丝绸般顺滑的低温发酵酸奶，酸甜清爽。', '保留了鲜奶的醇厚，又多了一分乳酸菌跳跃的轻盈。盛在高脚杯里配上后院现摘的樱桃、甜橙或蓝莓，便是颜艺双绝的下午茶。'],
+  ['feed', '通用饲料', 0, '1份小麦换2份，或26噗灵购买', '以金穗小麦为主料科学配比的颗粒饲料，散发着自然的谷物烘烤香。', '牧场所有小动物都爱吃的营养口粮。用自家后院种出的小麦在饲料台研磨最为划算，粮仓满满当当，心里才不慌张。'],
+  ['duck_egg', '新鲜鸭蛋', 48, '小鸭产出', '青玉色外壳包裹着橙红大蛋黄的鲜鸭蛋，油脂丰润。', '奶黄小鸭的日常贡献。比普通鸡蛋更适合烘焙重油派皮与香煎吐司，出炉时的金黄色泽让人看一眼就食欲大开。'],
+  ['goat_milk', '鲜山羊奶', 70, '山羊产出', '色泽雪白、质地温和的鲜山羊奶，自带山野草木的清甜尾韵。', '山野山羊产出的珍贵乳品，不仅容易吸收，在烘焙咸香挞或调制热饮时更能带来独一无二的风味层次。'],
+  ['rabbit_fur', '柔软兔绒', 72, '兔子梳绒产出', '如初雪般轻盈的天然兔绒，贴在脸颊上没有半分扎感。', '用特制软毛刷从棉花兔背上轻轻拢下的浮绒，是制作大喵圆绒垫最奢侈也最舒适的填充面料。'],
+  ['alpaca_fiber', '蓬松羊驼绒', 96, '羊驼梳绒产出', '自带暖调光泽的高级羊驼纤维，兼具轻便与极致的保暖度。', '蜜糖羊驼慷慨赠予的牧场珍宝。在纺织行家眼里，五份羊驼绒换一顶「悠然水畔·渔夫帽」简直是物超所值的艺术品交易。'],
+  ['duck_egg_prime', '优选鸭蛋', 58, '精心照料后下一轮正常饲料产物', '个头硕大、蛋白晶莹剔透的特级鸭蛋，蛋黄如红日般饱满。', '奶黄小鸭在快乐戏水后产下的优等蛋品，是家庭厨房冲击「精制」品质料理的得力助推器。'],
+  ['goat_milk_prime', '优选山羊奶', 84, '精心照料后下一轮正常饲料产物', '毫无膻气、唯有馥郁奶香的极品山羊乳，滴滴醇厚。', '经过悉心互动照料的山野山羊所产，用它煮出的一杯热奶，能温暖整个寒夜。'],
+  ['rabbit_fur_prime', '优选兔绒', 87, '精心照料后下一轮正常饲料产物', '绒丝匀称修长、洁白无瑕的顶奢兔绒。', '棉花兔在极度安心与信赖下梳理出的上等绒毛，每一缕都蓬松得像会呼吸一样。'],
+  ['alpaca_fiber_prime', '优选羊驼绒', 116, '精心照料后下一轮正常饲料产物', '泛着绸缎般蜜糖金光的皇家级羊驼绒，牧场物产的皇冠明珠。', '唯有把蜜糖羊驼侍弄得舒舒服服，才能收获这般万里挑一的绝色纤维。'],
+].map(([id, name, sell, source, desc, story]) => [id, { id, name, sell, source, desc, story }]))));
+const recipe = (id, name, cost, method, category, tags, desc, milkOption = false, story = '') => ({ id, name, cost, method, category, tags, desc, milkOption, story, seconds: 24 });
 export const RECIPES = Object.freeze([
-  recipe('strawberry_tart', '草莓鲜果挞', [['strawberry', 2], ['wheat', 1]], 'flip', 'dessert', ['sweet', 'fresh'], '褶边挞壳盛着奶白馅与切半草莓。', true),
-  recipe('pumpkin_soup', '奶油南瓜浓汤', [['pumpkin', 1], ['wheat', 1]], 'stir', 'soup', ['warm'], '金黄浓汤与白色旋纹，喝下去暖洋洋。', true),
-  recipe('blueberry_muffin', '蓝莓蜜糖松饼', [['blueberry', 2], ['apple', 1]], 'flip', 'dessert', ['sweet', 'fresh'], '蓬松的松饼里藏着整颗蓝莓。'),
-  recipe('lemon_tea', '香水柠檬花果茶', [['lemon', 1], ['peach', 1]], 'stir', 'drink', ['drink', 'fresh'], '柠檬薄片与蜜桃粒在茶面轻浮。'),
-  recipe('moon_cake', '月见星光糕', [['moonflower', 1], ['cherry', 1]], 'stir', 'dessert', ['sweet'], '月形糕体配着樱桃与小星点。'),
-  recipe('egg_custard', '田园蒸蛋羹', [['egg', 1]], 'stir', 'soup', ['warm'], '小陶碗里平滑柔嫩的蛋羹，是牧场的第一道菜。'),
-  recipe('milk_pudding', '鲜奶布丁', [['milk', 1], ['egg', 1]], 'stir', 'dessert', ['sweet', 'milky'], '焦糖顶的布丁，脱模后会轻轻晃动。'),
-  recipe('egg_sandwich', '暖心蛋蔬三明治', [['wheat', 1], ['egg', 1], ['radish', 1]], 'assemble', 'breakfast', ['fresh'], '三角切面里叠着蛋片和粉色萝卜。'),
-  recipe('cheese_pumpkin', '芝士焗南瓜', [['pumpkin', 1], ['cheese', 1]], 'flip', 'soup', ['warm', 'milky'], '焗盘里的南瓜盖着起泡芝士，端起会短短拉丝。'),
-  recipe('apple_pancake', '苹果奶香薄饼', [['apple', 1], ['wheat', 1], ['milk', 1]], 'flip', 'breakfast', ['sweet', 'milky'], '三层薄饼配苹果扇片与少量酱汁。'),
-  recipe('cherry_yogurt', '樱桃酸奶杯', [['cherry', 1], ['yogurt', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '酸奶、果酱和樱桃层层分明的冷食。'),
-  recipe('radish_omelet', '田园萝卜蛋卷', [['egg', 1], ['radish', 1]], 'flip', 'breakfast', ['warm', 'fresh'], '卷起的蛋皮切成两段，露出清晰的螺旋切面。'),
-  recipe('duck_egg_toast', '金黄鸭蛋吐司', [['wheat', 1], ['duck_egg', 1]], 'flip', 'breakfast', ['warm'], '金黄鸭蛋铺在方吐司上，边缘烤得酥香。'),
-  recipe('goat_moon_milk', '月光山羊奶', [['goat_milk', 1], ['moonflower', 1]], 'stir', 'drink', ['warm', 'milky', 'drink'], '月见花染出淡紫奶色，温热杯口飘着花香。'),
-  recipe('berry_trifle', '莓果奶酪杯', [['strawberry', 1], ['blueberry', 1], ['cheese', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '红蓝莓与奶酪分层装杯，每一勺都有果香。'),
-  recipe('orange_yogurt', '甜橙酸奶碗', [['orange', 1], ['yogurt', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '橙瓣绕着酸奶碗排成一朵小太阳。'),
-  recipe('peach_milk', '蜜桃鲜奶杯', [['peach', 1], ['milk', 1]], 'assemble', 'drink', ['sweet', 'milky', 'drink'], '粉白相间的果奶里藏着柔软蜜桃粒。'),
-  recipe('pumpkin_pie', '南瓜蛋奶派', [['pumpkin', 1], ['wheat', 1], ['duck_egg', 1]], 'flip', 'dessert', ['sweet', 'warm'], '南瓜和鸭蛋烤成金橙派馅，切开露出厚厚一层。'),
-  recipe('goat_cheese_tart', '山羊奶咸香挞', [['goat_milk', 1], ['wheat', 1], ['egg', 1]], 'flip', 'breakfast', ['warm', 'milky'], '小挞壳装着山羊奶蛋馅，烤好后轻轻鼓起。'),
-  recipe('apple_milk_bowl', '苹果暖奶碗', [['apple', 1], ['milk', 1], ['wheat', 1]], 'stir', 'breakfast', ['warm', 'sweet', 'milky'], '麦粒在奶里慢慢煮软，苹果片围着碗边。'),
-  recipe('lemon_cheesecake', '柠檬奶酪蛋糕', [['lemon', 1], ['cheese', 1], ['egg', 1]], 'stir', 'dessert', ['sweet', 'milky', 'fresh'], '黄色果层和奶白蛋糕叠成清爽的三角切片。'),
-  recipe('cherry_egg_tart', '樱桃鸭蛋挞', [['cherry', 1], ['duck_egg', 1], ['wheat', 1]], 'flip', 'dessert', ['sweet', 'warm'], '金黄鸭蛋挞顶着一颗红樱桃，挞边层层酥脆。'),
-  recipe('blueberry_yogurt', '蓝莓酸奶旋杯', [['blueberry', 1], ['yogurt', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '蓝莓果泥在高杯里绕出紫白旋纹。'),
-  recipe('garden_quiche', '田园芝士萝卜派', [['radish', 1], ['cheese', 1], ['duck_egg', 1]], 'flip', 'breakfast', ['warm', 'milky', 'fresh'], '开放式圆派铺着红萝卜薄片和金黄芝士。'),
+  recipe('strawberry_tart', '草莓鲜果挞', [['strawberry', 2], ['wheat', 1]], 'flip', 'dessert', ['sweet', 'fresh'], '褶边挞壳盛着奶白馅与切半草莓。', true,
+    '将金穗小麦揉成黄油挞皮烘至酥脆，再把对半切开的奶油草莓满满当当地铺在卡仕达酱上。若在和面时添入一勺牧场鲜奶，挞壳便会多出一重令人陶醉的乳香。小满与小桃只要闻到这股味道，脚底就像生了根一样走不动道。'),
+  recipe('pumpkin_soup', '奶油南瓜浓汤', [['pumpkin', 1], ['wheat', 1]], 'stir', 'soup', ['warm'], '金黄浓汤与白色旋纹，喝下去暖洋洋。', true,
+    '熟透的小南瓜去皮蒸软，与微炒过的小麦面粉一同慢火搅打成金黄丝滑的浓汤。出锅前淋上一圈鲜牛奶画出漂亮的白色漩涡，是石头夜钓归来后最渴望的一碗热乎慰藉。'),
+  recipe('blueberry_muffin', '蓝莓蜜糖松饼', [['blueberry', 2], ['apple', 1]], 'flip', 'dessert', ['sweet', 'fresh'], '蓬松的松饼里藏着整颗蓝莓。', false,
+    '用擦成细丝的红苹果天然果甜代替砂糖，把大颗冰晶蓝莓裹进面糊里翻面烘熟。咬开焦香松软的表皮，热气腾腾的蓝莓果浆便在口中温柔爆开。'),
+  recipe('lemon_tea', '香水柠檬花果茶', [['lemon', 1], ['peach', 1]], 'stir', 'drink', ['drink', 'fresh'], '柠檬薄片与蜜桃粒在茶面轻浮。', false,
+    '将香水柠檬切成透光的薄片，与蜜桃果丁一同在琥珀色的茶汤中轻轻旋搅。柠檬的清冽恰到好处地托起了蜜桃的馥郁，是七弦在谱写新曲时最常点名要的润嗓佳饮。'),
+  recipe('moon_cake', '月见星光糕', [['moonflower', 1], ['cherry', 1]], 'stir', 'dessert', ['sweet'], '月形糕体配着樱桃与小星点。', false,
+    '采集夜晚盛放的月见花瓣捣汁入粉，蒸制成弯月形状的剔透软糕，再点缀上一颗红艳的甜心樱桃与金箔糖星。传说吃下这块糕点的人，当晚的梦境也会染上温柔的星光。'),
+  recipe('egg_custard', '田园蒸蛋羹', [['egg', 1]], 'stir', 'soup', ['warm'], '小陶碗里平滑柔嫩的蛋羹，是牧场的第一道菜。', false,
+    '只需一颗奶油小鸡产下的新鲜鸡蛋，顺时针耐心搅打出沫，撇净浮泡后隔水慢蒸。揭开锅盖时，嫩黄的蛋羹像镜面一样微微颤动，锁住了牧场最质朴的鲜甜。'),
+  recipe('milk_pudding', '鲜奶布丁', [['milk', 1], ['egg', 1]], 'stir', 'dessert', ['sweet', 'milky'], '焦糖顶的布丁，脱模后会轻轻晃动。', false,
+    '当斑点奶牛的鲜奶遇上奶油小鸡的鸡蛋，便诞生了这道连阿絮都赞不绝口的优雅甜品。顶层的琥珀色焦糖微苦回甘，用小银勺轻轻一碰，整座布丁都会欢快地摇晃起来。'),
+  recipe('egg_sandwich', '暖心蛋蔬三明治', [['wheat', 1], ['egg', 1], ['radish', 1]], 'assemble', 'breakfast', ['fresh'], '三角切面里叠着蛋片和粉色萝卜。', false,
+    '松软的小麦吐司切去硬边，一层嫩滑煎蛋，一层用盐粒浅渍过的脆甜樱桃萝卜薄片。对角切开后露出的粉黄配色像极了春天的田野，是青禾下地干活前最爱的元气早餐。'),
+  recipe('cheese_pumpkin', '芝士焗南瓜', [['pumpkin', 1], ['cheese', 1]], 'flip', 'soup', ['warm', 'milky'], '焗盘里的南瓜盖着起泡芝士，端起会短短拉丝。', false,
+    '将粉糯的小南瓜块码入陶制焗盘，豪气地铺满一整块自制鲜奶酪。炉火将芝士烤出微焦的金黄气泡，趁热舀起一勺，绵长的拉丝里裹满了南瓜的蜜甜与奶酪的脂香。'),
+  recipe('apple_pancake', '苹果奶香薄饼', [['apple', 1], ['wheat', 1], ['milk', 1]], 'flip', 'breakfast', ['sweet', 'milky'], '三层薄饼配苹果扇片与少量酱汁。', false,
+    '鲜奶调制的面糊在平底锅上煎出均匀的虎皮焦斑，三层热松饼高高叠起，顶上排开焦糖煎香的苹果扇片。淋下枫糖浆的那一刻，整座家园都醒了过来。'),
+  recipe('cherry_yogurt', '樱桃酸奶杯', [['cherry', 1], ['yogurt', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '酸奶、果酱和樱桃层层分明的冷食。', false,
+    '透明玻璃杯里，洁白浓稠的原味酸奶与熬出红宝石色泽的樱桃果酱层层交叠，最后冠上一颗带梗鲜樱桃。无需动用炉火，只需巧手装杯，便是一道颜值满分的消暑冷食。'),
+  recipe('radish_omelet', '田园萝卜蛋卷', [['egg', 1], ['radish', 1]], 'flip', 'breakfast', ['warm', 'fresh'], '卷起的蛋皮切成两段，露出清晰的螺旋切面。', false,
+    '把爽脆的樱桃萝卜切作细丁混入蛋液，趁蛋皮半熟未凝时用锅铲灵巧翻折成卷。金黄柔嫩的蛋皮包裹着粉红脆爽的萝卜粒，口感层次丰富得让人惊喜。'),
+  recipe('duck_egg_toast', '金黄鸭蛋吐司', [['wheat', 1], ['duck_egg', 1]], 'flip', 'breakfast', ['warm'], '金黄鸭蛋铺在方吐司上，边缘烤得酥香。', false,
+    '厚切小麦吐司在锅中烘得外酥里软，正中央卧上一颗奶黄小鸭产下的大黄鸭蛋。轻轻划破半熟的流心蛋黄，金灿灿的蛋液顺着吐司气孔渗入，每一口都扎实满足。'),
+  recipe('goat_moon_milk', '月光山羊奶', [['goat_milk', 1], ['moonflower', 1]], 'stir', 'drink', ['warm', 'milky', 'drink'], '月见花染出淡紫奶色，温热杯口飘着花香。', false,
+    '将山野山羊的鲜乳置于小铜锅中微火慢温，投入一朵刚采下的月见花轻轻搅动。花瓣中的天然色素将洁白羊奶染成梦幻的淡紫色，饮下后唇齿间尽是静谧的夜露花香。'),
+  recipe('berry_trifle', '莓果奶酪杯', [['strawberry', 1], ['blueberry', 1], ['cheese', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '红蓝莓与奶酪分层装杯，每一勺都有果香。', false,
+    '把鲜奶酪打发成轻盈的奶霜，与鲜红的奶油草莓、湛蓝的冰晶蓝莓交替铺入高脚杯中。一勺挖到底，酸甜爆汁的双色莓果与醇厚奶酪在舌尖跳起了圆舞曲。'),
+  recipe('orange_yogurt', '甜橙酸奶碗', [['orange', 1], ['yogurt', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '橙瓣绕着酸奶碗排成一朵小太阳。', false,
+    '剥去薄衣的黄金甜橙果瓣，在洁白的酸奶碗里整齐地围成一圈盛开的小太阳。橙肉的饱满汁水综合了酸奶的微酸，哪怕在阴天端上桌，也能照亮用餐人的心情。'),
+  recipe('peach_milk', '蜜桃鲜奶杯', [['peach', 1], ['milk', 1]], 'assemble', 'drink', ['sweet', 'milky', 'drink'], '粉白相间的果奶里藏着柔软蜜桃粒。', false,
+    '熟透的水蜜桃压成带着大颗果肉的粉红果泥，沉入杯底，再缓缓注入冰镇过的牧场鲜牛奶。喝前用长柄勺轻轻一搅，粉白渐变的漩涡里满是初夏的恋爱气息。'),
+  recipe('pumpkin_pie', '南瓜蛋奶派', [['pumpkin', 1], ['wheat', 1], ['duck_egg', 1]], 'flip', 'dessert', ['sweet', 'warm'], '南瓜和鸭蛋烤成金橙派馅，切开露出厚厚一层。', false,
+    '丰收季最受期待的传统大派。鸭蛋的丰润油脂让南瓜泥馅料凝固得如天鹅绒般绵密，金黄酥脆的派皮托着厚厚一层暖橙色内馅，连大喵都会乖乖排着队等分切。'),
+  recipe('goat_cheese_tart', '山羊奶咸香挞', [['goat_milk', 1], ['wheat', 1], ['egg', 1]], 'flip', 'breakfast', ['warm', 'milky'], '小挞壳装着山羊奶蛋馅，烤好后轻轻鼓起。', false,
+    '将鲜山羊奶与全蛋液打匀注入小麦挞壳，高温烘烤让表面自然鼓起漂亮的金黄弧度。不同于甜挞的腻人，这道法式风味的咸香小挞带着迷人的奶香回味。'),
+  recipe('apple_milk_bowl', '苹果暖奶碗', [['apple', 1], ['milk', 1], ['wheat', 1]], 'stir', 'breakfast', ['warm', 'sweet', 'milky'], '麦粒在奶里慢慢煮软，苹果片围着碗边。', false,
+    '整颗金穗小麦粒在鲜牛奶里咕嘟咕嘟熬煮至开花软糯，起锅前码上一圈脆甜的红苹果薄片。温润的麦仁奶粥顺着喉咙滑下，是早春与深秋清晨最贴心的肠胃守护者。'),
+  recipe('lemon_cheesecake', '柠檬奶酪蛋糕', [['lemon', 1], ['cheese', 1], ['egg', 1]], 'stir', 'dessert', ['sweet', 'milky', 'fresh'], '黄色果层和奶白蛋糕叠成清爽的三角切片。', false,
+    '厚重绵密的鸡蛋芝士蛋糕体上，淋了一层用香水柠檬汁熬制的明黄凝乳。柠檬的清雅果酸巧妙地化解了重芝士的厚重，让每一口都像海风拂面般清新优雅。'),
+  recipe('cherry_egg_tart', '樱桃鸭蛋挞', [['cherry', 1], ['duck_egg', 1], ['wheat', 1]], 'flip', 'dessert', ['sweet', 'warm'], '金黄鸭蛋挞顶着一颗红樱桃，挞边层层酥脆。', false,
+    '用鲜鸭蛋调制的蛋挞液烤出诱人的焦斑，出炉瞬间在挞心正中按入一颗饱满的甜心樱桃。滚烫滑嫩的蛋奶芯与微温爆汁的红樱桃同咬，酥皮碎屑落满衣襟也顾不得擦。'),
+  recipe('blueberry_yogurt', '蓝莓酸奶旋杯', [['blueberry', 1], ['yogurt', 1]], 'assemble', 'dessert', ['sweet', 'milky', 'fresh'], '蓝莓果泥在高杯里绕出紫白旋纹。', false,
+    '将冰晶蓝莓碾作深紫色的鲜果浓浆，顺着玻璃杯壁与原味酸奶交错注入，拉出星空般绚丽的紫白大理石旋纹。花青素与乳香交织，是精致女孩们百吃不厌的轻盈甜点。'),
+  recipe('garden_quiche', '田园芝士萝卜派', [['radish', 1], ['cheese', 1], ['duck_egg', 1]], 'flip', 'breakfast', ['warm', 'milky', 'fresh'], '开放式圆派铺着红萝卜薄片和金黄芝士。', false,
+    '不用面粉做底，而是以浓郁的鸭蛋与鲜奶酪直接烘成金黄厚实的开放式烘蛋派，表面铺满切成铜钱状的粉红樱桃萝卜片。咸香拉丝中跳动着蔬菜的清甜，色香味俱全。'),
 ]);
 export const RECIPE = Object.freeze(Object.assign(Object.create(null), Object.fromEntries(RECIPES.map(v => [v.id, v]))));
 export const WOOL_TRADES = Object.freeze([
@@ -359,6 +484,14 @@ function relation(state, id, key, now) {
   }
   return { liked, first, resident: id };
 }
+function shareDishWithFriend(state, opts = {}, now = Date.now()) {
+  const o = record(opts) ? opts : {};
+  return performHomestead(state, { type: 'shareFriend', key: o.key, friendId: o.friendId, friendName: o.friendName, ...(o.requestId !== undefined ? { requestId: o.requestId } : {}) }, now);
+}
+function claimFriendDish(state, keyOrOpts, now = Date.now()) {
+  const opts = typeof keyOrOpts === 'string' ? { key: keyOrOpts } : (record(keyOrOpts) ? keyOrOpts : {});
+  return performHomestead(state, { type: 'claimFriendDish', key: opts.key, ...(opts.requestId !== undefined ? { requestId: opts.requestId } : {}) }, now);
+}
 
 function execute(state, action, now) {
   const h = state.homestead, day = homesteadDay(now);
@@ -512,6 +645,14 @@ function execute(state, action, now) {
       h.favorites = h.favorites.filter(id => id !== action.recipe); if (action.value) h.favorites.push(action.recipe);
       return { message: action.value ? '已加入想做清单' : '已移出想做清单' };
     }
+    case 'placePair': {
+      // 两盘共用一次事务和回执。第二盘被占用、茶会预留或库存变化时，第一盘也不入账。
+      if (!Array.isArray(action.keys) || action.keys.length !== 2) throw new Error('请先挑好两份料理');
+      const base = { type: 'place', zone: action.zone, surface: action.surface };
+      const left = execute(state, { ...base, key: action.keys[0], anchor: 'a0' }, now);
+      const right = execute(state, { ...base, key: action.keys[1], anchor: 'a1' }, now);
+      return { message: '两份料理都上桌了，随时可以取回成品柜', instanceIds: [left.instanceId, right.instanceId] };
+    }
     case 'place': {
       if (h.placed.length >= 12) throw new Error('最多同时摆放12份料理');
       if (!['home', 'house', 'build'].includes(action.zone) || typeof action.surface !== 'string' || !/^[a-zA-Z0-9_.-]{1,120}$/.test(action.surface) || !['a0', 'a1', 'a2', 'a3'].includes(action.anchor) || !integer(action.rotation ?? 0, 0, 3)) throw new Error('请选一个有效的餐桌位置');
@@ -547,6 +688,20 @@ function execute(state, action, now) {
       if (!known(state, action.resident)) throw new Error('先认识这位居民，再请对方品尝吧');
       takeDish(state, action.key); const feedback = relation(state, action.resident, action.key, now);
       return { ...feedback, message: feedback.liked ? '这正是喜欢的味道！对方开心地道谢' : '收到亲手做的料理，对方很开心' };
+    }
+    case 'shareFriend': {
+      takeDish(state, action.key);
+      const rawFriend = typeof action.friendName === 'string' ? action.friendName.replace(/[<>\x00-\x1f]/g, '').trim() : '';
+      const friendName = rawFriend ? [...rawFriend].slice(0, 16).join('') : '小镇好友';
+      const bonus = Math.max(18, Math.round(dishPrice(action.key) * 0.35));
+      earn(state, bonus);
+      return { message: `已将亲手制作的「${RECIPE[parseDishKey(action.key).recipe].name}」打包成暖心食盒分享给好友 ${friendName}（附赠伴手礼回馈 +${bonus} 噗灵）`, key: action.key, friendName, coins: bonus };
+    }
+    case 'claimFriendDish': {
+      const parsed = parseDishKey(action.key);
+      if (!parsed) throw new Error('料理礼盒无效');
+      add(h.dishes, action.key, 1);
+      return { message: `收下了好友分享的「${RECIPE[parsed.recipe].name}」，已放入你的家园小冰箱！`, key: action.key };
     }
     case 'teaStart': {
       if (h.tea) throw new Error('先完成或取消这场茶会');
@@ -772,4 +927,10 @@ export function validateHomesteadState(state) {
   const errors = validateHomestead(state.homestead);
   if (!errors.length && state.homestead.tea && state.homestead.tea.guests.some(id => !known(state, id))) errors.push('tea.guests: 尚未认识的来客');
   return errors;
+}
+
+const HOMESTEAD = Object.assign(performHomestead, { QUALITY_TIERS, rollHarvestQuality, ARTISAN_GOODS, calcArtisanAging, shareDishWithFriend, claimFriendDish });
+HOMESTEAD.HOMESTEAD = HOMESTEAD;
+for (const fn of [createHomestead, ensureHomestead, getHomesteadOrder, getHomesteadOrders, dishPrice, recipeCost, validateHomestead, validateHomesteadState]) {
+  Object.assign(fn, { QUALITY_TIERS, rollHarvestQuality, ARTISAN_GOODS, calcArtisanAging, shareDishWithFriend, claimFriendDish, HOMESTEAD });
 }

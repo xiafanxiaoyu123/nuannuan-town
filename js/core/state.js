@@ -1,9 +1,9 @@
 // 存档与经济系统
 import { Emitter } from './util.js';
-import { DEFAULT_OUTFIT, CLOTHES, CLOTH, CROP, DECO, HOUSES, QUESTS, SHOPS, STYLES, YARDS, ACHS } from '../data.js';
+import { DEFAULT_OUTFIT, CLOTHES, CLOTH, CROP, DECO, HOUSES, QUESTS, SYSTEM_GUIDES, SHOPS, STYLES, YARDS, ACHS } from '../data.js';
 import { RESIDENTS as NPCS } from '../live/people.js';
 import { outfitFx, cropFestivalBonusForDay } from '../shared/effect-rules.js';
-import { parseSaveFile, validateSaveData, SAVE_FILE_FORMAT, SAVE_FILE_VERSION, MAX_SAVE_BYTES } from './save-format.js';
+import { parseSaveFile, validateSaveData, SAVE_FILE_FORMAT, TRIAL_FILE_FORMAT, SAVE_FILE_VERSION, MAX_SAVE_BYTES } from './save-format.js';
 import { PAID_PHOTO_POSE_IDS } from '../live/photo-poses.js';
 import { normalizeMomoCloak, normalizeMomoOwned } from '../models/momo-cloaks.js';
 import { normalizeGraphicsSettings } from './graphics-settings.js';
@@ -13,10 +13,22 @@ import { LOCAL_PLAY } from './local-play-mode.js';
 import { prepareLocalPlaySave } from './local-play-save.js';
 import { createPlayerDefaults, createStartingPlot as plotAt } from '../shared/player-defaults.js';
 import { ROOM_SETS } from '../shared/home-themes.js';
+import { roomPlacements, roomSetActive, trackedRoomSet } from '../shared/room-resonance.js';
 import { prepareCompatibleSave } from '../shared/save-compat.js';
-import { createHomestead, migrateHomestead, validateHomesteadState } from '../shared/homestead.js';
+import { createHomestead, migrateHomestead, validateHomesteadState, parseDishKey } from '../shared/homestead.js';
 import { createCafeSpecials, validateCafeSpecials } from '../shared/cafe-specials.js';
 import { createLifeDiscoveries, validateLifeDiscoveries } from '../shared/life-discoveries.js';
+import { postArchiveError } from '../shared/town-post.js';
+import { bandArchiveError } from '../shared/band-music.js';
+import { aquariumArchiveError } from '../shared/aquarium.js';
+import { coastArchiveError } from '../shared/coast-sketches.js';
+import { recordedProgress, medalArchiveError } from '../shared/achievement-progress.js';
+import { totalShifts } from '../shared/shift-progress.js';
+import { achievementGrant } from '../shared/achievement-rewards.js';
+import { cornerArchiveError } from '../shared/resident-corners.js';
+import { OPEN_LESSONS, guidedLesson, existingLessonCredit, journeyArchiveError, lessonKey, lessonDone, stationProgress } from '../shared/town-journey.js';
+import { normalizeDyeState, COLOR_NAMES, DYE_MODES, PATTERNS, THUMB, CLOTH_LIMIT, hash32 } from '../shared/dye.js';
+import { normalizeParkState } from '../shared/seaside-park.js';
 import { diagnostics } from '../devtools/diagnostics.js';
 export { MAX_SAVE_BYTES } from './save-format.js';
 
@@ -24,6 +36,7 @@ export { MAX_SAVE_BYTES } from './save-format.js';
 const slot = new URLSearchParams(location.search).get('slot');
 const ORIGINAL_KEY = 'nikki-block-town-save-v1' + (slot ? ':' + slot : '');
 const KEY = LOCAL_PLAY ? ORIGINAL_KEY + ':local-free-play-v1' : ORIGINAL_KEY;
+export function getSaveScope() { return KEY; }
 export const bus = new Emitter();
 // 仅本机持久化的同步祖先，与主档写入同一个键，防止两个窗口串用基线。
 const CLOUD_BASE_FIELD = '__nikkiCloudBaseV1';
@@ -36,9 +49,6 @@ export function setCloudSaveBase(base) {
 }
 
 function fresh() {
-
-
-
   return prepareLocalPlaySave({ ...createPlayerDefaults(), cafeSpecials: createCafeSpecials(), lifeDiscoveries: createLifeDiscoveries() });
 }
 
@@ -224,6 +234,20 @@ function migrateBuildHeight(next, original) {
 // 无副作用迁移：导入预览和正常启动使用同一套规则，预览不会改当前存档。
 function migrateSave(d) {
   d = prepareCompatibleSave(d);
+  const postError = postArchiveError(d);
+  if (postError) throw new Error('花愿邮局存档无效：' + postError);
+  const cornerError = cornerArchiveError(d);
+  if (cornerError) throw new Error('街坊橱窗存档无效：' + cornerError);
+  const journeyError = journeyArchiveError(d);
+  if (journeyError) throw new Error('小镇旅程存档无效：' + journeyError);
+  const scoreError = bandArchiveError(d);
+  if (scoreError) throw new Error('花愿音乐台存档无效：' + scoreError);
+  const aquariumError = aquariumArchiveError(d);
+  if (aquariumError) throw new Error('潮汐水馆存档无效：' + aquariumError);
+  const coastError = coastArchiveError(d);
+  if (coastError) throw new Error('两岸手绘册存档无效：' + coastError);
+  const medalError = medalArchiveError(d);
+  if (medalError) throw new Error('成就佩戴记录无效：' + medalError);
   const cafeErrors = validateCafeSpecials(d);
   if (cafeErrors.length) throw new Error('咖啡屋存档无效：' + cafeErrors[0]);
   const discoveryErrors = validateLifeDiscoveries(d);
@@ -284,6 +308,7 @@ function migrateSave(d) {
   // 上次是在店里直接关掉游戏的：把上班前那身换回来
   if (next.workPrev) { for (const k of Object.keys(f.outfit)) if (CLOTH[next.workPrev[k]] && next.owned.includes(next.workPrev[k])) next.outfit[k] = next.workPrev[k]; next.workPrev = null; }
   next.live = { ...f.live, ...(next.live || {}) };
+  next.live.aquarium = { ...f.live.aquarium, ...next.live.aquarium };
   for (const k of ['sign', 'book', 'project', 'visit', 'story', 'storyClaimed', 'residents', 'canon', 'fun', 'granted', 'photo', 'nonoy']) next.live[k] = { ...f.live[k], ...(next.live[k] || {}) };
   for (const k of Object.keys(f.live.book)) next.live.book[k] = next.live.book[k] || {};
   next.live.daily = Array.isArray(next.live.daily) ? next.live.daily.map((t) => ({ base: 0, prog: 0, claimed: false, ...t })) : [];
@@ -304,7 +329,7 @@ function migrateSave(d) {
   // 老存档里可能已经打过很多次工：把能从现有数据推出来的统计补上，成就静默结算一次
   if (!d.ach) {
     const st = next.stats;
-    st.plays = st.plays || Object.values(next.shops).reduce((n, x) => n + (x.plays || 0), 0);
+    st.plays = st.plays || totalShifts(next);
     for (const a of ACHS) if (!next.ach[a.id] && getStat(a.stat, next) >= a.need) next.ach[a.id] = 1;
   }
   migrateBuildIsland(next, d);
@@ -313,6 +338,22 @@ function migrateSave(d) {
   next.homestead = d.homestead ?? createHomestead(d, Number.isSafeInteger(d.savedAt) && d.savedAt >= 0 ? d.savedAt : 0);
   next.cafeSpecials = d.cafeSpecials ?? createCafeSpecials();
   next.lifeDiscoveries = d.lifeDiscoveries ?? createLifeDiscoveries();
+  // 奇想染坊：只存统计与 16×12 色号缩略，旧档没有就补一份空记录。
+  next.dye = normalizeDyeState(d.dye);
+  // 星梦海湾游乐园：奖券与各设施纪录，旧档补空记录。
+  next.park = normalizeParkState(d.park);
+  if (next.lastPos !== undefined) {
+    const lp = next.lastPos;
+    if (lp && typeof lp === 'object' && !Array.isArray(lp) && ['town', 'home', 'house', 'build', 'park'].includes(lp.zone) && Number.isFinite(lp.x) && Number.isFinite(lp.z)) {
+      next.lastPos = {
+        zone: lp.zone,
+        x: Math.max(-2000, Math.min(2000, Math.round(lp.x * 100) / 100)),
+        y: Number.isFinite(lp.y) ? Math.max(-50, Math.min(200, Math.round(lp.y * 100) / 100)) : 0,
+        z: Math.max(-2000, Math.min(2000, Math.round(lp.z * 100) / 100)),
+        ry: Number.isFinite(lp.ry) ? Math.max(-12, Math.min(12, Math.round(lp.ry * 100) / 100)) : 0,
+      };
+    } else delete next.lastPos;
+  }
   migrateHomestead(next, Number.isSafeInteger(d.savedAt) && d.savedAt >= 0 ? d.savedAt : 0);
   return prepareLocalPlaySave(next);
 }
@@ -340,6 +381,7 @@ export function load() {
 // 云同步使用的纯数据快照。这里沿用本地导入的迁移与校验规则，避免云端回来的旧档
 // 绕过现有兼容逻辑；返回深拷贝，调用方修改它不会碰到正在运行的游戏状态。
 export function serializeState() {
+  if (!globalThis.__nuannuanDecorTransaction && !visitLocked()) bus.emit('beforeSave', S);
   const data = JSON.parse(JSON.stringify(S));
   return validateSaveData(data);
 }
@@ -354,6 +396,7 @@ export function normalizeSaveData(data) {
 }
 
 export function replaceSaveData(data, base = null) {
+  assertSaveWritable();
   const next = normalizeSaveData(data);
   // 先持久化，写入失败时继续使用旧状态，不能刷新后丢失已经选择的进度。
   try { localStorage.setItem(KEY, localSaveText(next, base)); }
@@ -371,10 +414,19 @@ let saveTimer = 0;
 export function saveDiagnostics() {
   return { mode: LOCAL_PLAY ? 'local-play' : 'normal', slot: slot ? 'isolated' : 'default', pending: !!saveTimer };
 }
+// 联机做客期间的存档闸：客人身上是主人的影子世界，任何写入都会污染自己的档。
+// 计数式开关，进入做客 +1、退出 -1；恢复由 localStorage 备份负责（visit-session.js）。
+let visitLock = 0;
+export function setVisitLock(on) { visitLock = Math.max(0, visitLock + (on ? 1 : -1)); }
+export function visitLocked() { return visitLock > 0; }
+export function assertSaveWritable() {
+  if (visitLocked()) throw Object.assign(new Error('请先结束做客，再同步、导入或替换存档'), { code: 'VISIT_IN_PROGRESS' });
+}
 export function save() {
   // 装修中的家具购买尚未结算；暂不把临时布局写入存档，避免关闭页面绕过最终扣款。
   // DecorSys 在完成/离开装修时清除该标记后会显式保存一次。
   if (globalThis.__nuannuanDecorTransaction) { diagnostics.saved('deferred'); return; }
+  if (visitLocked()) { diagnostics.saved('deferred'); return; }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(flushSave, 200);
 }
@@ -383,29 +435,37 @@ export function flushSave() {
   clearTimeout(saveTimer);
   saveTimer = 0;
   if (globalThis.__nuannuanDecorTransaction) { diagnostics.saved('deferred'); return false; }
+  if (visitLocked()) { diagnostics.saved('deferred'); return false; }
+  bus.emit('beforeSave', S);
   try {
     const raw = localSaveText(S);
     localStorage.setItem(KEY, raw);
     diagnostics.saved('saved', raw);
     return true;
-  } catch (e) { diagnostics.saved('error'); return false; }
+  } catch (e) {
+    diagnostics.saved('error');
+    bus.emit('saveFailed', e);
+    return false;
+  }
 }
 // 自动存档：除了平时随手存的那一份，每 5 分钟另存一份备份，存档坏了或想反悔时可以读回来
 const BAK = KEY + ':bak';
 export function autosave() {
-  if (globalThis.__nuannuanDecorTransaction) return false;
+  if (globalThis.__nuannuanDecorTransaction || visitLocked()) return false;
+  bus.emit('beforeSave', S);
   try {
     S.savedAt = Date.now();
     const raw = localSaveText(S);
     localStorage.setItem(KEY, raw);
     localStorage.setItem(BAK, raw);
     return true;
-  } catch (e) { return false; }
+  } catch (e) { bus.emit('saveFailed', e); return false; }
 }
 export function backupInfo() {
   try { const d = JSON.parse(localStorage.getItem(BAK) || 'null'); return d ? { at: d.savedAt || 0, coins: d.coins } : null; } catch (e) { return null; }
 }
 export function restoreBackup() {
+  if (visitLocked()) return false;
   const previous = S, previousBase = cloudSaveBase;
   let previousRaw;
   try {
@@ -423,32 +483,68 @@ export function restoreBackup() {
   } catch (e) { S = previous; cloudSaveBase = previousBase; return false; }
 }
 
+// 对比结果不携带作品名、参与者、房间记录或原缩略图。
+function clothSummary(cloth) {
+  if (typeof cloth?.thumb !== 'string' || cloth.thumb.length !== THUMB.cols * THUMB.rows || !/^[0-8]+$/.test(cloth.thumb)) return null;
+  const colors = Array(COLOR_NAMES.length).fill(0);
+  for (const cell of cloth.thumb) if (cell !== '0') colors[cell]++;
+  const color = COLOR_NAMES[colors.indexOf(Math.max(...colors))];
+  const pattern = typeof cloth.pattern === 'string' && Object.hasOwn(PATTERNS, cloth.pattern) && PATTERNS[cloth.pattern].name;
+  const mode = typeof cloth.mode === 'string' && Object.hasOwn(DYE_MODES, cloth.mode) && DYE_MODES[cloth.mode];
+  const label = [pattern || mode || '染色布', color, cloth.kind === 'copy' && '副本',
+    cloth.observed === true && '观摩样布', cloth.gifted === true && '已交委托'].filter(Boolean).join('·');
+  // 同一玩法与主色也可能是两件作品。短标记仅用于本机比对，不写回进度。
+  let mark = 0;
+  const identity = JSON.stringify([typeof cloth.id === 'string' && cloth.id.slice(0, 64),
+    typeof cloth.round === 'string' && cloth.round.slice(0, 80), Number.isFinite(cloth.at) && cloth.at, cloth.thumb]);
+  for (let i = 0; i < identity.length; i++) mark = hash32(mark ^ identity.charCodeAt(i));
+  return { label, mark };
+}
+
+export function comparisonInventory(data) {
+  const dishes = {};
+  let dishCount = 0;
+  for (const [key, count] of Object.entries(data?.homestead?.dishes || {})) {
+    if (!Number.isSafeInteger(count) || count <= 0 || !parseDishKey(key)) continue;
+    dishes[key] = count;
+    dishCount += count;
+  }
+  const { plays, clothsList } = data?.dye || {};
+  const dyePlays = Number.isSafeInteger(plays) && plays > 0 ? plays : 0;
+  const cloths = Array.isArray(clothsList) ? clothsList.slice(0, CLOTH_LIMIT).map(clothSummary).filter(Boolean) : [];
+  return { dishes, dishCount, dyePlays, clothCount: cloths.length, cloths };
+}
+
 // 文件迁移的恢复点独立于五分钟备份；自动保存不会覆盖它。
 const BEFORE_IMPORT = KEY + ':before-import';
+const parseTransfer = text => parseSaveFile(text, { allowTrial: LOCAL_PLAY });
 const saveSummary = (data) => ({
+  ...comparisonInventory(data),
   coins: data.coins, gday: data.gday || 0, house: data.house, yardLv: data.yardLv,
   shops: Object.fromEntries(Object.entries(data.shops).map(([id, s]) => [id, { lv: s.lv, stage: s.stage || 0, plays: s.plays || 0 }])),
 });
 export function exportSaveFile(now = Date.now()) {
+  assertSaveWritable();
   const data = serializeState();
   const at = new Date(now), pad = (n) => String(n).padStart(2, '0');
   const stamp = `${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}_${pad(at.getHours())}-${pad(at.getMinutes())}-${pad(at.getSeconds())}`;
-  const file = { format: SAVE_FILE_FORMAT, formatVersion: SAVE_FILE_VERSION, exportedAt: at.toISOString(), data };
+  const file = { format: LOCAL_PLAY ? TRIAL_FILE_FORMAT : SAVE_FILE_FORMAT, formatVersion: SAVE_FILE_VERSION, exportedAt: at.toISOString(), data };
   let text = JSON.stringify(file, null, 2);
   // 长期进度较多时去掉缩进，保证自己导出的文件也满足导入大小限制。
   if (new TextEncoder().encode(text).byteLength > MAX_SAVE_BYTES) text = JSON.stringify(file);
   if (new TextEncoder().encode(text).byteLength > MAX_SAVE_BYTES) throw new Error('当前存档超过 2 MB，暂时无法导出为可迁移文件。');
   // 纯文本承载 JSON，避免手机端把存档当作网页/脚本文件处理；旧 .json 文件仍由 parseSaveFile 兼容。
-  return { filename: `暖暖小镇-存档-${stamp}.txt`, text };
+  return { filename: `暖暖小镇-${LOCAL_PLAY ? '自由试玩' : '存档'}-${stamp}.txt`, text };
 }
 export function previewSaveImport(text) {
-  const parsed = parseSaveFile(text), data = validateSaveData(migrateSave(parsed.data));
+  const parsed = parseTransfer(text), data = validateSaveData(migrateSave(parsed.data));
   return { summary: saveSummary(data), exportedAt: parsed.exportedAt, oldVersion: parsed.oldVersion, migrated: parsed.oldVersion < data.v };
 }
 export function importSaveFile(text) {
   try {
+    assertSaveWritable();
     // 再次解析，提交不相信可被外部改写的预览对象；此时仍未触碰 S 或存储。
-    const data = validateSaveData(migrateSave(parseSaveFile(text).data));
+    const data = validateSaveData(migrateSave(parseTransfer(text).data));
     const incoming = JSON.stringify(data);
     const previousRecovery = localStorage.getItem(BEFORE_IMPORT);
     // 使用同一导出校验，避免当前档过大/异常时留下无法恢复的“恢复点”。
@@ -466,22 +562,23 @@ export function importSaveFile(text) {
     S = data; // 同步切换，紧接着 reload 的 pagehide 不会把导入前内存写回去。
     return { ok: true, summary: saveSummary(data) };
   } catch (error) {
-    return { ok: false, error: error?.name === 'QuotaExceededError' ? '设备存储空间不足，导入未完成，当前进度未改变。请先导出留存后再清理空间。' : `导入未完成，当前进度未改变。${error.message || '请检查文件或设备存储权限。'}` };
+    return { ok: false, error: error?.name === 'QuotaExceededError' ? '设备存储空间不足，导入未完成，当前进度未改变。请先导出留存后再清理空间。' : `导入未完成，当前进度未改变。${error?.message || '请检查文件或设备存储权限。'}` };
   }
 }
 export function importRecoveryInfo() {
   try {
     const raw = localStorage.getItem(BEFORE_IMPORT);
     if (!raw) return null;
-    const parsed = parseSaveFile(raw), data = validateSaveData(migrateSave(parsed.data));
+    const parsed = parseTransfer(raw), data = validateSaveData(migrateSave(parsed.data));
     return { ...saveSummary(data), at: parsed.exportedAt };
   } catch { return { invalid: true }; }
 }
 export function restoreBeforeImport() {
   try {
+    assertSaveWritable();
     const raw = localStorage.getItem(BEFORE_IMPORT);
     if (!raw) return { ok: false, error: '还没有导入前恢复点。' };
-    const data = validateSaveData(migrateSave(parseSaveFile(raw).data));
+    const data = validateSaveData(migrateSave(parseTransfer(raw).data));
     localStorage.setItem(KEY, JSON.stringify(data));
     clearTimeout(saveTimer); saveTimer = 0;
     cloudSaveBase = null;
@@ -490,6 +587,7 @@ export function restoreBeforeImport() {
   } catch (error) { return { ok: false, error: `恢复未完成，当前进度未改变。${error.message || '请检查设备存储权限。'}` }; }
 }
 export function resetSave() {
+  assertSaveWritable();
   clearTimeout(saveTimer);
   saveTimer = 0;
   try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
@@ -523,32 +621,35 @@ export function spend(n) {
 }
 
 export function activeRoomSets(state = S) {
-  const inIds = new Set([...(state.placedIn || []), ...(state.buildPlaced || [])].map((p) => p.id));
-  return ROOM_SETS.filter((set) => set.items.every((id) => inIds.has(id)));
+  const placed = roomPlacements(state);
+  return ROOM_SETS.filter(set => roomSetActive(set, placed));
 }
 
 export function beauty(state = S) {
-  let b = HOUSES[state.house - 1].beauty + YARDS[(state.yardLv || 1) - 1].beauty;
-  for (const p of state.placed) b += DECO[p.id].beauty;
-  for (const p of state.placedIn || []) b += DECO[p.id].beauty;
-  for (const p of state.buildPlaced || []) b += DECO[p.id].beauty;
+  let b = (HOUSES[state.house - 1]?.beauty || 0) + (YARDS[(state.yardLv || 1) - 1]?.beauty || 0);
+  for (const p of state.placed || []) b += DECO[p.id]?.beauty || 0;
+  for (const p of state.placedIn || []) b += DECO[p.id]?.beauty || 0;
+  for (const p of state.buildPlaced || []) b += DECO[p.id]?.beauty || 0;
   for (const set of activeRoomSets(state)) b += set.bonus;
   return b;
 }
 
 export function getStat(key, state = S) {
   if (key === 'beauty') return beauty(state);
-  if (key === 'wardrobe') return state.owned.filter((id) => CLOTH[id].price > 0).length + 3;
+  if (key === 'wardrobe') return state.owned.filter((id) => CLOTH[id]?.price > 0 || CLOTH[id]?.only).length + 3;
   if (key === 'house') return state.house;
   if (key === 'yard') return state.yardLv || 1;
-  if (key === 'quest') return state.quest;
+  if (key === 'quest') return stationProgress(state).count;
   if (key === 'req_people') return NPCS.filter((n) => state.req && state.req[n.id] && state.req[n.id].done > 0).length;
   if (key === 'met') return NPCS.filter((n) => state.npc[n.id] && state.npc[n.id].t > 0).length;
   if (key === 'friends') return NPCS.filter((n) => state.npc[n.id] && state.npc[n.id].t >= FRIEND_AT).length;
   if (key === 'shopmax') return Object.values(state.shops).filter((x) => x.lv >= 5).length;
-  if (key === 'shops_played') return Object.values(state.shops).filter((x) => x.plays > 0).length;
-  if (key === 'shops_star3') return Object.keys(state.shops).filter((id) => state.stats['star3_' + id]).length;
-  return state.stats[key] || 0;
+  // 奇想染坊：最佳占比与布料收藏直接看独立记录，不重复累加进 stats
+  if (key === 'dye_best') return state.dye?.bestArea || 0;
+  if (key === 'dye_cloths') return state.dye?.clothsList?.filter(c => !c.observed).length || 0;
+  // 面包房工地：出过一次资（进入下一期或本期已付款）即算
+  if (key === 'project_funded') return (state.live?.project?.phase || 0) > 0 || (state.live?.project?.paid || 0) > 0 ? 1 : 0;
+  return recordedProgress(key, state);
 }
 export const FRIEND_AT = 8; // 和一位居民聊满这么多次就成为好朋友
 export function stat(key, inc = 1) {
@@ -567,47 +668,131 @@ export function checkAch(silent) {
     if (!silent) bus.emit('ach', a);
   }
 }
-export const achPending = () => ACHS.filter((a) => S.ach[a.id] === 1).length;
+// 拼图、音乐和厨房等通过各自的存档事务结算，没有单独的 stat 事件。
+export function achievementState(a, state = S) {
+  return state.ach?.[a.id] || (getStat(a.stat,state)>=a.need ? 1 : 0);
+}
+export const achPending = () => ACHS.filter(a => achievementState(a)===1).length;
 export const achReward = (a) => Math.round(a.reward * (1 + outfitFx(S.outfit, 'star')));
-export const shopUpgradePrice = (id) => Math.round((SHOPS[id].upgrade[S.shops[id].lv - 1] || 0) * (1 - outfitFx(S.outfit, 'charge')));
-export const cropSellPrice = (id, hot) => Math.round(CROP[id].sell * (hot ? 1.5 : 1) * (1 + outfitFx(S.outfit, 'dust')) * (1 + cropFestivalBonusForDay(S.gday || 0)));
+export const shopUpgradePrice = (id) => Math.round((SHOPS[id]?.upgrade?.[S.shops?.[id]?.lv - 1] || 0) * (1 - outfitFx(S.outfit, 'charge')));
+export const cropSellPrice = (id, hot) => Math.round((CROP[id]?.sell || 0) * (hot ? 1.5 : 1) * (1 + outfitFx(S.outfit, 'dust')) * (1 + cropFestivalBonusForDay(S.gday || 0)));
 // 巨大作物是种植稀有掉落：回收价固定为对应普通作物售价的 20 倍，
 // 不走家具半价公式，避免仓库摆件价格和收获价值不一致。
 export const decorSellPrice = (id) => {
   const d = DECO[id];
   if (d?.giantCrop) return Math.round((CROP[d.cropId]?.sell || 0) * 20);
-  return Math.round(d.price / 2 * (1 + outfitFx(S.outfit, 'dust')));
+  return Math.round((d?.price || 0) / 2 * (1 + outfitFx(S.outfit, 'dust')));
 };
 export function claimAch(id) {
-  const a = ACHS.find((x) => x.id === id);
-  if (!a || S.ach[id] !== 1) return 0;
-  S.ach[id] = 2;
-  const reward = achReward(a);
-  addCoins(reward, 'ach');
-  save();
-  return reward;
+  return claimAchievements([id]).amount || 0;
+}
+
+export function claimAchievements(ids, source = S) {
+  if (source!==S || visitLocked() || globalThis.__nuannuanDecorTransaction) return { error:'回到自己的小镇后再领取。' };
+  const requested = new Set(ids);
+  const awards = ACHS.filter(a => requested.has(a.id) && achievementState(a)===1);
+  if (!awards.length || awards.length!==requested.size) return { error:'可领取的奖励有变化，请重新查看。' };
+  const grant = achievementGrant(source,awards,achReward);
+  if (!grant) return { error:'奖励数值异常，没有领取。' };
+  const { patch,amount,gifts } = grant;
+  const before = Object.fromEntries(Object.keys(patch).map(key=>[key,source[key]]));
+  Object.assign(source,patch);
+  let saved=false;
+  try { checkAch(true); saved=flushSave(); }
+  finally { if (!saved) Object.assign(source,before); }
+  if (!saved) return { error:'奖励尚未领取。请检查存储空间后重试。' };
+  bus.emit('coins',source.coins,amount,'ach');
+  if (patch.decor && S===source) bus.emit('decorChanged');
+  if (patch.owned && S===source) bus.emit('collection');
+  for (const a of ACHS) if (S===source && !before.ach[a.id] && source.ach[a.id]===1) bus.emit('ach',a);
+  return { amount,gifts,count:awards.length };
+}
+
+export function wearTownMedal(id, source = S) {
+  if (source!==S || visitLocked() || globalThis.__nuannuanDecorTransaction) return false;
+  const settings = source.settings;
+  const next = { ...settings,townMedal:id };
+  if (typeof id!=='string' || medalArchiveError({ settings:next, ach:source.ach })) return false;
+  const previous = settings.townMedal;
+  settings.townMedal = id;
+  if (!flushSave()) {
+    if (previous === undefined) delete settings.townMedal;
+    else settings.townMedal = previous;
+    return false;
+  }
+  bus.emit('townMedal',id);
+  return true;
 }
 export function currentQuest() {
-  const q = QUESTS[S.quest];
+  const q = guidedLesson(S);
   if (!q) return null;
   return { ...q, cur: Math.min(q.need, getStat(q.stat)) };
 }
-export function checkQuest() {
-  let guard = 0;
-  while (guard++ < 20) {
-    const q = QUESTS[S.quest];
-    if (!q || getStat(q.stat) < q.need) break;
+// 当前追踪的新玩法引导：主线已到门槛、还没完成的第一条
+export function currentGuide(state = S) {
+  const active = item => state.quest >= item.after && !state.stats[lessonKey(item.id)];
+  const selected = SYSTEM_GUIDES.find(item => state.settings?.track === 'encore:' + item.id && active(item));
+  const g = selected || SYSTEM_GUIDES.find(active);
+  return g ? { ...g, cur: Math.min(g.need, getStat(g.stat, state)), index: SYSTEM_GUIDES.indexOf(g) } : null;
+}
+function finishLesson(index) {
+  if (index > S.quest) {
+    S.stats[lessonKey(QUESTS[index].id)] = 1;
+    return;
+  }
+  S.quest++;
+  // 在发出同步事件前收拢已付站点，事件中的自动保存也只会读到一个完整结果。
+  while (S.quest < OPEN_LESSONS && lessonDone(S, S.quest)) {
+    delete S.stats[lessonKey(QUESTS[S.quest].id)];
     S.quest++;
-    bus.emit('questDone', q);
+  }
+}
+
+export function checkQuest() {
+  if (visitLocked() || globalThis.__nuannuanDecorTransaction || !Number.isSafeInteger(S.quest) || S.quest < 0) return;
+  const source = S;
+  for (let index = S.quest; index < QUESTS.length; index++) {
+    if (source !== S || (index >= OPEN_LESSONS && index > S.quest)) break;
+    const q = QUESTS[index];
+    if (!q || lessonDone(S, index)) continue;
+    const needAction = getStat(q.stat) < q.need;
+    const credit = needAction ? existingLessonCredit(S, q) : '';
+    if (needAction && !credit) continue;
+    finishLesson(index);
+    bus.emit('questDone', credit ? { ...q, text: credit } : q);
+    if (source !== S) return;
     addCoins(q.reward, 'quest');
+  }
+  if (source !== S) return;
+  // 引导只按顺序追踪，但玩家先自己玩到的也照发，避免回头补做
+  for (const g of SYSTEM_GUIDES) {
+    if (S.quest < g.after || S.stats['guide_' + g.id] || getStat(g.stat) < g.need) continue;
+    S.stats['guide_' + g.id] = 1;
+    bus.emit('questDone', g);
+    if (source !== S) return;
+    addCoins(g.reward, 'quest');
+    if (source !== S) return;
   }
   bus.emit('quest', currentQuest());
 }
+bus.on('collection', checkQuest);
+// 家具统计可能在装修事务内合并多次，退出时才能据最终美化度发放花灯奖励。
+bus.on('decorMode', active => {
+  if (active || visitLocked() || globalThis.__nuannuanDecorTransaction) return;
+  const set = trackedRoomSet(S);
+  if (set && roomSetActive(set, roomPlacements(S))) {
+    S.settings.track = '';
+    bus.emit('roomSetReady', set);
+  }
+  checkQuest();
+});
+bus.on('liveProject', checkQuest);
+bus.on('npcMet', checkQuest);
 
 // 穿搭加成：每件与店铺风格相符的服饰 +6%
 export function styleBonus(shopId, outfit = S.outfit) {
-  const style = SHOPS[shopId].style;
+  const style = SHOPS[shopId]?.style || (shopId === 'bistro' ? 'cool' : 'sweet');
   let n = 0;
-  for (const id of Object.values(outfit)) if (CLOTH[id] && CLOTH[id].style === style) n++;
-  return { n, pct: n * 6, style: STYLES[style] };
+  for (const id of Object.values(outfit || {})) if (CLOTH[id] && CLOTH[id].style === style) n++;
+  return { n, pct: n * 6, style: STYLES[style] || STYLES.sweet };
 }

@@ -2,6 +2,14 @@
 import { CLOTHES, CLOTH, DECO, CROP, FRUIT, FLOOR, HOUSES, YARDS, SHOP_MAX_LV, MAX_STAGE } from '../data.js';
 import { BEAUTY_REWARDS, PROJECT } from '../live/data.js';
 import { DAILY_TASK_COUNT, dailyDefinition, dailyProgressIsInteger } from '../shared/daily.js';
+import { postArchiveError } from '../shared/town-post.js';
+import { bandArchiveError } from '../shared/band-music.js';
+import { aquariumArchiveError } from '../shared/aquarium.js';
+import { coastArchiveError } from '../shared/coast-sketches.js';
+import { medalArchiveError } from '../shared/achievement-progress.js';
+import { cornerArchiveError } from '../shared/resident-corners.js';
+import { journeyArchiveError } from '../shared/town-journey.js';
+import { shopStageReview } from '../shared/shops.js';
 import { createRecordRules } from '../live/canon-record.js';
 import { housePlan } from '../world/house-plan.js';
 import { isYardStructure, MAX_YARD_LEVEL, validateYardLayout, buildInteriorChecker } from '../world/yard-building.js';
@@ -9,7 +17,7 @@ import { HOME_LOT } from '../shared/world.js';
 import { BUILD_LOT } from '../world/build-constants.js';
 import { PAID_PHOTO_POSE_IDS } from '../live/photo-poses.js';
 import { MOMO_CLOAK_IDS } from '../models/momo-cloaks.js';
-import { prepareCompatibleSave, photoThemeIndex } from '../shared/save-compat.js';
+import { hasLegacyTrialGrants, prepareCompatibleSave, photoThemeIndex } from '../shared/save-compat.js';
 import { FORTUNE_LEVELS } from '../shared/momo-fortune.js';
 import { validateHomesteadState } from '../shared/homestead.js';
 import { validateCafeSpecials } from '../shared/cafe-specials.js';
@@ -17,11 +25,16 @@ import { validateLifeDiscoveries } from '../shared/life-discoveries.js';
 import { performanceMetadataError } from '../shared/resident-performance.js';
 import { fieldPlanError, fieldNotesError } from '../shared/resident-fieldwork.js';
 import { fishingJournalError, fishingNotesError } from '../shared/fishing-journal.js';
+import { validateDyeState, FABRIC_DECOR_IDS } from '../shared/dye.js';
+import { validateParkState } from '../shared/seaside-park.js';
+import { CRAFT_EGGS, validateCraftState } from '../shared/craft-mats.js';
 
 export const SAVE_FILE_FORMAT = 'nikki-block-town-save';
+// 试玩仅在文件外层区分。老版普通客户端会按未知类型拒绝，存档正文和云端契约保持原样。
+export const TRIAL_FILE_FORMAT = SAVE_FILE_FORMAT + '-local-free-play';
 export const SAVE_FILE_VERSION = 1;
 export const MAX_SAVE_BYTES = 2 * 1024 * 1024;
-const SHOP_IDS = ['cafe', 'flower', 'tailor', 'fish', 'bakery'];
+const SHOP_IDS = ['cafe', 'flower', 'tailor', 'fish', 'bakery', 'bistro'];
 const plain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const fail = (at, why) => { throw new Error(`存档中的 ${at} ${why}`); };
 const obj = (v, at) => { if (!plain(v)) fail(at, '应为记录对象'); return v; };
@@ -38,7 +51,7 @@ const outfit = (v, at) => { for (const [k, id] of Object.entries(obj(v, at))) { 
 
 function jsonTree(value) {
   let count = 0, archiveCount = 0;
-  const saveRoot = value?.format === SAVE_FILE_FORMAT ? value.data : value;
+  const saveRoot = value?.format === SAVE_FILE_FORMAT || value?.format === TRIAL_FILE_FORMAT ? value.data : value;
   const walk = (v, depth, archived = false) => {
     // 完整原楼与回仓清单是只读恢复资料，不能挤占原本合法的活动存档预算。
     // 归档单独设有限预算；深度、危险字段及文件整体 2 MB 上限仍然照常检查。
@@ -96,6 +109,8 @@ function placements(v, at, legacy = false, interior = housePlan(1), allowLegacyB
     optional(p, 'swatch', (value, key) => num(value, key, 0, 10), a + '.swatch');
     optional(p, 'flower', (value, key) => str(value, key, 40), a + '.flower');
     optional(p, 'photo', (value, key) => { if (photoThemeIndex(value) < 0) fail(key, '画作主题无效'); }, a + '.photo');
+    optional(p,'fabric',(value,key)=>{if(!FABRIC_DECOR_IDS.includes(p.id)||typeof value!=='string'||!/^[0-8]{192}$/.test(value))fail(key,'布料印花无效');},a+'.fabric');
+    optional(p,'fabricName',(value,key)=>str(value,key,40),a+'.fabricName');
     if (!legacy && bounds) { const [w, d] = DECO[p.id].size, rotated = (p.rot || 0) % 2; if (p.gx + (rotated ? d : w) > bounds[0] || p.gz + (rotated ? w : d) > bounds[1]) fail(a, '家具超出区域边界'); }
   });
   if (!legacy && yard && allowLegacyBuilding && v.some(p => isYardStructure(p.id) || (p.level ?? 0) !== 0)) legacyYardSupport(v, at);
@@ -163,6 +178,10 @@ function layouts(v, interior, allowLegacyBuilding = false, allowLegacyHeight = f
     str(s.name, a + '.name', 20); placements(s.placed, a + '.placed', false, interior, allowLegacyBuilding, allowLegacyHeight, zone === 'build' ? heightRepairFor(i) : null); floors(s.floor, a + '.floor', false, interior);
     optional(s, 'walls', (value, key) => walls(value, key, zone === 'house' ? interior : housePlan(1)), a + '.walls');
   });
+}
+
+function validateShiftReview(review, at) {
+  if (!shopStageReview(review)) fail(at, '营业记录需要有效关卡、得分和递增的三档星级目标');
 }
 
 function validateLive(l, interior) {
@@ -261,7 +280,29 @@ export function validateSaveData(d, options = {}) {
   optional(d, 'seed', (v, a) => { if (!CROP[v] || FRUIT[v]) fail(a, '当前种子无效'); });
   optional(d, 'sapling', (v, a) => { if (!FRUIT[v]) fail(a, '当前果树无效'); });
   fields(d, ['started', 'cheat'], flag, 'save'); fields(d, ['gday', 'quest', 'savedAt'], num, 'save');
+  const postError = postArchiveError(d);
+  if (postError) fail('live.postOffice', postError);
+  const cornerError = cornerArchiveError(d);
+  if (cornerError) fail('live.questLife.req.corners', cornerError);
+  const journeyError = journeyArchiveError(d);
+  if (journeyError) fail('stats', journeyError);
+  const scoreError = bandArchiveError(d);
+  if (scoreError) fail('live.bandstand', scoreError);
+  const aquariumError = aquariumArchiveError(d);
+  if (aquariumError) fail('live.aquarium', aquariumError);
+  const coastError = coastArchiveError(d);
+  if (coastError) fail('live.coast', coastError);
+  const medalError = medalArchiveError(d);
+  if (medalError) fail('settings.townMedal', medalError);
   optional(d, 'house', (v, a) => num(v, a, 1, HOUSES.length)); optional(d, 'yardLv', (v, a) => num(v, a, 1, YARDS.length)); optional(d, 'clock', (v, a) => num(v, a, 0, 1, false));
+  optional(d, 'lastPos', (v, at) => {
+    obj(v, at);
+    if (!['town', 'home', 'house', 'build', 'park'].includes(v.zone)) fail(at + '.zone', '区域无效');
+    num(v.x, at + '.x', -2000, 2000, false);
+    optional(v, 'y', (n, k) => num(n, k, -50, 200, false), at + '.y');
+    num(v.z, at + '.z', -2000, 2000, false);
+    optional(v, 'ry', (n, k) => num(n, k, -Math.PI * 4, Math.PI * 4, false), at + '.ry');
+  });
   const interior = housePlan(d.house ?? 1);
   optional(d, 'buildMigrationVersion', (value, at) => num(value, at, 1, 1));
   const allowLegacyBuilding = options.allowLegacyBuilding === true && d.buildMigrationVersion === undefined;
@@ -299,7 +340,17 @@ export function validateSaveData(d, options = {}) {
       ? item.source === 'buildPlaced' : item.source === 'decorLayouts.build' && item.slot === slot);
     return { original: slot === undefined ? entry?.placed : entry?.layout?.placed };
   };
-  for (const key of ['decor', 'crops', 'seeds', 'stats', 'ach']) optional(d, key, numberMap);
+  for (const key of ['decor', 'unknownDecorArchive', 'crops', 'seeds', 'stats', 'ach']) optional(d, key, numberMap);
+  if (d.unknownDecorArchive) for (const id of Object.keys(d.unknownDecorArchive)) if (!/^[a-z][a-z0-9_]{0,63}$/.test(id)) fail('unknownDecorArchive', '归档家具编号无效');
+  optional(d, 'unknownCraftArchive', (value, at) => {
+    obj(value, at);
+    optional(value, 'mats', (mats, key) => { numberMap(mats, key); for (const [id, n] of Object.entries(mats)) { if (!/^[a-z][a-z0-9_]{0,63}$/.test(id)) fail(key, '归档物品编号无效'); if (n > 999) fail(key + '.' + id, '材料数量无效'); } }, at + '.mats');
+    optional(value, 'pity', (pity, key) => { numberMap(pity, key); for (const [id, n] of Object.entries(pity)) { if (!/^[a-z][a-z0-9_]{0,63}$/.test(id)) fail(key, '归档保底编号无效'); if (n > 4) fail(key + '.' + id, '保底次数无效'); } }, at + '.pity');
+    optional(value, 'eggs', (eggs, key) => { arr(eggs, key, CRAFT_EGGS.length + 100); strings(eggs, key); if (new Set(eggs).size !== eggs.length) fail(key, '彩蛋编号重复'); for (const id of eggs) if (!/^[a-z][a-z0-9_]{0,63}$/.test(id)) fail(key, '归档彩蛋编号无效'); }, at + '.eggs');
+    // 预留未知扩展字段，但当前归档字段本身必须保持可读的记录结构。
+    if (value.mats !== undefined && !Object.keys(value.mats).every(id => /^[a-z][a-z0-9_]{0,63}$/.test(id))) fail(at, '归档材料编号无效');
+    if (value.pity !== undefined && !Object.keys(value.pity).every(id => /^[a-z][a-z0-9_]{0,63}$/.test(id))) fail(at, '归档保底编号无效');
+  });
   if (d.crops) for (const id of Object.keys(d.crops)) if (!CROP[id] && !FRUIT[id]) fail('crops', '含有未知作物');
   if (d.decor) for (const id of Object.keys(d.decor)) if (!DECO[id]) fail('decor', '含有未知家具');
   if (d.seeds) for (const id of Object.keys(d.seeds)) if (!CROP[id] && !FRUIT[id]) fail('seeds', '含有未知种子');
@@ -312,16 +363,18 @@ export function validateSaveData(d, options = {}) {
   optional(d, 'plots', (v, a) => arr(v, a, 128).forEach((p, i) => { if (p !== null) cropState(p, a + '[' + i + ']'); }));
   obj(d.shops, 'shops');
   for (const [id, shop] of Object.entries(d.shops)) { const a = 'shops.' + id; obj(shop, a); num(shop.lv, a + '.lv', 1, SHOP_MAX_LV); fields(shop, ['best', 'plays', 'endBest', 'endTime'], num, a); optional(shop, 'stage', (v, at) => num(v, at, 0, MAX_STAGE), a + '.stage');
+    optional(shop, 'lastReview', validateShiftReview, a + '.lastReview');
     if (shop.stars !== undefined) for (const [key, value] of Object.entries(obj(shop.stars, a + '.stars'))) { if (!/^\d+$/.test(key)) fail(a + '.stars', '关卡无效'); num(Number(key), a + '.stars', 1, MAX_STAGE); num(value, a + '.stars.' + key, 0, 3); }
   }
   optional(d, 'settings', (s, at) => {
     obj(s, at); fields(s, ['music', 'sfx'], (v, a) => num(v, a, 0, 1, false), at);
     // orient 仅供旧版档案/旧客户端兼容；新客户端迁移会移除该偏好。
-    for (const [key, values] of Object.entries({ quality: ['high', 'mid', 'low'], orient: ['', 'auto', 'land', 'port'], moveSide: ['left', 'right'], fpsLimit: ['auto', 30, 60, 90, 120, 'unlimited'], renderScale: [0.75, 1, 1.25, 1.5], antiAlias: ['auto', 'off', 'fxaa', 'msaa2', 'msaa4'], daySeconds: [320, 640, 960] })) {
+    for (const [key, values] of Object.entries({ quality: ['high', 'mid', 'low'], orient: ['', 'auto', 'land', 'port'], moveSide: ['left', 'right', 'free'], fpsLimit: ['auto', 30, 60, 90, 120, 'unlimited'], renderScale: [0.75, 1, 1.25, 1.5], antiAlias: ['auto', 'off', 'fxaa', 'msaa2', 'msaa4'], daySeconds: [320, 640, 960], noticeSeconds: [0, 5, 10] })) {
       optional(s, key, (v, a) => { if (!values.includes(v)) fail(a, '选项无效'); }, at + '.' + key);
     }
     for (const [key, min, max] of [['joySize', 80, 200], ['joyEdge', 12, 120], ['joyBottom', 12, 180], ['cameraSensitivity', .3, 3], ['textScale', 1, 1.5], ['buttonScale', 1, 1.5]]) optional(s, key, (v, a) => num(v, a, min, max, false), at + '.' + key);
-    fields(s, ['pauseCreativeTime', 'qualityExplicit', 'adaptiveQuality', 'autoTutorials', 'showFps'], flag, at);
+    fields(s, ['pauseCreativeTime', 'qualityExplicit', 'adaptiveQuality', 'autoTutorials', 'showFps', 'haptics'], flag, at);
+    optional(s, 'shopCoop', (value, where) => { if (typeof value !== 'boolean') fail(where, '协作模式必须为布尔值'); }, at + '.shopCoop');
     optional(s, 'tutorialSeen', (seen, a) => {
       for(const [id, version] of Object.entries(obj(seen, a))) num(version, a + '.' + id);
     }, at + '.tutorialSeen');
@@ -333,26 +386,51 @@ export function validateSaveData(d, options = {}) {
       if (typeof version !== 'boolean') num(version, at + '.' + id);
     }
   });
-  optional(d, 'req', (v, at) => { for (const [id, r] of Object.entries(obj(v, at))) { obj(r, at + '.' + id); fields(r, ['i', 'done', 'until', 'base', 'prog', 'acc'], num, at + '.' + id); } });
+  optional(d, 'req', (v, at) => {
+    for (const [id, r] of Object.entries(obj(v, at))) {
+      const key = at + '.' + id;
+      obj(r, key);
+      fields(r, ['i', 'done', 'until', 'base', 'prog', 'acc'], num, key);
+      optional(r, 'layout', (value, path) => num(value, path, 1, 1), key + '.layout');
+      if (r.order !== undefined && (!r.acc || !['base', 'fabric'].includes(r.order))) fail(key + '.order', '已接委托类型无效');
+      optional(r, 'special', str, key + '.special');
+    }
+  });
   optional(d, 'npc', (v, at) => { for (const [id, n] of Object.entries(obj(v, at))) { if (id === '_sets') { strings(n, at + '.' + id); continue; } obj(n, at + '.' + id); fields(n, ['t'], num, at + '.' + id); fields(n, ['last'], str, at + '.' + id); } });
   optional(d, 'live', (v) => validateLive(v, interior));
   optional(d, 'homestead', () => { const errors = validateHomesteadState(d); if (errors.length) fail('homestead', errors[0]); });
+  // 特殊物品、稀有保底与彩蛋道具（套装制作材料）
+  { const errors = validateCraftState(d); if (errors.length) fail('craftMats', errors[0]); }
+  // 赞助专属礼包领取记录（2026-10-29）：{ v: 礼包版本, at: 领取时间 }，只记录是否领过，不存账号信息
+  if (d.sponsorGift !== undefined) {
+    const g = d.sponsorGift;
+    if (!g || typeof g !== 'object' || Array.isArray(g) || !Number.isSafeInteger(g.v) || g.v < 1 || g.v > 99 || !Number.isSafeInteger(g.at) || g.at < 0) fail('sponsorGift', '赞助礼包领取记录无效');
+  }
   optional(d, 'cafeSpecials', () => { const errors = validateCafeSpecials(d); if (errors.length) fail('cafeSpecials', errors[0]); });
   optional(d, 'lifeDiscoveries', () => { const errors = validateLifeDiscoveries(d); if (errors.length) fail('lifeDiscoveries', errors[0]); });
+  optional(d, 'park', () => { const errors = validateParkState(d); if (errors.length) fail('park', errors[0]); });
+  optional(d, 'dye', () => {
+    const errors = validateDyeState(d); if (errors.length) fail('dye', errors[0]);
+    for(const id of Object.keys(d.dye.dressPrints||{}))if((CLOTH[id]&&CLOTH[id].cat!=='dress')||!d.owned.includes(id))fail('dye.dressPrints','只能印染已经拥有的衣服');
+  });
   return d;
 }
 
-export function parseSaveFile(text) {
+export function parseSaveFile(text, { allowTrial = false } = {}) {
   if (typeof text !== 'string' || new TextEncoder().encode(text).byteLength > MAX_SAVE_BYTES) throw new Error('存档文件超过 2 MB，未读取');
   let parsed;
   try { parsed = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('文件不是有效的 JSON 存档，请重新选择导出的文件'); }
   obj(parsed, '文件'); jsonTree(parsed);
   let data = parsed, exportedAt = null;
   if (Object.hasOwn(parsed, 'format')) {
-    if (parsed.format !== SAVE_FILE_FORMAT) throw new Error('这不是暖暖小镇的存档文件');
+    if (parsed.format === TRIAL_FILE_FORMAT && !allowTrial) throw new Error('这是本地自由试玩存档，请回到试玩模式导入。');
+    if (parsed.format !== SAVE_FILE_FORMAT && parsed.format !== TRIAL_FILE_FORMAT) throw new Error('这不是暖暖小镇的存档文件');
     if (parsed.formatVersion !== SAVE_FILE_VERSION) throw new Error('存档文件格式版本不支持，请先更新游戏');
     data = parsed.data; exportedAt = typeof parsed.exportedAt === 'string' && Number.isFinite(Date.parse(parsed.exportedAt)) ? parsed.exportedAt : null;
   }
   data = validateSaveData(data, { allowLegacyBuilding: true });
+  if (!allowTrial && hasLegacyTrialGrants(data)) {
+    throw new Error('这份旧档带有自由试玩的整套补给和解锁记录。请在自由试玩中导入，常规进度未改动。');
+  }
   return { data, exportedAt, oldVersion: data.v || 1 };
 }

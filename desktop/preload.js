@@ -55,7 +55,7 @@ contextBridge.exposeInMainWorld('NikkiDesktop', Object.freeze({
   platform: process.platform,
   apiBase: configuredApiBase,
   requestBase,
-  updates: Object.freeze(updates),
+  updates: process.argv.includes('--nikki-updates-configured') ? Object.freeze(updates) : null,
 }));
 // account.js reads this before its module body runs. Exposing a plain string
 // keeps the API endpoint configurable without exposing ipcRenderer or env.

@@ -1,561 +1,932 @@
-// 花语小筑：二合一合成（玩法参考 Travel Town / Merge Mansion 这类合成订单游戏）。
-// 点花种篮长出嫩芽，把两个相同的拖到一起升级：嫩芽 → 花苞 → 鲜花 → 花束 → 花篮，再交给点单的客人。
-import { THREE, cbox, box, cyl, group, textPlane, disposeSceneResources } from '../core/kit.js';
-import { Character, Momo, outfitToLook, randomNpcLook } from '../models/character.js';
-import { FLOWERS, flowerModel } from '../models/items.js';
-import { MiniGame, buildRoom, roomLights, wallWindow, shelf, plantPot, jar, fitToScreen } from './common.js';
-import { S, bus } from '../core/state.js';
-import { app } from '../core/app.js';
+// 花语小筑 · 纯正消消乐（Match-3）主控制器
+// 玩法闭环：7×7 马卡龙花盘滑动/点选三消 → 花瓣飞入左侧心愿单集满交单 → 充能右侧三大园艺道具 / 双人联机协同包装。
+import { THREE, disposeSceneResources } from '../core/kit.js';
+import { S, bus, stat, getStat, checkAch } from '../core/state.js';
 import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
-import { h, rand, randInt, pick, popIn, tween, angleLerp, clamp } from '../core/util.js';
-import { mergeIco } from '../core/icons.js';
+import { app } from '../core/app.js';
+import { h, clamp, pick, rand } from '../core/util.js';
+import { Character, Momo, outfitToLook, randomNpcLook } from '../models/character.js';
+import { bindFlowerBoard, dropFlowerGesture } from '../live/flower-input.js';
+import { MiniGame } from './common.js';
+import {
+  BOARD_COLS, BOARD_ROWS, BOARD_SIZE, FLOWER_IDS, BOOK_FLOWER_IDS, FLOWER_META, DEW_JAR_MAX, WEED_SCORE,
+  speciesForStage, isWeed, isFlower, areAdjacent,
+  createInitialBoard, applyGravityAndRefill, findBestMove, ensurePlayableBoard,
+  executeSwap, runRainbowBooster, runShovelBooster, runShuffleBooster,
+} from '../shared/flower-match3.js';
+import { flowerOrderRate, flowerOrderReady, flowerTurn } from '../shared/flower-service.js';
+import {
+  SPOTS, PACK_CAP, SHEARS_CD, USES, FLOWER_RESIDENTS, useOf, lovedFlowersForUse,
+  buildFlowerScene, mountFlowerHudElements, syncFlowerHud, renderFlowerCell,
+  renderFlowerTip, syncFlowerShearsBtn, closeFlowerPanel, considerFlowerMemorial,
+  showFlowerReply, computeFlowerPackNeedle, renderFlowerPack, queueFlowerPack,
+  tieFlowerPack, buildFlowerNetHostState, handleFlowerNetEvent, flushFlowerPacks,
+  showFlowerBubble, computeFlowerStageTrialStatus, buildFlowerResultLines,
+} from '../live/flower-scene-and-panels.js';
 
-const COLS = 6, ROWS = 4;
-const MAXLV = { flower: 5, ribbon: 3 };
-const REWARD = { flower: [0, 3, 8, 20, 48, 110], ribbon: [0, 3, 9, 24] };
-const LV_NAME = { flower: ['', '嫩芽', '花苞', '鲜花', '花束', '花篮'], ribbon: ['', '丝带', '蝴蝶结', '礼盒'] };
-const SPOTS = [-5.4, -3.6, -1.8];
-const chain = (t) => (t === 'ribbon' ? 'ribbon' : 'flower');
-const nameOf = (it) => LV_NAME[chain(it.t)][it.lv];
-const same = (x, o) => x && !x.weed && x.t === o.t && x.lv === o.lv;
+export const FLOWER_STAGE_DIRECTORS = Object.freeze({
+  1: { stage: 1, title: '晨露初绽', rule: null, weeds: 0, dews: 3, note: '点相邻两格或滑动，凑 3 连收集花瓣', trial: { metric: 'totalMatched', need: 15, label: '消除花朵' } },
+  2: { stage: 2, title: '心愿花束', rule: null, weeds: 0, dews: 4, note: '消除对应花材填满左侧顾客心愿单即可成束交单', trial: { metric: 'delivered', need: 2, label: '完成花束单' } },
+  3: { stage: 3, title: '纯白花嫁', rule: 'wedding', bundle: 4, interval: 8, weeds: 0, dews: 4, note: '新人分批入场。每束要 12 朵主花、8 朵配花，婚礼报酬 ×1.5', trial: { metric: 'specialsMade', need: 2, label: '合成特殊花束' } },
+  4: { stage: 4, title: '丝带花语', rule: null, weeds: 2, dews: 4, note: '4 连直线合成条纹花束，一次清扫整行或整列', trial: { metric: 'specialsMade', need: 2, label: '合成特殊花束' } },
+  5: { stage: 5, title: '街坊茶叙', rule: null, weeds: 2, dews: 5, note: '对上顾客用途偏爱花色可获 +25% 心意奖赏', trial: { metric: 'delivered', need: 3, label: '完成花束单' } },
+  6: { stage: 6, title: '庭院除草', rule: 'weeds', weeds: 6, dews: 4, note: '消除杂草相邻花朵即可破草 +6 分，也能用园艺金剪', trial: { metric: 'weeded', need: 4, label: '清理杂草' } },
+  7: { stage: 7, title: '晶莹晨露', rule: null, weeds: 3, dews: 8, note: '消除带💧晨露的花朵可获双倍七彩花露充能', trial: { metric: 'dewsCleared', need: 5, label: '破除晨露' } },
+  8: { stage: 8, title: '微风连消', rule: null, weeds: 4, dews: 6, note: '花朵自然下落触发连消，前 4 次连消各加 2 分', trial: { metric: 'cascadeWaves', need: 3, label: '触发连消波' } },
+  9: { stage: 9, title: '礼盒花季', rule: 'gift', weeds: 4, dews: 6, note: 'T/L 型 5 格合成盛放花篮，复合心愿单礼盒报酬 ×1.3', trial: { metric: 'specialsMade', need: 3, label: '合成特殊花束' } },
+  10: { stage: 10, title: '缎带心意', rule: null, weeds: 5, dews: 7, note: '双特效相邻互换可触发十字或三行三列华丽清场', trial: { metric: 'delivered', need: 4, label: '完成花束单' } },
+  11: { stage: 11, title: '七彩花冠', rule: null, weeds: 5, dews: 8, note: '5 连直线合成七彩花冠，与任意花互换清扫全盘同色', trial: { metric: 'totalMatched', need: 36, label: '消除花朵' } },
+  12: { stage: 12, title: '皇家花艺盛典', rule: 'dew', weeds: 6, dews: 9, note: '晨露花期手动合成特效花，每束额外 +2 分，每手最多 +4 分', trial: { metric: 'delivered', need: 5, label: '完成花束单' } },
+});
 
 export class FlowerGame extends MiniGame {
   constructor(game) {
-    super(game, 'flower', { duration: 80, stars: [82, 165, 255] });
-    this.refAspect = 1.7;
-    this.types = this.modifier?.id === 'wedding' ? FLOWERS.filter((f) => ['rose', 'daisy'].includes(f.id)) : FLOWERS.slice(0, this.lv >= 3 ? 4 : 3);
-    this.cells = Array(COLS * ROWS).fill(null);
-    // 两个生成器：花种篮与丝带篮，各有自己的次数与回复
-    const flowerMax = 7 + Math.min(3, this.lv) + this.fx('wind');
-    this.gens = {
-      flower: { name: '花种篮', n: flowerMax, max: flowerMax, cd: 0, rate: Math.max(0.28, 0.46 - this.lv * 0.03) },
-      ribbon: { name: '丝带篮', n: 4, max: 4, cd: 0, rate: 0.75 },
+    super(game, 'flower', { duration: 75, fov: 40 });
+    this.lv = S.shops.flower?.lv || 1;
+    this.net = game?.playOpts?.net || null;
+    if (this.net) this.coop = false;
+
+    const dir = FLOWER_STAGE_DIRECTORS[this.stage] || FLOWER_STAGE_DIRECTORS[1];
+    this.director = dir;
+    const modId = this.modifier?.id || null;
+    this.activeRule = modId || dir.rule;
+    this.species = speciesForStage({ stageNo: this.stage, rule: this.activeRule, lv: this.lv });
+    this.windowColors = this.shiftTheme?.id === 'window' ? new Set() : null;
+    this.rng = () => Math.random();
+
+    const hasWind = Boolean(this.fx('wind'));
+    this.boosterCap = 3 + (hasWind ? 2 : 0);
+    this.boosters = {
+      rainbow: 1 + (hasWind ? 1 : 0),
+      shovel: 1,
+      shuffle: 1,
     };
-    if (this.modifier?.id === 'gift') this.gens.ribbon.rate *= 0.6;
+    this.dewCharge = 0;
+    this.shearsCd = 0;
+    this.armedShovel = false;
+
+    const initWeeds = this.activeRule === 'weeds' ? Math.max(6, dir.weeds) : (this.endless ? 3 : dir.weeds);
+    const initDews = this.endless ? 5 : dir.dews;
+    this.board = createInitialBoard({
+      cols: BOARD_COLS, rows: BOARD_ROWS, species: this.species,
+      weeds: initWeeds, dews: initDews, rng: this.rng,
+    });
+
+    this.sel = -1;
+    this.priorityOrder = null;
+    this.hintPair = null;
+    this.idleT = 0;
+    this.dragState = null;
+
+    this.customers = [];
+    this.spawnT = 0.8;
+    this.nextJobId = 0;
+    this.packQueue = [];
+    this.packWrap = 'paper';
+    this.ribbonStock = 5;
+
+    this.netJobs = [];
+    this.netDoneIds = [];
+    this.netDoneSet = new Set();
+    this.netShearsSeq = 0;
+    this.netPackedCount = 0;
+    this.netPacks = 0;
+    this.netBonusCoins = 0;
+
+    this.totalMatched = 0;
+    this.specialsMade = 0;
+    this.handCount = 0;
     this.delivered = 0;
-    this.critMerges = 0;
+    this.preparedCount = 0;
+    this.weeded = 0;
+    this.dewsCleared = 0;
+    this.cascadeWaves = 0;
+    this.maxCascade = 1;
     this.best = 1;
-    this.npcI = randInt(0, 5);
-    this.orderT = 0.2;
+    this.bestFlowerSpecies = null;
+    this.bestCard = null;
+    this.replies = [];
+
     this.build();
-    this.mount();
   }
+
+  get cells() { return this.board; }
+  set cells(v) { if (Array.isArray(v)) this.board = v; }
+  get timeLeft() { return this.time; }
 
   build() {
-    const sc = this.scene;
-    buildRoom(sc, { w: 28, d: 13, z0: -6.5, floorA: '#f6fcf5', floorB: '#dff3e2', wall: '#effaf0', trim: '#c9ecd2' });
-    roomLights(sc, { ground: 0xe6ffe9 });
-    this.camera.position.set(-0.6, 7.6, 12.6);
-    this.camera.lookAt(-0.6, -0.4, -0.6);
-    for (const x of [-7, 5.6]) { const w = wallWindow(2.6, 2.6, '#bfe8c9'); w.position.set(x, 4.2, -6.45); sc.add(w); }
-    const sign = group(-0.7, 5.3, -6.4);
-    sign.add(cbox(4.6, 1.1, 0.16, '#5fbf85', 0, 0, 0, { r: 0.2 }));
-    const t = textPlane('花语小筑', { color: '#ffffff', height: 0.7, size: 72 });
-    t.position.z = 0.1;
-    sign.add(t);
-    sc.add(sign);
-    for (const x of [-3.4, 2.0]) {
-      const s = shelf(3.4, [plantPot('#8fd694'), jar('#ffe9a8', 0.36), plantPot('#a3e0a0'), jar('#ffc2d6', 0.5)]);
-      s.position.set(x, 3.6, -6.05);
-      sc.add(s);
-    }
-    // 花桶台
-    const n = FLOWERS.length;
-    sc.add(box(n * 1.5 + 0.8, 0.9, 1.3, '#d2a67e', -0.7, 0, -4.6, { r: 0.1 }));
-    sc.add(box(n * 1.5 + 1, 0.12, 1.5, '#b3855f', -0.7, 0.9, -4.6, { r: 0.05 }));
-    FLOWERS.forEach((f, i) => {
-      const g = group(-0.7 + (i - (n - 1) / 2) * 1.5, 1.02, -4.6);
-      g.add(cyl(0.44, 0.35, 0.74, i % 2 ? '#fff6ea' : '#cfe9f7', 0, 0, 0, { seg: 16 }));
-      for (let k = 0; k < 5; k++) {
-        const m = flowerModel(f.id);
-        const a = (k / 5) * Math.PI * 2;
-        m.position.set(Math.cos(a) * 0.18, 0.5, Math.sin(a) * 0.18);
-        m.rotation.set(Math.sin(a) * 0.3, 0, -Math.cos(a) * 0.3);
-        m.scale.setScalar(1.2);
-        g.add(m);
-      }
-      sc.add(g);
-    });
-    // 工作台与 3D 实时花艺陈列区
-    sc.add(box(5.4, 1.0, 1.4, '#fffaf3', 1.4, 0, -0.4, { r: 0.12 }));
-    sc.add(box(5.7, 0.14, 1.7, '#8fd9a8', 1.4, 1.0, -0.4, { r: 0.06 }));
-    for (let i = 0; i < 5; i++) sc.add(cbox(0.5, 0.6, 0.06, i % 2 ? '#c9ecd2' : '#e6f7ea', -0.6 + i * 1.0, 0.5, 0.31, { r: 0.12 }));
-    this.topY = 1.14;
-    this.tableItems = group(0.8, this.topY, -0.35);
-    sc.add(this.tableItems);
+    buildFlowerScene(this);
+
     this.nikki = new Character(outfitToLook(S.outfit));
-    this.nikki.root.position.set(0.9, 0, -1.5);
-    this.nikki.root.rotation.y = -0.35;
-    this.nikki.root.scale.setScalar(1.3);
-    sc.add(this.nikki.root);
+    this.nikki.root.position.set(-1.25, 0, -1.02);
+    this.scene.add(this.nikki.root);
+
     this.momo = new Momo();
-    this.momo.root.position.set(3.2, this.topY, -0.4);
-    this.momo.root.rotation.y = -0.5;
-    this.momo.root.scale.setScalar(1.15);
-    sc.add(this.momo.root);
-    this.customers = [null, null, null];
-  }
+    this.momo.root.position.set(1.25, 0, -1.06);
+    this.scene.add(this.momo.root);
 
-  syncTableModels() {
-    if (!this.tableItems) return;
-    while (this.tableItems.children.length) {
-      const ch = this.tableItems.children[0];
-      this.tableItems.remove(ch);
-      disposeSceneResources(ch);
+    if (this.coop || this.net) {
+      this.partner = new Character(randomNpcLook(this.stage + 3));
+      this.partner.root.position.set(2.45, 0, -0.82);
+      this.partner.root.rotation.y = -0.35;
+      this.scene.add(this.partner.root);
     }
-    const topItems = this.cells
-      .filter((it) => it && !it.weed && it.lv >= 2)
-      .sort((a, b) => b.lv - a.lv)
-      .slice(0, 4);
-    topItems.forEach((it, idx) => {
-      const slotG = group(-1.2 + idx * 0.78, 0, (idx % 2) * 0.16 - 0.08);
-      if (it.t === 'ribbon') {
-        slotG.add(cbox(0.32, 0.24, 0.32, '#ffd0de', 0, 0.12, 0, { r: 0.04 }));
-        slotG.add(cbox(0.36, 0.06, 0.1, '#ff7aa5', 0, 0.25, 0, { r: 0.02 }));
-      } else {
-        const count = it.lv >= 5 ? 5 : it.lv >= 4 ? 3 : 1;
-        if (it.lv >= 4) slotG.add(cyl(0.2, 0.14, 0.24, it.lv >= 5 ? '#e8b982' : '#ffd8e6', 0, 0, 0, { seg: 12 }));
-        for (let k = 0; k < count; k++) {
-          const fm = flowerModel(it.t);
-          const ang = (k / count) * Math.PI * 2;
-          const rad = count > 1 ? 0.1 : 0;
-          fm.position.set(Math.cos(ang) * rad, it.lv >= 4 ? 0.12 : 0, Math.sin(ang) * rad);
-          fm.scale.setScalar(0.85 + it.lv * 0.12);
-          slotG.add(fm);
-        }
-      }
-      this.tableItems.add(slotG);
-    });
-  }
 
-  mount() {
-    this.cellEls = this.cells.map((_, i) => h('div', { class: 'mcell', 'data-i': i }));
-    this.board = h('div', { class: 'mboard' }, ...this.cellEls);
-    const gen = (id, icon, key) => {
-      const g = this.gens[id];
-      g.pips = h('div', { class: 'pips' });
-      g.btn = h('button', { class: 'mgen', onclick: () => this.spawn(false, id) }, h('span', { class: 'key' }, key), h('img', { src: icon, alt: '' }), h('b', {}, g.name), g.pips);
-      return g.btn;
-    };
-    this.bin = h('div', { class: 'mbin', onclick: () => {
-      if (this.selectedCell !== null && this.cells[this.selectedCell] && !this.cells[this.selectedCell].weed) {
-        const idx = this.selectedCell;
-        this.clearSelection();
-        this.cells[idx] = null;
-        this.renderCell(idx);
-        audio.sfx('remove');
-        this.syncReady();
-      }
-    } }, '拖到这里', h('br'), '回收');
-    const sortBtn = h('button', { type: 'button', class: 'btn alt sm msort-btn', onclick: () => this.sortBoard(), title: '按花色与等级整理棋盘 (Z)' }, '✨整理 (Z)');
-    this.bubbles = h('div', { class: 'gorders', style: { position: 'absolute', inset: '0', pointerEvents: 'none' } });
-    this.barEl = h('div', { class: 'gbar card merge' },
-      h('div', { class: 'mgens' }, gen('flower', mergeIco('rose', 1), '空格'), gen('ribbon', mergeIco('ribbon', 1), 'R')),
-      this.board,
-      h('div', { class: 'mside' }, sortBtn, this.bin));
-    this.mountHUD([this.bubbles, this.barEl]);
-    fitToScreen(this.barEl, this.abort.signal, 0.52);
-    this.renderPips();
-    this.selectedCell = null;
-    this.clearSelection = () => {
-      this.selectedCell = null;
-      this.cellEls.forEach((c) => c.classList.remove('match', 'lift'));
-    };
-    // 双击已完成花材可直接向匹配的客人交单
-    this.on(this.board, 'dblclick', (e) => {
-      const el = e.target.closest('.mcell');
-      if (!el || !this.playing) return;
-      const cellIdx = Number(el.dataset.i);
-      const it = this.cells[cellIdx];
-      if (!it || it.weed) return;
-      for (let slot = 0; slot < this.customers.length; slot++) {
-        const c = this.customers[slot];
-        if (c && c.state === 'wait' && c.o.items.some((req) => same(it, req)) && this.match(c.o)) {
-          this.clearSelection();
-          this.deliver(slot);
-          return;
-        }
-      }
-    });
-    // 拖拽与点选双模合成（A5）
-    let drag = null;
-    // 无论拖拽怎样结束（松手、被系统手势打断、暂停、退出），都把跟手的图标清干净
-    this.cancelDrag = () => {
-      drag = null;
-      document.querySelectorAll('.mghost').forEach((g) => g.remove());
-      this.clearSelection();
-    };
-    const move = (e) => {
-      if (!drag || e.pointerId !== drag.pid) return;
-      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) >= 8) drag.moved = true;
-      drag.ghost.style.transform = `translate(${e.clientX}px, ${e.clientY}px) translate(-50%, -60%) scale(1.15)`;
-    };
-    this.on(this.board, 'pointerdown', (e) => {
-      const el = e.target.closest('.mcell');
-      if (!el || !this.playing) return;
-      const i = Number(el.dataset.i);
-      const it = this.cells[i];
-      if (!it || it.weed) {
-        // 已选中格子时点空格可直接移过去，点杂草或空白则取消选中（A5）
-        if (this.selectedCell !== null && !it) {
-          const from = this.selectedCell;
-          this.clearSelection();
-          this.drop(from, i);
-          this.syncReady();
-        } else {
-          this.clearSelection();
-        }
-        return;
-      }
-      e.preventDefault();
-      const prevSel = this.selectedCell;
-      document.querySelectorAll('.mghost').forEach((g) => g.remove());
-      try { this.board.setPointerCapture(e.pointerId); } catch (err) { /* 老浏览器 */ }
-      const ghost = h('img', { class: 'mghost', src: mergeIco(it.t, it.lv) });
-      document.body.append(ghost);
-      drag = { i, ghost, pid: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false, prevSel };
-      el.classList.add('lift');
-      this.cellEls.forEach((c, k) => c.classList.toggle('match', k !== i && same(this.cells[k], it) && it.lv < MAXLV[chain(it.t)]));
-      move(e);
-    });
-    this.on(window, 'pointermove', move);
-    this.on(window, 'pointercancel', (e) => { if (drag && e.pointerId === drag.pid) this.cancelDrag(); }, { whilePaused: true });
-    this.on(window, 'blur', () => this.cancelDrag(), { whilePaused: true });
-    this.on(window, 'pointerup', (e) => {
-      if (!drag || e.pointerId !== drag.pid) return;
-      const { i, moved, prevSel } = drag;
-      drag = null;
-      document.querySelectorAll('.mghost').forEach((g) => g.remove());
-      const hit = document.elementFromPoint(e.clientX, e.clientY);
-      const cell = hit && hit.closest('.mcell'), bub = hit && hit.closest('.bubble'), bin = hit && hit.closest('.mbin');
-      if (!moved && (!cell || Number(cell.dataset.i) === i)) {
-        // 轻点格子：若之前已选中另一格则直接合成/交换；若点同一格则取消选中；否则保持选中高亮（A5）
-        if (prevSel !== null && prevSel !== i && this.cells[prevSel]) {
-          this.clearSelection();
-          this.drop(prevSel, i);
-        } else if (prevSel === i) {
-          this.clearSelection();
-        } else {
-          this.selectedCell = i;
-          const it = this.cells[i];
-          this.cellEls.forEach((c, k) => {
-            c.classList.toggle('lift', k === i);
-            c.classList.toggle('match', k !== i && it && same(this.cells[k], it) && it.lv < MAXLV[chain(it.t)]);
-          });
-        }
-        this.syncReady();
-        return;
-      }
-      this.clearSelection();
-      if (cell) this.drop(i, Number(cell.dataset.i));
-      else if (bub && bub._slot !== undefined) this.deliver(bub._slot);
-      else if (bin) { this.cells[i] = null; this.renderCell(i); audio.sfx('remove'); }
-      this.syncReady();
-    });
-    this.on(window, 'keydown', (e) => {
-      if (e.repeat) return;
-      if (e.code === 'Space') { e.preventDefault(); this.spawn(false, 'flower'); }
-      if (e.code === 'KeyR') this.spawn(false, 'ribbon');
-      if (e.code === 'KeyZ') this.sortBoard();
-      if (e.code === 'Escape') this.clearSelection();
-    });
-  }
+    this.bubblesEl = h('div', { class: 'gbubbles' });
+    this.mountHUD([this.bubblesEl]);
+    mountFlowerHudElements(this);
+    if (this.stageNoteEl) this.stageNoteEl.textContent = this.orderBrief();
 
-  sortBoard() {
-    if (!this.playing) return;
-    this.cancelDrag?.();
-    this.clearSelection();
-    const movableIdx = [];
-    const items = [];
-    this.cells.forEach((it, idx) => {
-      if (!it || !it.weed) {
-        movableIdx.push(idx);
-        if (it) items.push(it);
-      }
-    });
-    items.sort((a, b) => {
-      if (chain(a.t) !== chain(b.t)) return chain(a.t) === 'flower' ? -1 : 1;
-      if (a.t !== b.t) return a.t.localeCompare(b.t);
-      return b.lv - a.lv;
-    });
-    movableIdx.forEach((cellIdx, k) => {
-      this.cells[cellIdx] = items[k] || null;
-      this.renderCell(cellIdx, !!items[k]);
-    });
-    // 高亮第一组可合成的同级花材提示
-    for (let i = 0; i < this.cells.length; i++) {
-      const a = this.cells[i];
-      if (!a || a.weed || a.lv >= MAXLV[chain(a.t)]) continue;
-      const j = this.cells.findIndex((b, idx) => idx > i && same(b, a));
-      if (j >= 0) {
-        this.cellEls[i].classList.add('match');
-        this.cellEls[j].classList.add('match');
-        break;
-      }
+    bindFlowerBoard(this);
+    this.bindCoopKeys();
+
+    // 开局预置 2 位顾客心愿单，保证第 0 秒左侧订单架饱满可读且强化卡即时有效
+    this.spawnCustomer();
+    this.spawnCustomer();
+    syncFlowerHud(this);
+
+    if (this.net) {
+      this.coopEl?.remove();
+      this.net.setHandler((ev) => handleFlowerNetEvent(this, ev));
+      this.publishNet(true);
     }
+  }
+
+  onCoopToggle(enabled) {
+    if (this.net) return;
+    if (this.priorityOrder) this.clearHint();
+    this.priorityOrder = null;
+    renderFlowerTip(this);
+    if (this.packEl) {
+      this.packEl.hidden = !enabled;
+      if (enabled && !this.packEl.parentElement) this.rightShelfEl?.append(this.packEl);
+    }
+    if (!enabled) flushFlowerPacks(this);
+    if (this.packStand3D) this.packStand3D.visible = enabled;
+    renderFlowerPack(this);
+    syncFlowerShearsBtn(this);
+  }
+
+  bannerText(txt) {
+    const tag = this.bannerEl?.querySelector?.('[data-fl-banner]');
+    if (tag) tag.textContent = txt;
+  }
+
+  cancelDrag() {
+    dropFlowerGesture(this);
+    this.armedShovel = false;
+    if (this.sel >= 0) {
+      const prev = this.sel;
+      this.sel = -1;
+      renderFlowerCell(this, prev);
+    }
+    syncFlowerShearsBtn(this);
+  }
+
+  clearHint() {
+    if (!this.hintPair) return;
+    const { a, b } = this.hintPair;
+    this.hintPair = null;
+    renderFlowerCell(this, a);
+    renderFlowerCell(this, b);
+  }
+
+  prioritizeOrder(c) {
+    if (!this.playing || this.net || this.coop || c?.state !== 'wait' || flowerOrderReady(c) || !this.customers.includes(c)) return;
+    this.priorityOrder = this.priorityOrder === c ? null : c;
+    this.clearHint();
+    this.idleT = 0;
+    renderFlowerTip(this);
+    syncFlowerShearsBtn(this);
+    const tip = this.toolLocked('rainbow') ? '提示会优先找需要的花色' : '花露会清扫缺少的花色';
+    this.bannerText(this.priorityOrder ? `先给${c.who}配花，${tip}` : '恢复按进店顺序配花');
     audio.sfx('tab');
-    this.syncReady();
+  }
+  recommendedSwap() {
+    return findBestMove(this.board, BOARD_COLS, BOARD_ROWS, this.priorityOrder?.reqs);
+  }
+  priorityFlower() {
+    if (!this.priorityOrder) return null;
+    const counts = {};
+    for (const tile of this.board) if (isFlower(tile)) counts[tile.t] = (counts[tile.t] || 0) + 1;
+    let choice = null, most = 0;
+    for (const r of this.priorityOrder.reqs) {
+      const useful = Math.min(r.need - r.got, counts[r.t] || 0);
+      if (useful > most) { most = useful; choice = r.t; }
+    }
+    return choice;
   }
 
-  renderPips() {
-    for (const g of Object.values(this.gens)) {
-      g.pips.replaceChildren(...Array.from({ length: g.max }, (_, i) => h('i', { class: i < g.n ? 'on' : '' })));
-      g.btn.classList.toggle('empty', g.n <= 0);
-    }
-  }
-  renderCell(i, pop) {
-    const it = this.cells[i], el = this.cellEls[i];
-    el.classList.toggle('weed', !!(it && it.weed));
-    if (it && it.weed) el.replaceChildren(h('span', { class: 'wd' }));
-    else el.replaceChildren(...(it ? [h('img', { src: mergeIco(it.t, it.lv), alt: '', class: pop ? 'pop' : '' }), h('span', { class: 'lv lv' + it.lv }, it.lv)] : []));
-  }
-  onStart() {
-    // 开局有几格被杂草占着，在旁边完成合成才能清掉
-    const idx = [...this.cells.keys()].sort(() => Math.random() - 0.5).slice(0, 4 + Math.min(3, this.lv) + (this.modifier?.id === 'weeds' ? 6 : 0));
-    for (const i of idx) { this.cells[i] = { weed: true }; this.renderCell(i); }
-    for (let i = 0; i < 4; i++) this.spawn(true, 'flower');
-    this.spawn(true, 'ribbon');
-  }
-
-  spawn(free, gid = 'flower') {
-    if (!this.playing) return;
-    const g = this.gens[gid];
-    const empty = this.cells.map((c, i) => (c ? -1 : i)).filter((i) => i >= 0);
-    if (!empty.length || (!free && g.n <= 0)) { audio.sfx('error'); return; }
-    if (!free) { g.n--; this.renderPips(); }
-    let t = 'ribbon';
-    if (gid === 'flower') {
-      // 偏向客人正在点的花
-      const wanted = this.customers.filter((c) => c && c.o).flatMap((c) => c.o.items).filter((x) => x.t !== 'ribbon').map((x) => x.t);
-      t = wanted.length && Math.random() < 0.65 ? pick(wanted) : pick(this.types).id;
-    }
-    const i = pick(empty);
-    this.cells[i] = { t, lv: 1 };
-    this.renderCell(i, true);
-    audio.sfx('pop', Math.random() * 3);
-    this.nikki.setPose('work');
-    this.poseT = 0.25;
-  }
-  drop(from, to) {
-    if (!this.playing || from === to || !this.cells[from]) return;
-    const a = this.cells[from], b = this.cells[to];
-    if (b && b.weed) { audio.sfx('error'); return; }
-    if (!b) {
-      this.cells[to] = a;
-      this.cells[from] = null;
-      audio.sfx('tab');
-    } else if (same(b, a) && a.lv < MAXLV[chain(a.t)]) {
-      const maxLv = MAXLV[chain(a.t)];
-      const critChance = this.elapsed < (this.rushUntil || 0) ? 0.25 : 0.14;
-      const isCrit = a.lv + 1 < maxLv && Math.random() < critChance;
-      const nextLv = isCrit ? Math.min(maxLv, a.lv + 2) : a.lv + 1;
-      this.cells[to] = { t: a.t, lv: nextLv };
-      this.cells[from] = null;
-      this.best = Math.max(this.best, nextLv);
-      if (isCrit) this.critMerges++;
-      if (a.t !== 'ribbon' && nextLv >= 4) bus.emit('found', 'flower', a.t + ':' + nextLv);
-      this.addScore(a.lv + (isCrit ? nextLv * 2 : 0));
-      audio.sfx('pop', 2 + nextLv * 1.5);
-      if (nextLv >= 4 || isCrit) audio.sfx('good');
-      const r = this.cellEls[to].getBoundingClientRect();
-      this.float2(r.left + r.width / 2, r.top, isCrit ? `✨晨露跳级! ${nameOf(this.cells[to])}` : nameOf(this.cells[to]));
-      if (isCrit) fx.sparkle(this.scene, new THREE.Vector3(1.2, this.topY + 0.5, -0.35), 8, ['#ffd76a', '#9fe0c5', '#ffffff']);
-      // 合成会清掉相邻的杂草
-      const x = to % COLS, y = Math.floor(to / COLS);
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nx = x + dx, ny = y + dy, k = ny * COLS + nx;
-        if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS || !this.cells[k] || !this.cells[k].weed) continue;
-        this.cells[k] = null;
-        this.renderCell(k);
-        this.addScore(this.modifier?.id === 'weeds' ? 3 : 2);
-        this.weeded = (this.weeded || 0) + 1;
-        audio.sfx('harvest');
-      }
-    } else {
-      // 不能合成就交换位置
-      this.cells[to] = a;
-      this.cells[from] = b;
-      audio.sfx('tab');
-    }
-    this.renderCell(from);
-    this.renderCell(to, true);
-  }
-  float2(x, y, text, cls = 'good') {
-    const el = h('div', { class: 'float ' + cls, style: { left: x + 'px', top: y + 'px', position: 'fixed', zIndex: 80 } }, text);
-    document.body.append(el);
-    setTimeout(() => el.remove(), 1300);
-  }
-
-  newOrder(slot) {
-    const ch = new Character(randomNpcLook(this.npcI++));
-    ch.root.scale.setScalar(1.25);
-    ch.root.position.set(-13, 0, 1.6);
-    this.scene.add(ch.root);
-    const prog = this.delivered, r = Math.random();
-    let lv = prog < 3 ? 2 : r < 0.42 ? 2 : r < 0.88 ? 3 : 4; // 难度下调：高阶花束更少
-    if (this.lv >= 3 && prog > 6 && r > 0.96) lv = 5;
-    const items = [{ t: pick(this.types).id, lv }];
-    // 一部分客人要"花 + 包装"两样
-    if (this.modifier?.id === 'gift' || (prog >= 2 && Math.random() < 0.3)) items.push({ t: 'ribbon', lv: Math.random() < 0.6 || prog < 3 ? 2 : 3 });
-    const vip = prog >= 2 && Math.random() < 0.2;
-    const reward = Math.round(items.reduce((s, it) => s + REWARD[chain(it.t)][it.lv], 0) * (items.length > 1 ? 1.35 : 1) * (this.modifier?.id === 'wedding' ? 1.5 : 1) * (vip ? 1.3 : 1));
-    this.customers[slot] = { ch, vip, state: 'in', tx: SPOTS[slot], o: { items, reward } };
-  }
-  showBubble(slot) {
-    const c = this.customers[slot], o = c.o;
-    c.el = h('div', { class: 'bubble' + (c.vip ? ' vip' : ''), onclick: () => this.deliver(slot) },
-      c.vip && h('span', { class: 'viptag' }, '熟客 +30%'),
-      h('div', { class: 'its' }, o.items.map((it) => h('img', { src: mergeIco(it.t, it.lv), alt: '', title: nameOf(it) }))),
-      h('span', { class: 'rw' }, `${o.items.map(nameOf).join(' + ')} · +${o.reward}`));
-    c.el._slot = slot;
-    // 无尽模式：客人会等得不耐烦
-    if (this.endless) { c.pat = c.patMax = Math.max(20, 46 - this.elapsed * 0.07); c.pt = h('i'); c.el.append(h('div', { class: 'pt' }, c.pt)); }
-    this.bubbles.append(c.el);
-    audio.sfx('bell');
-    this.syncReady();
-  }
-  // 订单需要的每样东西在棋盘上的位置；凑不齐返回 null
-  match(o) {
-    const used = new Set(), out = [];
-    for (const it of o.items) {
-      const i = this.cells.findIndex((x, k) => !used.has(k) && same(x, it));
-      if (i < 0) return null;
-      used.add(i);
-      out.push(i);
-    }
-    return out;
-  }
-  syncReady() {
-    for (const c of this.customers) if (c && c.el) c.el.classList.toggle('ready', !!this.match(c.o));
-    this.syncTableModels();
-  }
-  deliver(slot) {
-    const c = this.customers[slot];
-    if (!this.playing || !c || c.state !== 'wait') return;
-    const idx = this.match(c.o);
-    if (!idx) {
-      audio.sfx('error');
-      c.el.classList.remove('shake');
-      void c.el.offsetWidth;
-      c.el.classList.add('shake');
+  tapBoardCell(idx) {
+    if (!this.playing || idx < 0 || idx >= BOARD_SIZE) return;
+    this.idleT = 0;
+    this.clearHint();
+    if (this.armedShovel) {
+      this.useBooster('shovel', idx);
       return;
     }
-    for (const i of idx) { this.cells[i] = null; this.renderCell(i); }
-    const big = c.o.items.length > 1 || c.o.items[0].lv >= 4;
-    const earn = c.o.reward + Math.min(this.combo, 8) * 2;
-    this.addScore(earn);
-    this.setCombo(this.combo + 1);
-    // 每次成功交付订单回充花种篮与丝带篮能量，形成越合越爽的正反馈循环
-    this.gens.flower.n = Math.min(this.gens.flower.max, this.gens.flower.n + 2);
-    if (c.o.items.some((it) => it.t === 'ribbon')) {
-      this.gens.ribbon.n = Math.min(this.gens.ribbon.max, this.gens.ribbon.n + 1);
+    if (isWeed(this.board[idx])) {
+      this.pulseCells([idx], 'is-shake');
+      this.bannerText('🌿 消除杂草旁边的花朵，或点右侧园艺金剪即可清除杂草');
+      audio.sfx('tick');
+      return;
     }
-    this.renderPips();
-    this.delivered++;
-    audio.sfx('serve');
-    const p = c.ch.root.position;
-    this.floatAt(new THREE.Vector3(p.x, 3, p.z), `+${earn}`, big ? 'coin big' : 'coin');
-    fx.sparkle(this.scene, new THREE.Vector3(p.x, 2, p.z + 0.4), 10, ['#ff8fb1', '#ffe27a', '#ffffff', '#9fe0c5']);
-    if (big) fx.hearts(this.scene, new THREE.Vector3(p.x, 2.6, p.z), 5);
-    c.el.remove();
-    c.el = null;
-    c.state = 'out';
-    c.hold = 0.7;
-    c.ch.setPose('cheer');
-    this.nikki.setPose('cheer');
-    this.poseT = 0.6;
-    this.syncReady();
+    const prev = this.sel;
+    if (areAdjacent(prev, idx)) {
+      this.swapCells(prev, idx);
+      return;
+    }
+    this.sel = prev === idx ? -1 : idx;
+    if (prev >= 0) renderFlowerCell(this, prev);
+    renderFlowerCell(this, idx);
   }
+
+  bindCoopKeys() {
+    this.on(window, 'keydown', (e) => {
+      if (!this.playing || e.repeat) return;
+      const k = e.key.toLowerCase();
+      if (this.coop) {
+        if (k === 'j') { this.duo.actor = 'p2'; this.duo.actorAt = this.elapsed; this.packWrap = 'paper'; renderFlowerPack(this); }
+        else if (k === 'k') { this.duo.actor = 'p2'; this.duo.actorAt = this.elapsed; this.packWrap = 'box'; renderFlowerPack(this); }
+        else if (k === 'l') { this.duo.actor = 'p2'; this.duo.actorAt = this.elapsed; tieFlowerPack(this); }
+      }
+      const booster = { 1: 'rainbow', 2: 'shovel', 3: 'shuffle' }[k];
+      if (booster) this.handleBoosterTap(booster);
+    });
+  }
+
+  pulseCells(indices, cls, ms = 260) {
+    if (!this.cellEls) return;
+    for (const i of indices) {
+      const el = this.cellEls[i];
+      if (!el) continue;
+      el.classList.remove(cls);
+      void el.offsetWidth;
+      el.classList.add(cls);
+      setTimeout(() => el.classList.remove(cls), ms);
+    }
+  }
+
+  recordBook(species, lv) {
+    if (!species) return;
+    if (lv >= 4 && BOOK_FLOWER_IDS.includes(species)) {
+      bus.emit('found', 'flower', `${species}:4`);
+      this.best = Math.max(this.best || 1, 4);
+      if (4 > getStat('best_merge')) { S.stats.best_merge = 4; checkAch(); }
+    }
+    if (lv >= 5) {
+      const bookSp = BOOK_FLOWER_IDS.includes(species) ? species : 'rose';
+      bus.emit('found', 'flower', `${bookSp}:5`);
+      this.best = 5;
+      if (5 > getStat('best_merge')) { S.stats.best_merge = 5; checkAch(); }
+    }
+  }
+
+  syncBoosterShelf() {
+    syncFlowerShearsBtn(this);
+  }
+
+  // 在盘面绽放 count 朵特殊花束（供无尽 seedrain 强化与大喵应援共用）
+  spawnSpecialTiles(count = 2) {
+    if (!Array.isArray(this.board)) return [];
+    const normals = [];
+    const fallbacks = [];
+    this.board.forEach((c, i) => {
+      if (!isFlower(c)) return;
+      if (!c.special) normals.push(i);
+      else fallbacks.push(i);
+    });
+    const rng = this.rng || Math.random;
+    const pool = [...normals, ...fallbacks];
+    const picked = [];
+    const kinds = ['striped_h', 'basket', 'striped_v'];
+    for (let k = 0; k < count && pool.length > 0; k++) {
+      const rIdx = Math.floor(rng() * pool.length);
+      const [cellIdx] = pool.splice(rIdx, 1);
+      const spec = kinds[k % kinds.length];
+      this.board[cellIdx].special = spec;
+      this.specialsMade = (this.specialsMade || 0) + 1;
+      renderFlowerCell(this, cellIdx);
+      picked.push(cellIdx);
+    }
+    if (picked.length) this.pulseCells(picked, 'is-pop', 320);
+    return picked;
+  }
+
+  // Agent 8 无尽强化契约：花种雨
+  applySeedRainPerk() {
+    this.boosterCap = (this.boosterCap ?? 3) + 2;
+    this.boosters ||= { rainbow: 0, shovel: 1, shuffle: 1 };
+    this.boosters.rainbow = this.boosterCap;
+    this.dewCharge = 0;
+    this.spawnSpecialTiles(2);
+    this.syncBoosterShelf();
+    this.bannerText('🌈 春雨降临：花露瓶上限 +2 并补满，盘面绽放 2 束特效花！');
+  }
+
+  // Agent 8 核心交换契约
+  swapCells(a, b, { instant = false } = {}) {
+    if (this.paused || this.dead || (this.state && this.state !== 'play') || !Array.isArray(this.board)) return { ok: false };
+    this.clearHint();
+    this.armedShovel = false;
+    const prevSel = this.sel ?? -1;
+    this.sel = -1;
+    if (prevSel >= 0) renderFlowerCell(this, prevSel);
+
+    const res = executeSwap(this.board, a, b, {
+      cols: BOARD_COLS, rows: BOARD_ROWS, species: this.species || FLOWER_IDS, rng: this.rng || Math.random,
+    });
+    if (!res.ok) {
+      renderFlowerCell(this, a);
+      renderFlowerCell(this, b);
+      if (!instant) {
+        this.pulseCells([a, b], 'is-shake', 240);
+        audio.sfx('error');
+      }
+      return { ok: false };
+    }
+
+    this.idleT = 0;
+    const scoreGained = this.applyResolution(res, { pivot: b, instant, actor: 'p1' });
+    return {
+      ok: true,
+      matched: res.matched,
+      specialsCreated: res.specialsCreated,
+      cascades: res.cascades,
+      scoreGained,
+    };
+  }
+
+  handleBoosterTap(kind) {
+    if (!this.playing || this.toolLocked(kind)) return { ok: false };
+    if (kind === 'shovel' && !this.armedShovel) {
+      const avail = (this.boosters.shovel || 0) > 0 || ((this.coop || this.net) && (this.shearsCd || 0) <= 0);
+      if (!avail) { audio.sfx('error'); return { ok: false }; }
+      this.armedShovel = true;
+      this.bannerText('✂️ 请点选要修剪的棋盘格（再次点击金剪按钮可自动瞄准杂草）');
+      audio.sfx('click');
+      this.syncBoosterShelf();
+      return { ok: true, armed: true };
+    }
+    return this.useBooster(kind);
+  }
+
+  // Agent 8 右侧三大园艺道具契约
+  useBooster(kind, targetIdx) {
+    if (!this.playing || this.toolLocked(kind) || !Array.isArray(this.board)) return { ok: false };
+    this.boosters ||= { rainbow: 0, shovel: 0, shuffle: 0 };
+    const species = this.species || FLOWER_IDS, rng = this.rng || Math.random;
+    this.clearHint();
+    this.idleT = 0;
+
+    if (kind === 'rainbow') {
+      const stocked = this.boosters.rainbow > 0;
+      if (!stocked && !(this.dewCharge >= DEW_JAR_MAX)) return { ok: false };
+      const res = runRainbowBooster(this.board, { cols: BOARD_COLS, rows: BOARD_ROWS, species, rng, targetSpecies: this.priorityFlower() });
+      if (!res.ok) return { ok: false };
+      if (stocked) this.boosters.rainbow--;
+      else this.dewCharge = 0;
+      this.armedShovel = false;
+      // 花冠仍是本场最高花级。图鉴和合成成绩等手动做出花束再记录。
+      this.best = 5;
+      const scoreGained = this.applyResolution(res, { source: kind });
+      const name = FLOWER_META[res.targetSpecies]?.name || '鲜花';
+      this.bannerText(`🌈 清扫${name}，采下 ${res.matched} 朵 · 再做三连交单`);
+      audio.sfx('fanfare');
+      return { ok: true, kind, matched: res.matched, scoreGained };
+    }
+
+    if (kind === 'shovel') {
+      const stocked = this.boosters.shovel > 0;
+      this.armedShovel = false;
+      if (!stocked && (!(this.coop || this.net) || this.shearsCd > 0)) {
+        this.syncBoosterShelf();
+        return { ok: false };
+      }
+      const res = runShovelBooster(this.board, targetIdx, { cols: BOARD_COLS, rows: BOARD_ROWS, species, rng });
+      if (!res.ok) return { ok: false };
+      if (stocked) this.boosters.shovel--;
+      else this.shearsCd = SHEARS_CD;
+      const scoreGained = this.applyResolution(res, { pivot: res.targetIdx, source: kind });
+      if (!stocked && this.net) this.publishNet(true);
+      this.bannerText(`✂️ 金剪清障，采下 ${res.matched} 朵 · 再做三连交单`);
+      audio.sfx('harvest');
+      return { ok: true, kind, targetIdx: res.targetIdx, matched: res.matched, scoreGained };
+    }
+
+    if (kind === 'shuffle') {
+      if ((this.boosters.shuffle || 0) <= 0) return { ok: false };
+      this.boosters.shuffle--;
+      this.armedShovel = false;
+      const res = runShuffleBooster(this.board, { cols: BOARD_COLS, rows: BOARD_ROWS, species, rng });
+      if (res.litSpecies) this.specialsMade = (this.specialsMade || 0) + 1;
+      syncFlowerHud(this);
+      if (res.litIdx >= 0) this.pulseCells([res.litIdx], 'is-pop', 320);
+      this.bannerText('🌬️ 微风拂过，花朵重新排列并点亮 1 束条纹花～');
+      audio.sfx('pop', 3);
+      return { ok: true, kind, litIdx: res.litIdx };
+    }
+
+    return { ok: false };
+  }
+
+  runSharedShearsBurst() {
+    const res = runShovelBooster(this.board, undefined, { cols: BOARD_COLS, rows: BOARD_ROWS, species: this.species, rng: this.rng });
+    if (res.ok) {
+      this.spawnSpecialTiles(1);
+      this.applyResolution(res, { pivot: res.targetIdx, source: 'shovel', actor: 'p2' });
+      this.bannerText('✂️ 搭档已清障并点亮条纹花 · 再做三连打包');
+    }
+  }
+
+  scoreHand(turn, waves) {
+    this.handCount = (this.handCount || 0) + 1;
+    this.preparedCount = (this.preparedCount || 0) + turn.prepared;
+    this.dewCharge = (this.dewCharge || 0) + turn.charge;
+    if (this.dewCharge >= DEW_JAR_MAX && this.boosters.rainbow < this.boosterCap) {
+      this.boosters.rainbow++;
+      this.dewCharge -= DEW_JAR_MAX;
+    }
+    this.dewCharge = Math.min(DEW_JAR_MAX, this.dewCharge);
+    const before = this.score;
+    this.addScore(turn.points);
+    this.setCombo((this.combo || 0) + Math.min(3, waves || 1));
+    return this.score - before;
+  }
+
+  // 道具可以填满心愿单。下一次手动消除才提交订单，避免工具连消反复充能或交货。
+  applyResolution(res, { pivot = 24, instant = false, actor = 'p1', source = 'swap' } = {}) {
+    const turn = flowerTurn(res, source, this.customers, this.activeRule);
+    this.duo ||= { chain: 0, max: 0, last: null, lastAt: -99, bonus: 0, actor: null, actorAt: -99 };
+    this.boosters ||= { rainbow: 0, shovel: 0, shuffle: 0 };
+    this.customers ||= [];
+    this.duo.actor = actor;
+    this.duo.actorAt = this.elapsed || 0;
+
+    this.totalMatched = (this.totalMatched || 0) + (res.matched || 0);
+    this.weeded = (this.weeded || 0) + (res.weedsCleared || 0);
+    this.dewsCleared = (this.dewsCleared || 0) + (res.dewsBroken || 0);
+    if ((res.cascades || 0) > 1) this.cascadeWaves = (this.cascadeWaves || 0) + (res.cascades - 1);
+    this.maxCascade = Math.max(this.maxCascade || 1, res.cascades || 1);
+
+    for (const sp of res.specialsCreated || []) {
+      this.specialsMade = (this.specialsMade || 0) + 1;
+      const lv = sp.special === 'basket' || sp.special === 'rainbow' ? 5 : 4;
+      if (turn.manual) this.recordBook(sp.t, lv);
+    }
+
+    const gained = turn.manual ? this.scoreHand(turn, res.cascades) : 0;
+    this.feedCustomersWithHarvest(res.harvested || {}, { defer: !turn.manual });
+    if (turn.manual) {
+      const topHarvest = Object.entries(res.harvested || {}).sort((a, b) => b[1] - a[1])[0];
+      if (topHarvest && !this.bestFlowerSpecies) this.bestFlowerSpecies = topHarvest[0];
+      const chain = turn.prepared ? `备齐 ${turn.prepared} 束` : res.cascades > 1 ? `连消 ×${res.cascades}` : '成束';
+      const full = this.boosters.rainbow >= this.boosterCap && this.dewCharge === DEW_JAR_MAX;
+      const dew = this.toolLocked('rainbow') ? '' : full ? ' · 花露已满' : ` · 花露 +${turn.charge}`;
+      const design = turn.morning ? ` · 含花期 +${turn.morning}` : res.specialsCreated?.length ? ' · 交换特效花可清场' : '';
+      this.bannerText(`✨ ${chain} +${gained} 分${dew}${design}`);
+    }
+    if (res.reshuffled) this.bannerText('🌬️ 微风拂过，花朵重新排列～');
+
+    syncFlowerHud(this);
+
+    if (!instant) {
+      const popCells = (res.steps?.[0]?.clearedIndices || [pivot]).slice(0, 12);
+      this.pulseCells(popCells, 'is-pop', 260);
+      audio.sfx((res.cascades || 1) >= 2 ? 'good' : 'pop', Math.min(6, res.cascades || 1));
+      if (this.nikki) {
+        this.nikki.setPose?.('wave');
+        fx.petals?.(this.scene, new THREE.Vector3(0, 1.35, -1.25), Math.min(8, 3 + (res.cascades || 1)));
+      }
+    }
+    if (this.net) this.publishNet(false);
+    return gained;
+  }
+
+  // ——— 顾客订单生成、花瓣收集与交单闭环 ———
+  orderBrief() {
+    if (this.net && ['wedding', 'gift'].includes(this.activeRule)) return '优先凑齐心愿单，交给搭档选包装、系丝带，按包装品质加分';
+    if (this.windowColors) return '帮橱窗收集不同颜色的单色花束，点选还缺的花色优先配花';
+    return this.director.note;
+  }
+
+  // 关卡看关号；无尽每撑 45 秒，花束就像往后走了一关。
+  get orderDepth() { return this.endless ? 1 + Math.min(11, Math.floor(this.elapsed / 45)) : this.stage; }
+
+  bouquetRequests(use, slot) {
+    const depth = this.orderDepth;
+    const needMain = clamp(3 + Math.floor(depth / 4), 3, 5);
+    const needAccent = clamp(2 + Math.floor(depth / 5), 2, 4);
+    if (this.windowColors) {
+      // 同时进店的客人尽量各取一种新花色，最后一色不会迟迟抽不到。
+      const waiting = new Set(this.customers.map(c => c.reqs[0].t));
+      const free = this.species.filter(t => !waiting.has(t));
+      const fresh = free.filter(t => !this.windowColors.has(t));
+      const color = pick(fresh.length ? fresh : free.length ? free : this.species);
+      return [{ t: color, need: needMain + 1, got: 0 }];
+    }
+    if (this.shiftTheme?.id === 'wedding') {
+      const pair = (this.delivered + slot) % 2 ? ['daisy', 'rose'] : ['rose', 'daisy'];
+      return [{ t: pair[0], need: needMain, got: 0 }, { t: pair[1], need: needAccent, got: 0 }];
+    }
+    const favPool = this.species.filter(s => use.loved.includes(s));
+    const mainSp = favPool.length && this.rng() < 0.72 ? pick(favPool) : pick(this.species);
+    const reqs = [{ t: mainSp, need: needMain, got: 0 }];
+    const simple = this.stage === 1 && !this.endless && this.activeRule !== 'gift' && this.delivered < 4;
+    if (!simple && this.species.length >= 2) {
+      const others = this.species.filter(s => s !== mainSp);
+      const secSp = others[Math.floor(this.rng() * others.length)] || others[0];
+      reqs.push({ t: secSp, need: needAccent, got: 0 });
+    }
+    return reqs;
+  }
+  spawnCustomer() {
+    const usedSlots = new Set(this.customers.map((c) => c.slot));
+    const slot = [0, 1, 2].find((s) => !usedSlots.has(s));
+    if (slot === undefined) return null;
+
+    const baseIdx = Math.abs((this.delivered | 0) + slot + (this.stage | 0));
+    const resident = FLOWER_RESIDENTS[baseIdx % FLOWER_RESIDENTS.length] || FLOWER_RESIDENTS[0];
+    const use = USES[Math.abs((this.delivered | 0) + slot) % USES.length] || USES[0];
+    const reqs = this.bouquetRequests(use, slot);
+
+    // 无尽的耐心随压力一直缩短，但给凑齐大花束留出最少 13 秒。
+    const patMax = this.endless
+      ? Math.round(Math.max(13, 38 / Math.pow(Math.max(0.85, this.pressure || 1), 0.8)) * Math.pow(1.25, this.perks.vase || 0))
+      : Math.max(22, Math.round((38 - this.stage * 0.8) / Math.max(0.85, this.pressure || 1)));
+    const ch = new Character(randomNpcLook(this.delivered + slot + 1));
+    ch.root.position.set(SPOTS[slot], 0, 1.15);
+    ch.root.rotation.y = Math.PI;
+    this.scene.add(ch.root);
+
+    // 婚礼捧花每份扎成四支小束，按束定价，花季倍率在交付时只乘一次。
+    const totalNeed = reqs.reduce((s, r) => s + r.need, 0);
+    if (!this.net && !this.windowColors && this.director?.bundle) {
+      for (const r of reqs) r.need *= this.director.bundle;
+    }
+    const c = {
+      slot,
+      state: 'wait',
+      pat: patMax,
+      patMax,
+      pt: null,
+      reqs,
+      items: reqs.map((r) => r.t),
+      use: use.id,
+      who: resident.name,
+      residentId: resident.id,
+      icon: resident.icon,
+      baseCoins: 14 + totalNeed * 3,
+      ch,
+      bubble: null,
+    };
+    this.customers.push(c);
+    showFlowerBubble(this, c);
+    renderFlowerTip(this);
+    return c;
+  }
+
+  feedCustomersWithHarvest(harvested, { defer = false } = {}) {
+    const pool = { ...harvested };
+    const extra = this.endless ? this.perks?.petal || 0 : 0;
+    if (extra) for (const t of Object.keys(pool)) if (pool[t] > 0) pool[t] += extra;
+    const readyList = [];
+    const first = this.priorityOrder;
+    const queue = first ? [first, ...this.customers.filter(c => c !== first)] : this.customers;
+    for (const c of queue) {
+      if (c.state !== 'wait') continue;
+      let fed = false;
+      for (const rq of c.reqs || []) {
+        const avail = pool[rq.t] || 0;
+        if (avail <= 0 || rq.got >= rq.need) continue;
+        const take = Math.min(avail, rq.need - rq.got);
+        rq.got += take;
+        pool[rq.t] -= take;
+        fed = true;
+      }
+      if (fed) c.justFed = true;
+      if (flowerOrderReady(c)) readyList.push(c);
+    }
+    if (defer) {
+      if (readyList.includes(this.priorityOrder)) this.priorityOrder = null;
+      return;
+    }
+    for (const c of readyList) this.onCustomerReadyToServe(c);
+  }
+
+  onCustomerReadyToServe(c) {
+    if (!c || c.state !== 'wait') return;
+    if (this.net) {
+      if (this.netJobs.length < PACK_CAP) {
+        const job = {
+          id: `j${++this.nextJobId}`,
+          items: c.reqs.map((r) => ({ t: r.t, lv: 4 })).slice(0, 3),
+          use: c.use,
+          who: c.who || '',
+          customer: c,
+        };
+        c.state = 'pack';
+        this.netJobs.push(job);
+        renderFlowerTip(this);
+        this.bannerText(`📦 ${c.who}的花材已集齐，已传往搭档 3D 包装台！`);
+        this.publishNet(true);
+        return;
+      }
+    }
+    if (this.coop) {
+      if (queueFlowerPack(this, c)) {
+        this.bannerText(`📦 ${c.who}的花束已送入右侧 P2 包装筐！`);
+        return;
+      }
+    }
+    const isGift = this.activeRule === 'gift';
+    const preferWrap = isGift ? 'box' : useOf(c.use).preferWrap;
+    this.completeCustomerOrder(c, { wrap: preferWrap });
+  }
+
+  completeCustomerOrder(c, { wrap = 'paper', packMult = 1, silent = false } = {}) {
+    if (!c || c.state === 'done') return 0;
+    c.state = 'done';
+    const mainSp = c.reqs?.[0]?.t || 'rose';
+    const loved = lovedFlowersForUse(c.use);
+    const matchLoved = c.reqs?.some((r) => loved.includes(r.t));
+    const loveMult = matchLoved ? 1.25 : 1;
+    const speedBonus = c.patMax > 0 && c.pat / c.patMax > 0.6 ? 4 : 0;
+    const baseEarned = Math.max(8, Math.round(((c.baseCoins || 24) + speedBonus) * loveMult));
+    // 双机的五步包装已经按品质与配合结算，保持原有回执分值。
+    const rate = this.net ? 1 : flowerOrderRate(this.activeRule, wrap);
+    const earned = Math.max(8, Math.round(baseEarned * packMult * rate));
+
+    this.delivered = (this.delivered || 0) + 1;
+    if (this.shiftTheme && c.reqs?.length && c.reqs.every(r => r.got >= r.need)) {
+      if (this.windowColors && c.reqs.length === 1) this.shiftCount = this.windowColors.add(mainSp).size;
+      if (this.shiftTheme.id === 'wedding' && c.items.includes('rose') && c.items.includes('daisy')) this.shiftCount++;
+    }
+    stat('flower_orders', 1);
+    this.recordBook(mainSp, 4);
+    if ((c.reqs?.length || 0) >= 2 || wrap === 'box' || packMult > 1.05) this.recordBook(mainSp, 5);
+
+    this.addScore(earned);
+    considerFlowerMemorial(this, {
+      flower: mainSp,
+      lv: (this.best || 1) >= 5 ? 5 : 4,
+      use: c.use,
+      wrap,
+      resident: c.who,
+      score: earned,
+    });
+
+    if (!silent) {
+      showFlowerReply(this, c.residentId || c.who, mainSp);
+      audio.sfx('coin');
+      if (c.ch?.root) {
+        this.floatAt(c.ch.root.position.clone().add(new THREE.Vector3(0, 1.8, 0)), `+${earned}`, 'coin');
+        fx.hearts(this.scene, c.ch.root.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 4);
+      }
+    }
+    this.dismissCustomer(c);
+    return earned;
+  }
+
+  newOrder() {
+    return this.spawnCustomer();
+  }
+
+  dismissCustomer(c) {
+    if (this.priorityOrder === c) {
+      this.priorityOrder = null;
+      this.clearHint();
+      syncFlowerShearsBtn(this);
+    }
+    c.bubble?.remove();
+    c.bubble = null;
+    if (c.ch?.root) {
+      this.scene.remove(c.ch.root);
+      disposeSceneResources(c.ch.root);
+    }
+    this.customers = (this.customers || []).filter((x) => x !== c);
+    renderFlowerTip(this);
+  }
+
+  // ——— 大喵应援技能（清光杂草 + 全员回满耐心 + 绽放 2 朵特殊花束并连消）———
   canMomoSkill() {
-    return this.cells.some((it) => it?.weed) || Object.values(this.gens).some((g) => g.n < g.max)
-      || this.customers.some((c) => c?.state === 'wait' && c.pat < c.patMax);
+    const hasBoard = Array.isArray(this.board) && this.board.some(Boolean);
+    const needPat = (this.customers || []).some((c) => c?.state === 'wait' && c.pat < c.patMax);
+    return hasBoard || needPat;
   }
+
   onMomoSkill() {
-    if (!this.playing || !this.canMomoSkill()) return false;
-    this.cancelDrag();
-    for (let i = 0; i < this.cells.length; i++) if (this.cells[i]?.weed) {
-      this.cells[i] = null;
-      this.weeded = (this.weeded || 0) + 1;
-      this.renderCell(i);
+    if (!this.canMomoSkill()) return false;
+    this.cancelDrag?.();
+
+    let clearedWeeds = 0;
+    const isFullBoard = Array.isArray(this.board) && this.board.length === BOARD_SIZE;
+    if (Array.isArray(this.board) && this.board.length) {
+      for (let i = 0; i < this.board.length; i++) {
+        if (isWeed(this.board[i])) {
+          this.board[i] = null;
+          clearedWeeds++;
+        } else if (isFlower(this.board[i]) && this.board[i].dew) {
+          this.board[i].dew = false;
+          this.dewsCleared = (this.dewsCleared || 0) + 1;
+        }
+      }
+      if (clearedWeeds > 0) {
+        this.weeded = (this.weeded || 0) + clearedWeeds;
+        if (isFullBoard) {
+          applyGravityAndRefill(this.board, { cols: BOARD_COLS, rows: BOARD_ROWS, species: this.species, rng: this.rng });
+        }
+      }
     }
-    for (const g of Object.values(this.gens)) { g.n = g.max; g.cd = 0; }
-    for (const c of this.customers) if (c?.state === 'wait' && Number.isFinite(c.patMax)) c.pat = Math.min(c.patMax, c.pat + c.patMax * 0.35);
-    this.renderPips();
-    this.syncReady();
-    this.floatAt(new THREE.Vector3(0, 3, -2), '🐾 大喵园艺：清理杂草 + 花篮补满！', 'good');
+
+    for (const c of this.customers || []) {
+      if (c?.state === 'wait' && Number.isFinite(c.patMax)) {
+        c.pat = c.patMax;
+        if (c.pt) c.pt.style.transform = 'scaleX(1)';
+      }
+    }
+
+    if (isFullBoard) {
+      const spawned = this.spawnSpecialTiles(2);
+      const burst = runShovelBooster(this.board, spawned[0] ?? 24, { cols: BOARD_COLS, rows: BOARD_ROWS, species: this.species || ['rose', 'daisy', 'tulip', 'lavender'], rng: this.rng || Math.random });
+      if (burst.ok) this.applyResolution(burst, { instant: true, source: 'momo' });
+    } else {
+      this.spawnSpecialTiles(2);
+    }
+
+    const bonus = clearedWeeds * WEED_SCORE;
+    if (bonus) this.addScore(bonus);
+    syncFlowerHud(this);
+    const weed = bonus ? `除草 +${bonus}，` : '';
+    this.bannerText(`🐾 大喵${weed}回满耐心 · 再做三连交单`);
     return true;
   }
-  onFinish() {
-    this.nikki.setPose('cheer');
-    this.poseT = 9;
-    for (const c of this.customers) if (c && c.el) { c.el.remove(); c.el = null; }
-    this.cancelDrag();
+
+  publishNet(immediate = false) {
+    if (!this.net) return;
+    const host = buildFlowerNetHostState(this);
+    if (immediate && this.net.publishNow) void this.net.publishNow(host);
+    else this.net.publish?.(host);
   }
+
+  stageTrialStatus() {
+    return computeFlowerStageTrialStatus(this, this.director);
+  }
+
   resultLines() {
-    const res = [['营业额', this.score], ['交付订单', `${this.delivered} 单`], ['最高合成', `Lv.${this.best}`], ['清理杂草', `${this.weeded || 0} 格`]];
-    if (this.critMerges > 0) res.push(['晨露跳级', `${this.critMerges} 次`]);
-    return res;
+    const lines = buildFlowerResultLines(this);
+    const trial = this.stageTrialStatus();
+    if (!this.endless && trial) lines.push(['本关花艺试炼', trial.text + (trial.done ? ' · 已达成' : '')]);
+    return lines;
+  }
+
+  coachDoneCount() {
+    return Math.max(this.delivered || 0, this.handCount || 0);
+  }
+  coachStep() {
+    const mv = this.hintPair || this.recommendedSwap();
+    if (this.sel >= 0 && mv && (this.sel === mv.a || this.sel === mv.b)) {
+      const to = this.sel === mv.a ? mv.b : mv.a;
+      return { text: '再点发光的邻格，交换这两朵花。', el: this.cellEls?.[to] || null };
+    }
+    if (mv) return { text: '点发光的花，换到邻格凑同色三连。', el: this.cellEls?.[mv.a] || null };
+    return { text: '交换邻格，凑三朵同色花。', el: this.boardEl || null };
   }
 
   tick(dt) {
-    if (this.poseT > 0) { this.poseT -= dt; if (this.poseT <= 0 && this.state === 'play') this.nikki.setPose('idle'); }
-    this.nikki.update(dt);
-    this.momo.update(dt);
-    if (this.state === 'play') {
-      for (const g of Object.values(this.gens)) {
-        if (g.n >= g.max) continue;
-        g.cd += dt;
-        if (g.cd >= g.rate) { g.cd = 0; g.n++; this.renderPips(); }
-      }
-      this.orderT -= dt;
-      if (this.orderT <= 0) {
-        const slot = this.customers.findIndex((c) => !c);
-        if (slot >= 0) this.newOrder(slot);
-        this.orderT = rand(2.2, 3.6) / this.pressure;
+    this.nikki?.update?.(dt);
+    this.momo?.update?.(dt);
+    this.partner?.update?.(dt);
+
+    if (this.shearsCd > 0) {
+      const prev = Math.ceil(this.shearsCd);
+      this.shearsCd = Math.max(0, this.shearsCd - dt);
+      if (Math.ceil(this.shearsCd) !== prev) syncFlowerShearsBtn(this);
+    }
+
+    if (this.replyToastEl && !this.replyToastEl.hidden && this.elapsed >= (this.replyHideAt || 0)) {
+      this.replyToastEl.hidden = true;
+    }
+
+    if (this.coop && this.packNeedleEl) {
+      const pos = computeFlowerPackNeedle(this.elapsed);
+      this.packNeedleEl.style.left = `${(pos * 100).toFixed(1)}%`;
+    }
+
+    if (!this.playing) return;
+
+    // 顾客补充与耐心衰减
+    if (this.customers.length < 3) {
+      const before = Math.ceil(this.spawnT);
+      this.spawnT -= dt;
+      if (this.spawnT <= 0) {
+        this.spawnCustomer();
+        const interval = !this.net && this.director?.interval;
+        this.spawnT = interval || rand(2.7, 4.5) / clamp(this.pressure || 1, 0.85, this.endless ? 2 : 1.15);
+      } else if (!this.customers.length && Math.ceil(this.spawnT) !== before) {
+        renderFlowerTip(this);
       }
     }
-    this.customers.forEach((c, slot) => {
-      if (!c) return;
-      if (this.endless && this.state === 'play' && c.state === 'wait' && c.el) {
-        c.pat -= dt;
-        const k = Math.max(0, c.pat / c.patMax);
-        c.pt.style.transform = `scaleX(${k})`;
-        c.pt.style.background = k > 0.5 ? '#6fcf9f' : k > 0.25 ? '#ffc94d' : '#ff7f8f';
-        if (c.pat <= 0) {
-          audio.sfx('fail');
-          this.setCombo(0);
-          c.el.remove(); c.el = null;
-          c.state = 'out';
-          this.loseLife();
-          this.syncReady();
+
+    const expired = [], walkedOut = [];
+    for (const c of this.customers) {
+      if (c.state === 'out') {
+        if (c.ch?.root) c.ch.root.position.x -= 5.2 * dt;
+        if (!c.ch?.root || c.ch.root.position.x <= -13.5) walkedOut.push(c);
+        continue;
+      }
+      if (c.bubble && c.ch?.root) {
+        const p = app.project(c.ch.root.position.clone().add(new THREE.Vector3(0, 2.05, 0)), this.camera);
+        const safeX = this.dodgeSideHud ? this.dodgeSideHud(p.x, p.y, 118, 36) : p.x;
+        c.bubble.style.left = `${safeX}px`;
+        c.bubble.style.top = `${p.y}px`;
+      }
+      if (c.state !== 'wait' || flowerOrderReady(c)) continue;
+      c.pat = Math.max(0, c.pat - dt);
+      if (c.pt && c.patMax > 0) c.pt.style.transform = `scaleX(${clamp(c.pat / c.patMax, 0, 1).toFixed(3)})`;
+      if (c.pat <= 0) expired.push(c);
+    }
+    for (const c of walkedOut) this.dismissCustomer(c);
+    for (const c of expired) {
+      c.state = 'done';
+      this.lastMissWhy = `${c.who}等候超时离开`;
+      this.setCombo(0);
+      this.loseLife();
+      audio.sfx('error');
+      this.dismissCustomer(c);
+    }
+
+    // 5 秒无操作智能呼吸提示（若盘面陷入无解死局则先温和重排保底）
+    this.idleT += dt;
+    if (this.idleT >= 5 && !this.hintPair) {
+      let mv = this.recommendedSwap();
+      if (!mv && ensurePlayableBoard(this.board, { cols: BOARD_COLS, rows: BOARD_ROWS, species: this.species, rng: this.rng })) {
+        for (let i = 0; i < this.board.length; i++) renderFlowerCell(this, i);
+        mv = this.recommendedSwap();
+      }
+      if (mv) {
+        this.hintPair = { a: mv.a, b: mv.b };
+        renderFlowerCell(this, mv.a);
+        renderFlowerCell(this, mv.b);
+      }
+    }
+
+    // 单人 AI 搭档轻度协助（不代消棋盘，仅定期帮忙安抚耐心低谷顾客）
+    if (!this.coop && !this.net) {
+      this.partnerAITime = (this.partnerAITime || 0) + dt;
+      if (this.partnerAITime >= 10) {
+        this.partnerAITime = 0;
+        const urgent = this.customers.find((c) => c.state === 'wait' && c.pat / c.patMax < 0.45);
+        if (urgent) {
+          urgent.pat = Math.min(urgent.patMax, urgent.pat + urgent.patMax * 0.25);
+          if (urgent.pt) urgent.pt.style.transform = `scaleX(${clamp(urgent.pat / urgent.patMax, 0, 1).toFixed(3)})`;
         }
       }
-      const p = c.ch.root.position;
-      if (c.hold > 0) { c.hold -= dt; c.ch.targetMove = 0; }
-      else if (c.state === 'in' || c.state === 'out') {
-        const tx = c.state === 'in' ? c.tx : -13.5;
-        const dx = tx - p.x;
-        if (Math.abs(dx) < 0.1) {
-          if (c.state === 'in') { c.state = 'wait'; c.ch.targetMove = 0; this.showBubble(slot); }
-          else { this.scene.remove(c.ch.root); disposeSceneResources(c.ch.root); this.customers[slot] = null; return; }
-        } else {
-          p.x += Math.sign(dx) * Math.min(Math.abs(dx), 6.5 * dt);
-          c.ch.root.rotation.y = angleLerp(c.ch.root.rotation.y, dx > 0 ? Math.PI / 2 : -Math.PI / 2, 1 - Math.exp(-12 * dt));
-          c.ch.targetMove = 1;
-          if (c.state === 'out') c.ch.setPose('idle');
-        }
-      } else if (c.state === 'wait') {
-        c.ch.root.rotation.y = angleLerp(c.ch.root.rotation.y, 0.5, 1 - Math.exp(-8 * dt));
-        if (c.el) {
-          const sp = app.project(new THREE.Vector3(p.x, 2.6, p.z), this.camera);
-          const half = (c.el.offsetWidth || 96) / 2 + 10;
-          const barTop = this.barEl?.getBoundingClientRect().top || (app.height - 170);
-          c.el.style.left = clamp(sp.x, half, app.width - half) + 'px';
-          c.el.style.top = Math.max((c.el.offsetHeight || 56) + 64, Math.min(sp.y, barTop - 10)) + 'px';
-        }
+    }
+
+    if (this.net) {
+      this._netSyncAcc = (this._netSyncAcc || 0) + dt;
+      if (this._netSyncAcc >= 0.5) {
+        this._netSyncAcc = 0;
+        this.publishNet(false);
       }
-      c.ch.update(dt);
-    });
+    }
+  }
+
+  onFinish() {
+    closeFlowerPanel(this);
+    flushFlowerPacks(this);
+    if (!this.handCount && !this.delivered && this.score) this.addScore(-this.score);
+
+    const fallbackSpecies = this.bestFlowerSpecies || this.species[0] || 'rose';
+    if (!this.bestCard && (this.handCount > 0 || this.delivered > 0)) {
+      considerFlowerMemorial(this, {
+        flower: fallbackSpecies,
+        lv: this.best >= 5 ? 5 : 4,
+        use: 'birthday',
+        wrap: 'paper',
+        resident: '诺诺伊',
+        score: Math.max(12, this.score || 12),
+      });
+    }
+
+    if (this.bestCard) {
+      S.flowerVase = this.bestCard.flower || fallbackSpecies;
+      S.flowerCard = { ...this.bestCard };
+    }
+    if (this.replies?.length) S.flowerReplies = this.replies.slice(-6);
+
+    if (this.net) this.publishNet(true);
+  }
+
+  onExit() {
+    closeFlowerPanel(this);
+    for (const c of this.customers || []) c.bubble?.remove();
+    if (this.net) {
+      this.net.setHandler?.(null);
+      void this.net.leave?.();
+    }
+    super.onExit();
   }
 }

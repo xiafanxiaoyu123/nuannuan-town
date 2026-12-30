@@ -1,14 +1,33 @@
 """Build offline HTML and hosted web resources. --out keeps canonical site/ untouched."""
 import argparse
+import base64
 import hashlib
 import json
 from pathlib import Path
 import re
-from resource_graph import candidate_directory, check_graph_paths, module_graph, page_resources, stamp_html
+from resource_graph import candidate_directory, check_graph_paths, local_reference, module_graph, page_resources, stamp_html
 from web_delivery import read_delivery_map, map_web_resources
 
 ROOT = Path(__file__).resolve().parent.parent
 NATIVE_MODULES = {'js/desktop-updates.js', 'js/mobile-updates.js'}
+
+
+def inline_css_fonts(root, css_file):
+    text = css_file.read_text(encoding='utf-8')
+    inlined = set()
+
+    def replace_url(match):
+        value = match.group(1)
+        if value.startswith(('data:', 'blob:')):
+            return match.group(0)
+        target = local_reference(root, value, css_file.parent)
+        if target and target.suffix.lower() == '.woff2':
+            inlined.add(target)
+            encoded = base64.b64encode(target.read_bytes()).decode('ascii')
+            return f'url("data:font/woff2;base64,{encoded}")'
+        return match.group(0)
+
+    return re.sub(r'''url\(\s*["']?([^\s"')]+)["']?\s*\)''', replace_url, text), inlined
 
 
 def build(root=ROOT, output=None, delivery_map=None, debug=False):
@@ -26,11 +45,16 @@ def build(root=ROOT, output=None, delivery_map=None, debug=False):
             raise ValueError('Unrecognized inline module; preserve its behavior before changing the web entry')
     graph = check_graph_paths(root, module_graph(root, mode='web', bundle=True, debug=debug))
     js_raw = graph.pop('bundle')
-    css = '\n'.join(p.read_text(encoding='utf-8') for p in styles)
+    css_parts, inlined_fonts = [], set()
+    for style in styles:
+        part, fonts = inline_css_fonts(root, style)
+        css_parts.append(part)
+        inlined_fonts.update(fonts)
+    css = '\n'.join(css_parts)
     # A standalone HTML cannot silently leave external CSS URLs behind.
     if 'url(' in re.sub(r"""url\(\s*["']?data:""", '', css) or re.search(r'@import\s', css):
         raise ValueError('Standalone CSS needs resource inlining before using url()/@import')
-    media = [p for p in resources if p not in styles and p.suffix not in ('.js', '.mjs')]
+    media = [p for p in resources if p not in styles and p not in inlined_fonts and p.suffix not in ('.js', '.mjs')]
     if media:
         raise ValueError('Standalone HTML needs explicit media inlining: ' + ', '.join(str(p.relative_to(root)) for p in media))
     version = json.loads((root / 'site/releases.json').read_text(encoding='utf-8-sig'))['version']
@@ -69,7 +93,7 @@ def build(root=ROOT, output=None, delivery_map=None, debug=False):
                       'sourceSha256': {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in graph['inputs']},
                       'buildId': manifest['buildId']}
     if output:
-        source_files = sorted(set([root / name for name in graph['inputs']] + styles
+        source_files = sorted(set([root / name for name in graph['inputs']] + styles + sorted(inlined_fonts)
                                  + [root / 'index.html', root / 'tools/web_play_loader.js', root / 'tools/web_play_sw.js']))
         build_manifest['sourceSha256'] = {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in source_files}
         build_manifest['files'] = {p.relative_to(destination).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

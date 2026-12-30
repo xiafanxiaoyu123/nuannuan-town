@@ -7,16 +7,19 @@
   <meta name="description" content="以暖暖为主角的方块风 3D 模拟经营同人游戏：打工、种田、换装、布置家园。" />
   <meta name="theme-color" content="#ffd9e6" />
   <script>
-    // 临时开放资源更新；后续签名资源发布可改为 false，恢复会员权益检查。
-    window.__NIKKI_PUBLIC_FREE_UPDATES__ = false;
+    // v4.1 默认用新界面规范；地址栏加 ?ui=classic 只在这一次打开时看旧样式做对照
+    if (new URLSearchParams(location.search).get('ui') !== 'classic') document.documentElement.dataset.ui = 'next';
   </script>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='8' y='14' width='48' height='42' rx='12' fill='%23ffe4d6'/%3E%3Crect x='6' y='8' width='52' height='20' rx='9' fill='%23ffb3cb'/%3E%3Crect x='20' y='34' width='6' height='10' rx='2' fill='%237a3f6b'/%3E%3Crect x='38' y='34' width='6' height='10' rx='2' fill='%237a3f6b'/%3E%3C/svg%3E" />
   <!-- 单机版：不依赖任何网络资源，字体使用系统自带中文字体 -->
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/sidebar-menu.css" />
   <link rel="stylesheet" href="css/live.css" />
   <link rel="stylesheet" href="css/wardrobe-layout.css" />
   <link rel="stylesheet" href="css/preferences.css" />
   <link rel="stylesheet" href="css/piano.css" />
+  <link rel="stylesheet" href="css/decor-closeup.css" />
+  <link rel="stylesheet" href="css/build-island.css" />
   <link rel="stylesheet" href="css/tailor.css" />
   <link rel="stylesheet" href="css/modal-layout.css" />
   <link rel="stylesheet" href="css/result-layout.css" />
@@ -27,8 +30,50 @@
   <link rel="stylesheet" href="css/homestead-cooking-play.css" />
   <link rel="stylesheet" href="css/cafe-specials.css" />
   <link rel="stylesheet" href="css/life-discoveries.css" />
+  <link rel="stylesheet" href="css/post-office.css" />
+  <link rel="stylesheet" href="css/resident-corners.css" />
+  <link rel="stylesheet" href="css/resident-requests.css" />
+  <link rel="stylesheet" href="css/town-journey.css" />
+  <link rel="stylesheet" href="css/room-album.css" />
+  <link rel="stylesheet" href="css/home-panel.css" />
+  <link rel="stylesheet" href="css/home-rewards.css" />
+  <link rel="stylesheet" href="css/town-atlas.css" />
+  <link rel="stylesheet" href="css/achievements.css" />
+  <link rel="stylesheet" href="css/bandstand.css" />
+  <link rel="stylesheet" href="css/aquarium.css" />
+  <link rel="stylesheet" href="css/coast.css" />
+  <link rel="stylesheet" href="css/photo.css" />
+  <link rel="stylesheet" href="css/story-galgame.css" />
+  <link rel="stylesheet" href="css/visit.css" />
+  <link rel="stylesheet" href="css/dye.css" />
+  <link rel="stylesheet" href="css/shop-lobby.css" />
+  <link rel="stylesheet" href="css/member-shop.css" />
+  <link rel="stylesheet" href="css/game-hud.css" />
+  <link rel="stylesheet" href="css/game-prep.css" />
+  <link rel="stylesheet" href="css/status-badges.css" />
+  <link rel="stylesheet" href="css/friends-chat.css" />
+  <link rel="stylesheet" href="css/kitchen-rush.css" />
+  <link rel="stylesheet" href="css/park.css" />
+  <link rel="stylesheet" href="css/dye-lobby.css" />
+  <link rel="stylesheet" href="css/ui-polish.css" />
+  <link rel="stylesheet" href="css/next/tokens.css" />
+  <link rel="stylesheet" href="css/next/base.css" />
+  <link rel="stylesheet" href="css/next/title.css" />
+  <link rel="stylesheet" href="css/next/town-hud.css" />
+  <link rel="stylesheet" href="css/next/game-hud.css" />
+  <link rel="stylesheet" href="css/next/modal.css" />
+  <link rel="stylesheet" href="css/next/cafe.css" />
+  <link rel="stylesheet" href="css/next/bistro.css" />
+  <link rel="stylesheet" href="css/next/bistro-counter.css" />
+  <link rel="stylesheet" href="css/next/cafe-counter.css" />
+  <link rel="stylesheet" href="css/next/kitchen-rush.css" />
+  <link rel="stylesheet" href="css/next/flower.css" />
+  <link rel="stylesheet" href="css/next/workshops.css" />
+  <link rel="stylesheet" href="css/next/panel-craft.css" />
+  <link rel="stylesheet" href="css/next/resident-page.css" />
+  <link rel="stylesheet" href="css/next/scene-pages.css" />
   <script type="importmap">
-    { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/" } }
+    { "imports": { "three": "./node_modules/three/build/three.module.js", "three/addons/": "./node_modules/three/examples/jsm/", "trtc-sdk-v5": "./vendor-src/trtc/trtc.esm.js" } }
   </script>
 </head>
 <body>
@@ -41,9 +86,9 @@
       <p>正在搭建方块小镇…</p>
     </div>
   </div>
-  <section id="landscape-gate" class="landscape-gate" role="dialog" aria-modal="true" aria-labelledby="landscape-title" tabindex="-1">
+  <section id="landscape-gate" class="landscape-gate" role="dialog" aria-modal="true" aria-labelledby="landscape-title" tabindex="-1" hidden>
     <div class="landscape-card">
-      <div class="landscape-device" aria-hidden="true">↻</div>
+      <div class="landscape-device" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 1 2.4 5.5M4.5 18.5v-4.3h4.3"/></svg></div>
       <h1 id="landscape-title">请横屏游玩</h1>
       <p data-landscape-message>将设备横过来，或把窗口调宽，即可继续游玩。</p>
       <button type="button" data-landscape-enter>横屏全屏游玩</button>
@@ -65,7 +110,7 @@
           button.type = 'button';
           button.dataset.bootRetry = '1';
           button.textContent = '重新加载';
-          button.style.cssText = 'margin-top:16px;padding:9px 18px;border:0;border-radius:999px;background:#fff;color:#6b4f3f;font:inherit;cursor:pointer';
+          button.style.cssText = 'min-height:44px;min-width:44px;margin-top:16px;padding:10px 20px;border:1.5px solid #f6d8e5;border-radius:999px;background:#fff3f7;color:#88355a;font:700 14px/1.2 inherit;cursor:pointer;box-shadow:0 2px 0 rgba(214,80,130,.16)';
           button.addEventListener('click', () => location.reload());
           root.appendChild(button);
         }

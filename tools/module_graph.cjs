@@ -21,12 +21,19 @@ async function inspectModules(root, { mode = 'all', bundle = false, debug = fals
   if (!entries.length) throw new Error('No game modules found');
   const packaged = fs.existsSync(path.join(root, 'vendor/three/lib/three.module.js'));
   const three = path.join(root, packaged ? 'vendor/three' : 'node_modules/three');
+  // 开发根用 vendor-src（生成源），候选/安装包用 build_dist 重映射后的 vendor/trtc
+  const trtcPackaged = fs.existsSync(path.join(root, 'vendor/trtc/trtc.esm.js'));
+  const trtc = path.join(root, trtcPackaged ? 'vendor/trtc' : 'vendor-src/trtc');
   const options = {
     absWorkingDir: root, bundle: true, write: false, metafile: true,
     platform: 'browser', target: 'es2020', logLevel: 'silent',
     format: mode === 'web' ? 'iife' : 'esm', legalComments: 'none',
     minify: mode === 'web' && !debug, treeShaking: mode === 'web',
-    alias: { three: path.join(three, packaged ? 'lib/three.module.js' : 'build/three.module.js'), 'three/addons': path.join(three, 'examples/jsm') },
+    alias: {
+      three: path.join(three, packaged ? 'lib/three.module.js' : 'build/three.module.js'),
+      'three/addons': path.join(three, 'examples/jsm'),
+      'trtc-sdk-v5': path.join(trtc, 'trtc.esm.js'),
+    },
   };
   if (mode === 'all') options.stdin = {
     contents: entries.map((file) => `import ${JSON.stringify('./' + file)};`).join('\n'),

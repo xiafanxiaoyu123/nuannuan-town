@@ -17,8 +17,8 @@
 
 修改输入时不要把购买和库存规则复制进指针回调。`onUp` 路由到 `placeSelection` / `pickSelection`；修改规则时先看对应 editing、placement 或 transactions。跨模块仍使用原实例的方法，方便追踪调用者。
 
-第五轮直接拖动只在摆放视角且未选新物品、地面或隔断时启动。达到鼠标10/触摸24像素门限后隐藏原模型，用独立 ghost 预览；松手合法才更新原存档项并登记一次移动历史，不经仓库、不新增费用。空白拖动仍平移。取消、双指缩放、失焦、丢失捕获、切工具/区域/档案恢复原物。建造岛屋顶显隐必须尊重拖动隐藏状态。`npm run qa:decor-drag` 覆盖纯规则及真实模型几何，`decor_drag_ui_checks.js` 单独验证真实浏览器输入。
+直接拖动只在摆放视角且未选新物品、地面或隔断时启动。达到鼠标10/触摸24像素门限后隐藏原模型，用独立 ghost 预览；松手合法才更新原存档项并登记一次移动历史，不经仓库、不新增费用。空白拖动仍平移。取消、双指缩放、失焦、丢失捕获、切工具/区域/档案恢复原物。建造岛屋顶显隐必须尊重拖动隐藏状态。
 
-`objects.js` 的模型适配和碰撞矩形复用同一次 `houseFit` 结果，只在本次操作内传递，不能跨帧或墙体修改缓存。公开 `houseCollisionRects` 按传入墙体重新计算；栅栏、地毯、野餐垫、拱门与秋千保留各自碰撞规则，动画缩放不能替代原始模型边界。`npm run qa:decor-fit` 检查 240 组真实模型/旋转/墙体/位置及调用计数；旧实现对照要直接给 `--baseline <before/js/world/decor/objects.js>`，只给旧门面文件不足以覆盖内部实现。
+`objects.js` 的模型适配和碰撞矩形复用同一次 `houseFit` 结果，只在本次操作内传递，不能跨帧或墙体修改缓存。公开 `houseCollisionRects` 按传入墙体重新计算；栅栏、地毯、野餐垫、拱门与秋千保留各自碰撞规则，动画缩放不能替代原始模型边界。
 
-从工程根执行 `npm run qa:decor-module` 验证当前内存场景。可手动给 `tools/qa/decor_module_checks.cjs` 传 `--baseline <审核过的旧decor.js>` 和 `--out <全新报告.json>` 做差分；该检查使用真实 Three 和放置规则，模型、持久化及浏览器边界为夹具。真实界面另用 Electron 的 `decor_plans_checks.js`、`decor_interaction_checks.js`、`decor_camera_checks.js`、`house_partition_checks.js`，按维护规范使用本轮隔离服务、独立资料目录和存档位。
+从工程根执行 `npm run test:game`。装修检查包含拖动取消、模型适配和内存场景放置，实际触控与画面请用游戏复核。

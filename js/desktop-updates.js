@@ -6,17 +6,17 @@ const desktop = globalThis.NikkiDesktop;
 if (desktop?.updates) {
   const styles = `
     .nuannuan-update-banner { position: fixed; z-index: 10000; top: 16px; left: 50%; transform: translateX(-50%);
-      max-width: min(680px, calc(100vw - 32px)); padding: 12px 16px; border: 1px solid rgba(122,63,107,.24);
-      border-radius: 14px; background: rgba(255,247,250,.96); box-shadow: 0 10px 30px rgba(122,63,107,.22);
-      color: #512d4b; font: 14px/1.45 system-ui, sans-serif; display: none; align-items: center; gap: 12px; }
+      max-width: min(680px, calc(100vw - 32px)); padding: 12px 16px; border: 1.5px solid #f6d8e5;
+      border-radius: 14px; background: rgba(255,253,249,.97); box-shadow: 0 10px 30px rgba(214,80,130,.18);
+      color: #88355a; font: 14px/1.45 system-ui, sans-serif; display: none; align-items: center; gap: 12px; }
     .nuannuan-update-banner.is-visible { display: flex; }
     .nuannuan-update-banner__text { flex: 1; min-width: 0; }
-    .nuannuan-update-banner__title { display: block; font-weight: 700; }
-    .nuannuan-update-banner__detail { display: block; margin-top: 2px; color: #76536d; }
+    .nuannuan-update-banner__title { display: block; font-weight: 700; color: #912d58; }
+    .nuannuan-update-banner__detail { display: block; margin-top: 2px; color: #a34870; }
     .nuannuan-update-banner__actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-    .nuannuan-update-banner button { border: 0; border-radius: 999px; padding: 7px 12px; cursor: pointer; color: #fff;
-      background: #bc6c95; font: inherit; white-space: nowrap; }
-    .nuannuan-update-banner button.secondary { color: #6c4562; background: #f3dce8; }
+    .nuannuan-update-banner button { border: 0; border-radius: 999px; padding: 7px 12px; cursor: pointer; color: #7a1f49;
+      background: #ffa6c4; font: inherit; font-weight: 700; white-space: nowrap; }
+    .nuannuan-update-banner button.secondary { color: #88355a; background: #ffeaf2; }
     @media (max-width: 560px) { .nuannuan-update-banner { align-items: flex-start; flex-direction: column; }
       .nuannuan-update-banner__actions { width: 100%; justify-content: flex-start; } }
   `;
@@ -30,6 +30,7 @@ if (desktop?.updates) {
       if (typeof entry !== 'object') return;
       if (Array.isArray(entry.features)) visit(entry.features);
       if (Array.isArray(entry.entitlements)) visit(entry.entitlements);
+      if (typeof entry.feature === 'string' && entry.feature) result.add(entry.feature);
       for (const key of ['auto_update', 'desktop_auto_update']) if (entry[key] === true) result.add(key);
     };
     visit(value); return result;

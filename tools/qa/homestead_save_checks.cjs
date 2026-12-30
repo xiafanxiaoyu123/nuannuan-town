@@ -184,7 +184,7 @@ async function worldChecks(root, names) {
   const stubs = new Map([
     ['js/core/state.js', `export let S = {}; const listeners = new Map();
       export const bus = { on(k, f) { if (!listeners.has(k)) listeners.set(k,new Set()); listeners.get(k).add(f); return () => listeners.get(k)?.delete(f); }, emit(k) { for(const f of listeners.get(k)||[]) f(); } };
-      export const save = () => {}; export const flushSave = () => true; export function setForTest(next) { S=next; bus.emit('stateReplaced'); }`],
+      export const save = () => {}; export const flushSave = () => true; export function checkAch() {} export function setForTest(next) { S=next; bus.emit('stateReplaced'); }`],
     ['js/core/app.js', 'export const app = {};'],
     ['js/core/kit.js', `import * as THREE from 'three'; export {THREE};
       export function group(x=0,y=0,z=0) { const g=new THREE.Group();g.position.set(x,y,z);return g; }

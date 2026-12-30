@@ -10,6 +10,20 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
@@ -30,18 +44,63 @@ public final class AndroidOverlayDownloader {
     public static final long MAX_PACKAGE_BYTES = 256L * 1024L * 1024L;
     private static final int MAX_REDIRECTS = 5;
     private static final int MAX_DOWNLOAD_ATTEMPTS = 3;
+    private final int connectTimeoutMs, readTimeoutMs;
+    private final long checkTimeoutMs, fileTimeoutMs, packageTimeoutMs;
+    private volatile long deadlineNanos;
+    private final AtomicBoolean cancelled = new AtomicBoolean(false);
+    private final Set<HttpURLConnection> connections = Collections.synchronizedSet(new HashSet<>());
+    private final AtomicLong downloadedBytes = new AtomicLong();
+    private final AtomicLong completedFiles = new AtomicLong();
+    private volatile long totalBytes;
+    private volatile int totalFiles;
+    private volatile boolean stageStarted;
+    private volatile String progressPhase = "";
+    private volatile Runnable progressListener;
+    public void setProgressListener(Runnable listener) { progressListener = listener; }
+    public long getDownloadedBytes() { return downloadedBytes.get(); }
+    public long getTotalBytes() { return totalBytes; }
+    public long getCompletedFiles() { return completedFiles.get(); }
+    public int getTotalFiles() { return totalFiles; }
+    public String getProgressPhase() { return progressPhase; }
+    public boolean canCancel() { return !stageStarted && !cancelled.get(); }
+    public void cancel() {
+        if (stageStarted) return;
+        cancelled.set(true);
+        disconnectAll();
+    }
+    private void reportProgress() { Runnable listener = progressListener; if (listener != null) listener.run(); }
+    private void begin(long timeout) {
+        cancelled.set(false); stageStarted = false; downloadedBytes.set(0); completedFiles.set(0);
+        totalBytes = 0; totalFiles = 0; progressPhase = "connecting";
+        deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeout); reportProgress();
+    }
+    private void ensureRunning() throws IOException {
+        if (cancelled.get() || Thread.currentThread().isInterrupted()) throw new InterruptedIOException("update cancelled");
+        if (System.nanoTime() >= deadlineNanos) throw new InterruptedIOException("update deadline exceeded");
+    }
+    private int remainingTimeout(int maximum, long until) throws IOException {
+        ensureRunning(); long ms = TimeUnit.NANOSECONDS.toMillis(Math.min(deadlineNanos, until) - System.nanoTime());
+        if (ms <= 0) throw new InterruptedIOException("update deadline exceeded");
+        return (int)Math.max(1L, Math.min(maximum, ms));
+    }
     private final Context context;
     private final AndroidOverlayManager manager;
     private volatile String lastError = "";
 
     public AndroidOverlayDownloader(Context context, AndroidOverlayManager manager) {
+        this(context, manager, 6_000, 8_000, 20_000L, 30_000L, 180_000L);
+    }
+    // Short limits are injectable only from the package-local fault-injection probe.
+    AndroidOverlayDownloader(Context context, AndroidOverlayManager manager, int connect, int read, long check, long file, long pack) {
         this.context = context.getApplicationContext(); this.manager = manager;
+        connectTimeoutMs = connect; readTimeoutMs = read; checkTimeoutMs = check;
+        fileTimeoutMs = file; packageTimeoutMs = pack;
     }
     public String getLastError() { return lastError; }
 
     /** Fetch and verify a compatible signed manifest without downloading files. */
     public JSONObject check(URL manifestUrl) {
-        lastError = "";
+        lastError = ""; begin(checkTimeoutMs);
         try {
             FetchedManifest fetched = fetchManifest(manifestUrl);
             if (!manager.isBaselineCompatible(fetched.manifest)) throw new IOException("overlay baseline mismatch");
@@ -49,13 +108,13 @@ public final class AndroidOverlayDownloader {
         } catch (Exception error) { recordError(error); return null; }
     }
     public JSONObject checkLatest(URL latestUrl) {
-        lastError = "";
+        lastError = ""; begin(checkTimeoutMs);
         try { return selectLatest(latestUrl).manifest; }
         catch (Exception error) { recordError(error); return null; }
     }
     /** Downloads and stages a signed manifest. Must run off the UI thread. */
     public boolean update(URL manifestUrl) {
-        lastError = "";
+        lastError = ""; begin(packageTimeoutMs);
         try {
             FetchedManifest fetched = fetchManifest(manifestUrl);
             if (!manager.isBaselineCompatible(fetched.manifest)) throw new IOException("overlay baseline mismatch");
@@ -63,12 +122,12 @@ public final class AndroidOverlayDownloader {
         } catch (Exception error) { recordError(error); return false; }
     }
     public boolean updateLatest(URL latestUrl) {
-        lastError = "";
+        lastError = ""; begin(packageTimeoutMs);
         try { return stageManifest(selectLatest(latestUrl)); }
         catch (Exception error) { recordError(error); return false; }
     }
     private void recordError(Exception error) {
-        lastError = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+        lastError = cancelled.get() ? "update cancelled" : error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
     }
     private static final class FetchedManifest {
         final URL url; final byte[] bytes; final JSONObject manifest;
@@ -115,31 +174,102 @@ public final class AndroidOverlayDownloader {
         return resolved;
     }
     private boolean stageManifest(FetchedManifest fetched) throws Exception {
-        File packageDirectory = null;
+        File packageDirectory = null; ExecutorService workers = null;
         try {
+            ensureRunning();
             packageDirectory = new File(context.getCacheDir(), "overlay-download-" + UUID.randomUUID());
             if (!packageDirectory.mkdirs()) throw new IOException("cannot create download directory");
             writeBytes(new File(packageDirectory, "manifest.json"), fetched.bytes);
-            JSONArray files = fetched.manifest.getJSONArray("files"); long total = 0L;
+            JSONArray files = fetched.manifest.getJSONArray("files");
+            totalFiles = files.length(); totalBytes = 0L;
             for (int i = 0; i < files.length(); i++) {
-                JSONObject item = files.getJSONObject(i);
-                String relative = AndroidOverlayManager.normaliseRelativePath(item.getString("path"));
-                if (relative == null) throw new IOException("invalid overlay path");
-                long size = item.optLong("size", -1L);
-                if (size < 0L || size > MAX_FILE_BYTES || total > MAX_PACKAGE_BYTES - size) throw new IOException("overlay package too large");
-                URL fileUrl = resolveFileUrl(fetched.url, relative, item);
-                File target = new File(packageDirectory, relative).getCanonicalFile();
-                if (!target.getPath().startsWith(packageDirectory.getCanonicalPath() + File.separator)) throw new IOException("overlay path escaped package");
-                File parent = target.getParentFile();
-                if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) throw new IOException("cannot create package path");
-                downloadWithRetry(fileUrl, target, size); total += size;
+                long size = files.getJSONObject(i).optLong("size", -1L);
+                if (size < 0L || size > MAX_FILE_BYTES || totalBytes > MAX_PACKAGE_BYTES - size) throw new IOException("overlay package too large");
+                totalBytes += size;
             }
+            File cache = new File(context.getCacheDir(), "overlay-verified-downloads");
+            if (!cache.isDirectory() && !cache.mkdirs()) throw new IOException("cannot create download cache");
+            trimCache(cache);
+            progressPhase = "downloading"; reportProgress();
+            workers = Executors.newFixedThreadPool(3);
+            CompletionService<Void> jobs = new ExecutorCompletionService<>(workers);
+            final File packageRoot = packageDirectory;
+            for (int i = 0; i < files.length(); i++) {
+                final JSONObject item = files.getJSONObject(i);
+                jobs.submit(() -> {
+                    ensureRunning();
+                    String relative = AndroidOverlayManager.normaliseRelativePath(item.getString("path"));
+                    if (relative == null) throw new IOException("invalid overlay path");
+                    long size = item.getLong("size"); String hash = item.getString("sha256");
+                    if (!hash.matches("[a-fA-F0-9]{64}")) throw new IOException("invalid resource hash");
+                    File target = new File(packageRoot, relative).getCanonicalFile();
+                    if (!target.getPath().startsWith(packageRoot.getCanonicalPath() + File.separator)) throw new IOException("overlay path escaped package");
+                    File parent = target.getParentFile();
+                    if (parent != null && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory()) throw new IOException("cannot create package path");
+                    URL fileUrl = resolveFileUrl(fetched.url, relative, item); File saved = new File(cache, fetched.manifest.optString("version", "") + "-" + hash.toLowerCase() + "-" + size + ".bin");
+                    if (validFile(saved, size, hash)) {
+                        Files.copy(saved.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        downloadedBytes.addAndGet(size);
+                    } else {
+                        File active = item.has("url") ? null : manager.resolve(relative);
+                        if (validFile(active, size, hash)) {
+                            Files.copy(active.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                            downloadedBytes.addAndGet(size);
+                        } else downloadWithRetry(fileUrl, target, size);
+                        if (!validFile(target, size, hash)) throw new IOException("resource hash mismatch: " + relative);
+                        // Cache only bytes verified against the signed manifest. Disk-full cache
+                        // failure is optional; staging still validates the entire package again.
+                        try { Files.copy(target.toPath(), saved.toPath(), StandardCopyOption.REPLACE_EXISTING); }
+                        catch (IOException ignored) { }
+                    }
+                    ensureRunning(); completedFiles.incrementAndGet(); reportProgress(); return null;
+                });
+            }
+            for (int i = 0; i < files.length(); i++) {
+                ensureRunning();
+                java.util.concurrent.Future<Void> ready = jobs.poll(remainingTimeout(Integer.MAX_VALUE, deadlineNanos), TimeUnit.MILLISECONDS);
+                if (ready == null) throw new InterruptedIOException("update deadline exceeded");
+                try { ready.get(); } catch (java.util.concurrent.ExecutionException error) {
+                    Throwable cause = error.getCause(); if (cause instanceof Exception) throw (Exception)cause; throw error;
+                }
+            }
+            ensureRunning(); stageStarted = true; progressPhase = "verifying"; reportProgress();
             if (!manager.stagePackageDirectory(packageDirectory)) {
                 String reason = manager.getLastError();
                 throw new IOException(reason.isEmpty() ? "overlay staging rejected" : reason);
             }
             return true;
-        } finally { if (packageDirectory != null) deleteTree(packageDirectory); }
+        } finally {
+            if (workers != null) {
+                workers.shutdownNow();
+                disconnectAll();
+                if (!workers.awaitTermination(readTimeoutMs + connectTimeoutMs + 1000L, TimeUnit.MILLISECONDS)) {
+                    // Do not delete a directory while a network worker could still write to it.
+                    packageDirectory = null;
+                }
+            }
+            if (packageDirectory != null) deleteTree(packageDirectory);
+        }
+    }
+    private static boolean validFile(File file, long size, String hash) throws Exception {
+        if (file == null || !file.isFile() || file.length() != size) return false;
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = new java.io.FileInputStream(file)) {
+            byte[] bytes = new byte[64 * 1024]; int count;
+            while ((count = input.read(bytes)) != -1) digest.update(bytes, 0, count);
+        }
+        StringBuilder actual = new StringBuilder();
+        for (byte value : digest.digest()) actual.append(String.format(java.util.Locale.ROOT, "%02x", value & 255));
+        return actual.toString().equalsIgnoreCase(hash);
+    }
+    private static void trimCache(File cache) {
+        File[] entries = cache.listFiles(); if (entries == null) return;
+        java.util.Arrays.sort(entries, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        long retained = 0;
+        for (File entry : entries) if (entry.isFile()) {
+            if (System.currentTimeMillis() - entry.lastModified() > 7L * 86400000L || retained + entry.length() > MAX_PACKAGE_BYTES) entry.delete();
+            else retained += entry.length();
+        }
     }
     private static URL resolveFileUrl(URL manifestUrl, String relative, JSONObject item) throws Exception {
         if (!item.has("url")) return sameOriginUrl(manifestUrl, relative);
@@ -156,45 +286,58 @@ public final class AndroidOverlayDownloader {
         int rightPort = right.getPort() < 0 ? right.getDefaultPort() : right.getPort();
         return left.getHost().equalsIgnoreCase(right.getHost()) && leftPort == rightPort;
     }
-    private static URLConnection openHttps(URL url, boolean allowCrossOriginRedirects) throws IOException {
-        requireHttps(url); URL current = url; Set<String> visited = new HashSet<>();
+    private void disconnectAll() {
+        List<HttpURLConnection> snapshot;
+        synchronized (connections) { snapshot = new ArrayList<>(connections); }
+        for (HttpURLConnection connection : snapshot) disconnect(connection);
+    }
+    private void disconnect(HttpURLConnection connection) { connections.remove(connection); connection.disconnect(); }
+    private URLConnection openHttps(URL url, boolean allowCrossOriginRedirects) throws IOException {
+        ensureRunning(); requireHttps(url); URL current = url; Set<String> visited = new HashSet<>();
         for (int redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
             if (!visited.add(current.toExternalForm())) throw new IOException("download redirect loop");
             URLConnection opened = current.openConnection();
             if (!(opened instanceof HttpsURLConnection)) throw new IOException("overlay updates require HTTPS");
             HttpsURLConnection connection = (HttpsURLConnection) opened;
-            connection.setConnectTimeout(12_000); connection.setReadTimeout(30_000);
+            connections.add(connection);
+            connection.setConnectTimeout(remainingTimeout(connectTimeoutMs, deadlineNanos));
+            connection.setReadTimeout(remainingTimeout(readTimeoutMs, deadlineNanos));
             connection.setInstanceFollowRedirects(false); connection.setRequestMethod("GET");
             connection.setRequestProperty("Accept", "application/json, application/octet-stream");
             connection.setRequestProperty("Accept-Encoding", "identity");
             int status;
             try { status = connection.getResponseCode(); }
-            catch (IOException error) { connection.disconnect(); throw error; }
+            catch (IOException error) { disconnect(connection); throw error; }
             if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
-                String location = connection.getHeaderField("Location"); connection.disconnect();
+                String location = connection.getHeaderField("Location"); disconnect(connection);
                 if (redirects == MAX_REDIRECTS || location == null || location.trim().isEmpty()) throw new IOException("download redirect limit or missing location");
                 URL next = new URL(current, location); requireHttps(next);
                 if (!allowCrossOriginRedirects && !sameOrigin(url, next)) throw new IOException("update manifest redirect origin mismatch");
                 current = next; continue;
             }
             // No Range was requested; partial responses cannot form a package.
-            if (status != 200) { connection.disconnect(); throw new IOException("download HTTP " + status); }
+            if (status != 200) { disconnect(connection); throw new IOException("download HTTP " + status); }
             return connection;
         }
         throw new IOException("download redirect limit");
     }
-    private static void downloadWithRetry(URL url, File target, long expectedSize) throws Exception {
+    private void downloadWithRetry(URL url, File target, long expectedSize) throws Exception {
         for (int attempt = 0; attempt < MAX_DOWNLOAD_ATTEMPTS; attempt++) {
+            ensureRunning();
             try { downloadTo(url, target, expectedSize); return; }
             catch (IOException error) {
                 if (target.exists()) target.delete();
+                ensureRunning();
+                String message = error.getMessage() == null ? "" : error.getMessage();
+                if (message.contains("size mismatch") || message.contains("too large") || message.matches(".*HTTP (400|401|403|404|410).*")) throw error;
                 if (attempt + 1 == MAX_DOWNLOAD_ATTEMPTS) throw error;
                 Thread.sleep(250L * (attempt + 1));
             }
         }
     }
-    private static void downloadTo(URL url, File target, long expectedSize) throws Exception {
-        URLConnection connection = openHttps(url, true); long written = 0L;
+    private void downloadTo(URL url, File target, long expectedSize) throws Exception {
+        URLConnection connection = openHttps(url, true); long written = 0L; boolean complete = false;
+        long fileDeadline = Math.min(deadlineNanos, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(fileTimeoutMs));
         try {
             long declared = connection.getContentLengthLong();
             if (declared >= 0L && declared != expectedSize) throw new IOException("resource size mismatch");
@@ -202,27 +345,33 @@ public final class AndroidOverlayDownloader {
                  java.io.OutputStream output = new BufferedOutputStream(new FileOutputStream(target))) {
                 byte[] buffer = new byte[64 * 1024]; int count;
                 while ((count = input.read(buffer)) != -1) {
-                    written += count;
+                    connection.setReadTimeout(remainingTimeout(readTimeoutMs, fileDeadline));
+                    written += count; downloadedBytes.addAndGet(count); reportProgress();
                     if (written > expectedSize || written > MAX_FILE_BYTES) throw new IOException("resource too large");
                     output.write(buffer, 0, count);
                 }
             }
-        } finally { if (connection instanceof HttpURLConnection) ((HttpURLConnection) connection).disconnect(); }
-        if (written != expectedSize) throw new IOException("resource truncated");
+            if (written != expectedSize) throw new IOException("resource truncated");
+            complete = true;
+        } finally {
+            if (!complete) downloadedBytes.addAndGet(-written);
+            if (connection instanceof HttpURLConnection) disconnect((HttpURLConnection) connection);
+        }
     }
-    private static byte[] readBytes(URLConnection connection, long maxBytes) throws Exception {
+    private byte[] readBytes(URLConnection connection, long maxBytes) throws Exception {
         try {
             if (connection.getContentLengthLong() > maxBytes) throw new IOException("manifest too large");
             try (InputStream input = new BufferedInputStream(connection.getInputStream());
                  ByteArrayOutputStream output = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[16 * 1024]; int count;
                 while ((count = input.read(buffer)) != -1) {
+                    connection.setReadTimeout(remainingTimeout(readTimeoutMs, deadlineNanos));
                     if (output.size() + count > maxBytes) throw new IOException("manifest too large");
                     output.write(buffer, 0, count);
                 }
                 return output.toByteArray();
             }
-        } finally { if (connection instanceof HttpURLConnection) ((HttpURLConnection) connection).disconnect(); }
+        } finally { if (connection instanceof HttpURLConnection) disconnect((HttpURLConnection) connection); }
     }
     private static void writeBytes(File file, byte[] bytes) throws IOException {
         File parent = file.getParentFile();

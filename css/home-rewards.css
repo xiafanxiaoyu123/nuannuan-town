@@ -1,0 +1,61 @@
+/* 固定五档，奖品、金额和达成状态一起展示。 */
+.home-rewards-modal {
+  --modal-paper-width: 58rem; --back-header-padding: .7rem;
+  width: min(58rem, calc(100vw - 1.8rem));
+}
+.milepanel {
+  --gap: clamp(6px, 1.5vh, 16px);
+  --rose: #a43e54; --moss: #216856; --amber: #8a5318;
+  color: #573b36; font: 670 max(12px, .98rem)/1.34 var(--font-b);
+  text-align: left; font-variant-numeric: tabular-nums;
+}
+.milepanel button { color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.milepanel button:focus-visible { outline: 3px solid #1d6c70; outline-offset: -3px; }
+.milepanel svg { width: 1.34em; height: 1.34em; flex: none; }
+.mile-head, .home-medal, .mile-head b, .mnode b, .mnode strong { display: flex; align-items: center; }
+.mile-head { min-height: 44px; gap: .9em; padding-right: max(3.2rem, 52px); margin-bottom: var(--gap); }
+.home-rewards-modal:has(> .mback) .mile-head { padding-left: max(78px, 5.8rem); }
+.mile-head strong { font: 400 1.7em/1.2 var(--font-d); flex: none; }
+.mile-head b, .mnode b { color: var(--rose); gap: .26em; }
+.mile-head > span { margin-left: auto; color: var(--moss); }
+.mtrack { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--gap); }
+.milepanel .mnode {
+  min-width: 0; padding: .87em .38em .94em; border-radius: 1.32em; border: 1px solid #e4d6c6;
+  background: linear-gradient(#fffaf2, #f7ecde);
+  display: grid; grid-template-rows: auto auto 1fr auto auto; place-items: center; gap: .56em;
+}
+.milepanel .mnode:disabled { opacity: 1; cursor: default; filter: none; }
+.milepanel .mnode.ready {
+  background: radial-gradient(circle at 50% 40%, #fffae4, #ffe39e); border-color: #e7aa54;
+  box-shadow: inset 0 0 0 .2em #fff6, 0 3px #e2aa5c;
+}
+.milepanel .mnode.got { background: #e8f4df; border-color: #b4cea7; }
+.mnode img { width: 100%; height: clamp(42px, 16vh, 128px); object-fit: contain; filter: drop-shadow(0 4px 3px #7b53502b); }
+.mnode img.floor-sample { width: 63%; transform: rotate(-6deg); }
+.mnode span { text-align: center; color: #634643; text-wrap: balance; }
+.mnode b { font-size: 1.13em; }
+.mnode strong { color: var(--amber); gap: .24em; }
+.mnode em { width: 90%; text-align: center; font-style: normal; color: #76524c; background: #fff7ea; padding: .48em .12em; border-radius: 2em; }
+.mnode.ready em { background: #9f3c4c; color: #fff; }
+.mnode.ready:hover em { background: #7e263c; }
+.mnode.got em { background: #d1eac9; color: var(--moss); }
+.home-medal {
+  margin-top: var(--gap); padding: .81em 1em; border-radius: 1.12em;
+  gap: .85em; background: #fae9e5;
+}
+.home-medal b, .home-medal span { display: block; }
+.home-medal > svg { color: var(--rose); font-size: 1.55em; }
+.home-medal span { margin-top: .18em; color: #784e4b; font-size: max(12px, .9em); }
+.home-medal button {
+  margin-left: auto; background: var(--moss); color: white; border: 0; border-radius: 2em;
+  padding-inline: 1.22em; min-height: max(44px, 2.86em); box-shadow: 0 2px #194736;
+}
+.home-medal button:hover { background: #165945; }
+@media (max-height: 560px) and (orientation: landscape) {
+  .milepanel { font-size: clamp(12px, 1.9vw, 15px); }
+  .mile-head strong { font-size: 1.42em; }
+  .milepanel .mnode { padding: .5em .24em .56em; gap: .33em; }
+  .mnode img { height: min(16vh, 5em); }
+  .mnode em { padding-block: .36em; }
+  .home-medal { padding: .44em .9em; }
+}

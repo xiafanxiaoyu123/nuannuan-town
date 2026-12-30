@@ -6,9 +6,21 @@ The repository's MIT license applies to original contributions that its contribu
 
 This is an unofficial fan project. Nikki (暖暖), Momo (大喵), and related franchise names and character designs involve rights held by Papergames and/or their respective owners. No affiliation, endorsement, or permission from those owners is claimed. The source-code license grants no license to those third-party rights. See the Chinese explanation in [README.md](README.md).
 
-The game uses programmatically generated geometry and WebAudio synthesis. Official image, model, and audio files are not included in this source distribution. Programmatic creation does not itself grant rights to the underlying character designs.
+The game renders its scenes using programmatic geometry. The screenshots in this repository were taken from the game using local demonstration saves and the in-game camera. They do not grant separate rights to the depicted character designs.
 
 Some source comments retain links to official character or costume reference pages to identify the inspiration for the programmatic designs. Those links are citations only: they do not grant permission to copy official artwork, and the linked official images have not been downloaded or bundled in this repository.
+
+## Audio
+
+The game uses embedded interaction samples and scene music created with Sound, with playback and mixing handled by game code. The audio in `js/core/sound-bank.js` accompanies the game. The code license does not grant a separate license to use the audio as a music or sample library. Character dialogue is presented as text. No recorded or synthesized character voice collection is distributed here.
+
+## Smiley Sans
+
+The game ships the original WOFF2 font from [Smiley Sans 2.0.1](https://github.com/atelier-anchor/smiley-sans/releases/tag/v2.0.1), stored under the project's asset filename. Copyright (c) 2022--2024, atelierAnchor. The Reserved Font Names are Smiley and 得意黑. See the [SIL Open Font License 1.1 and copyright notice](assets/fonts/OFL.txt). The game also shows the text in Settings under 关于游戏与版本.
+
+## Online rooms
+
+The browser module is built from the pinned `trtc-sdk-v5` npm package. Its metadata lists Tencent Cloud Client R&D Center as author and ISC as license. The package, service, trademarks and embedded components retain their respective terms. The client module does not provide credentials for the hosted service. See [TRTC details](docs/licenses/TRTC.md) and the [server-side signature library notice](docs/licenses/tls-sig-api-v2-MIT.txt).
 
 ## Three.js
 
@@ -17,7 +29,7 @@ Some source comments retain links to official character or costume reference pag
 - Project: <https://github.com/mrdoob/three.js>
 - License: MIT
 
-`npm ci` installs the complete upstream license at `node_modules/three/LICENSE`. The static build preserves it as `dist/vendor/three/LICENSE`.
+`npm ci` installs the complete upstream license at `node_modules/three/LICENSE`. A copy is included in [docs/licenses/THREE-MIT.txt](docs/licenses/THREE-MIT.txt), and can also be read in the game settings.
 
 ```text
 The MIT License

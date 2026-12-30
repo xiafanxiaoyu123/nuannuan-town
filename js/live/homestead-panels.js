@@ -1,39 +1,46 @@
 // 牧场、厨房与成品的操作界面。经济和计时由共享规则处理，界面不另存一份库存。
+import { panelArt } from '../ui/components/panel-art.js';
 import * as THREE from 'three';
 import { S, bus, save } from '../core/state.js';
 import { applyHomesteadAction } from '../core/homestead-actions.js';
 import { h, fmt } from '../core/util.js';
 import { audio } from '../core/audio.js';
 import { icon } from '../core/icon-renderer.js';
-import { npcIco } from '../core/icons.js';
 import { disposeSceneResources } from '../core/kit.js';
-import { CROP, FRUIT, NPCS } from '../data.js';
+import { CROP, DECO, FRUIT } from '../data.js';
+import { BUILD_LOT } from '../world/build-constants.js';
+import { blueprintSite, buildMirrorSelection, quoteBuildChange, commitBuildChange } from '../world/decor/build-guide.js';
+import { buildSupportMap } from './build-support-map.js';
+import { decorPlanMap } from '../ui/decor-plan-map.js';
+import { isBuildRoof, yardLevel, MAX_YARD_LEVEL, validateYardLayout, buildTrimSuggestions, buildSelectionRect, buildSelection, buildCopy, buildLayers, buildVisible, buildIssueHighlights, buildWorkPlane, BUILD_MATERIAL_SETS, buildMaterialPatch, buildMaterialSummary, BUILD_BLUEPRINTS, blueprintEntries, blueprintSteps, buildResidentUse, buildWorkPack, buildWorkPreview, buildCompletionGoals } from '../world/yard-building.js';
 import * as rules from '../shared/homestead.js';
 import { getHomesteadNextStep } from '../shared/homestead-next-step.js';
+import { selectFieldTarget } from '../shared/farming.js';
+import { animalCarePlan } from '../shared/animal-care-plan.js';
+import { withMealReserve } from '../ui/components/meal-confirm.js';
 import { getMealPrep } from '../shared/meal-prep.js';
+import { kitchenRecipes } from '../shared/homestead-recipe-search.js';
+import { recipeSidebar } from './homestead-recipe-list.js';
 import { createDish, animateDish, createAnimal } from '../models/homestead.js';
-import { Momo } from '../models/character.js';
 import { createAnimalActivity } from './homestead-animal-play.js';
+import { careHint } from './homestead-care-plan.js';
 import { mountCookingPlay } from './homestead-cooking-play.js';
-import { mountTeaPlay } from './homestead-tea-play.js';
-import { mountMealPrep } from './meal-prep-panel.js';
-import { createCafeMemoryCard } from './cafe-specials-panel.js';
 import { mountAnimalWalkHUD } from './animal-walk-hud.js';
+import { createHomesteadViews } from './homestead-ranch-views.js';
 
 const QUALITY = { normal: '家常', tasty: '可口', fine: '精致' };
 const METHOD = { stir: '调温与轻搅', flip: '掌握出炉时机', assemble: '组装与点缀' };
-const TAG_NAMES = { sweet: '甜点', fresh: '清新', warm: '暖心热食', milky: '奶香', drink: '茶饮' };
-const FRIENDS = [{ id: 'momo', name: '大喵' }, ...NPCS];
-const INTRO = ['领取小鸡和奶油鸡舍，进入家园装修自由摆放。', '做一碗蛋羹，把它端到真实餐桌。', '取回、品尝或招待，让食物走进生活。'];
-const button = (text, fn, cls = '', attrs = {}) => h('button', { type: 'button', class: `hs-button ${cls}`, onclick: fn, ...attrs }, text);
+const button = (text, fn, cls = '', attrs = {}) => h('button', { type: 'button', class: `hs-button bento-tile ${cls}`.trim(), onclick: fn ? (e) => {
+  if (e.currentTarget?.isConnected === false) return;
+  audio.init(); audio.sfx('click'); return fn(e);
+} : undefined, ...attrs }, text);
 const small = text => h('p', { class: 'hs-muted' }, text);
 const title = (text, sub) => h('div', { class: 'hs-section-title' }, h('h3', {}, text), sub && small(sub));
 const itemName = id => rules.PANTRY[id]?.name || CROP[id]?.name || FRUIT[id]?.name || id;
-const timeLeft = ms => ms <= 0 ? '即将完成' : `${Math.ceil(ms / 60000)} 分钟`;
+const timeLeft = ms => ms <= 0 ? '即将完成' : ms < 60000 ? `${Math.ceil(ms / 1000)} 秒` : `${Math.ceil(ms / 60000)} 分钟`;
 const safeDish = key => { const [recipe, quality = 'normal', variant = 'plain'] = key.split(':'); return { recipe, quality, variant }; };
 const dishIcon = (id, quality = 'normal', variant = 'plain') => icon(`homestead:dish:${id}:${quality}:${variant}`, () => createDish(id, { quality, variant: variant === 'milky' ? 'milk' : 'base' }), { pitch: .58, yaw: .5, size: 192, zoom: .92 });
 const animalIcon = (kind, look = 0) => icon(`homestead:animal:${kind}:${look}`, () => createAnimal(kind, { coat: look }), { pitch: .23, yaw: .55, size: 192 });
-const portrait = id => h('img', { src: id === 'momo' ? icon('homestead:momo', () => new Momo().root, { pitch: .12, yaw: .2, size: 128 }) : npcIco(id), alt: '', loading: 'lazy' });
 
 // 仅当前打开的面板拥有一个实时预览；列表缩略图复用项目已有的共享图标渲染器。
 function makePreview(host, recipe, options = {}) {
@@ -103,26 +110,295 @@ function makePreview(host, recipe, options = {}) {
   }
 }
 
+// ——— 海风岛建造工作台：把 yard-building.js 的批量与结构能力接到界面上 ———
+// 在其他区域只读预览。确认后重新检查来源、库存和支撑，不能用复制或蓝图绕过装修经济。
+function buildWorkbenchPanel(game, ui) {
+  const identity = S, decor = game.town.decors.build;
+  let layer = 0, showFloors = null, showRoofs = true, pack = null, corner = 0;
+  let selectedState, previous, pending = false, closed = false;
+  let sel = { x0: 0, z0: 0, x1: 4, z1: 4 };
+  const body = h('div', {
+    class: 'hs-build-workbench',
+    onkeydown: (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.target?.tagName === 'INPUT') return;
+      const grp = e.target?.closest?.('[data-bw-row]');
+      if (!grp || !body.contains(grp)) return;
+      const btns = [...grp.querySelectorAll('button:not(:disabled)')];
+      const idx = btns.indexOf(e.target?.closest?.('button'));
+      if (idx < 0 || btns.length < 2) return;
+      e.preventDefault();
+      btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]?.focus({ preventScroll: true }); audio.sfx('tab');
+    },
+  });
+  const entries = () => (Array.isArray(S.buildPlaced) ? S.buildPlaced : []);
+  const inBounds = (x, z) => x >= 0 && z >= 0 && x < BUILD_LOT.cols && z >= 0 && z < BUILD_LOT.rows;
+  const check = (next) => validateYardLayout(next, DECO, { zone: 'build', freeBuild: true, inBounds });
+  const inspect = list => buildIssueHighlights(list, DECO, { inBounds });
+  const fail = (result) => {
+    const reasons = result && (result.error ? [result.error] : result.reasons || result.errors);
+    const text = Array.isArray(reasons) && reasons.length ? (typeof reasons[0] === 'string' ? reasons[0] : reasons[0].reason || reasons[0].message) : '当前布局不允许这样改';
+    ui.toast(`这套改动过不了结构检查：${text}`, { kind: 'warn', life: 3200 });
+  };
+  const editable = () => game.town.zone === 'build' && !game.busy && !game.town.decor.active && S === identity;
+  const current = () => editable() && !closed && body.isConnected && entries() === selectedState;
+  const commit = async (next, undo = false) => {
+    if (!current() || pending) { ui.toast('请到岛上的工作台重新查看当前布局'); return false; }
+    const result = check(next);
+    if (!result.ok) { fail(result); return false; }
+    const quote = quoteBuildChange(decor, next);
+    if (!quote.ok) { ui.toast(quote.error, { kind: 'warn' }); return false; }
+    if (quote.cost) {
+      pending = true;
+      const items = quote.missing.map(n => n.name + ' ×' + n.count).join('、');
+      const yes = await ui.confirm('用库存并补齐建材？', `还缺${items}。确认后立即支付 ${fmt(quote.cost)} 噗灵。撤回时新购的建材会收进仓库。`, '确认支付');
+      pending = false;
+      if (!yes || !current()) return false;
+    }
+    const before = entries();
+    const saved = commitBuildChange(decor, quote);
+    if (!saved.ok) { ui.toast(saved.error, { kind: 'warn' }); return false; }
+    previous = undo ? null : { before, after: entries() };
+    pack = null;
+    render();
+    ui.toast(undo ? '已还原上一步布局，余料收进仓库' : '已保存，可在工作台撤回上一步');
+    return true;
+  };
+  const section = (titleText, ...children) => h('section', { class: 'hs-bw-section bento-row-card' },
+    h('h4', {}, titleText), ...children);
+  const line = (textValue, cls = '') => h('p', { class: `hs-muted hs-bw-line ${cls}`.trim() }, textValue);
+  const row = (...children) => h('div', { class: 'hs-bw-row', 'data-bw-row': '' }, ...children);
+  const limit = key => (key[0] === 'x' ? BUILD_LOT.cols : BUILD_LOT.rows) - 1;
+  const clampCoord = (key, val) => Math.max(0, Math.min(limit(key), Math.floor(Number(val) || 0)));
+  const num = (box, key, labelText) => {
+    const input = h('input', {
+      type: 'number', min: '0', max: String(limit(key)), value: String(sel[key]),
+      class: 'hs-bw-num', 'aria-label': labelText || `选区 ${key}`, 'data-bw-input': key,
+      oninput: (e) => { sel = { ...sel, [key]: clampCoord(key, e.target.value) }; },
+      onchange: () => render(),
+      onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); render(); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur(); } },
+    });
+    const stepBy = (delta) => {
+      sel = { ...sel, [key]: clampCoord(key, (sel[key] || 0) + delta) };
+      render();
+    };
+    return h('span', { class: 'hs-bw-num-group' },
+      button('−', () => stepBy(-1), 'subtle hs-bw-step', { 'aria-label': `${labelText || key} 减 1`, 'data-bw-step': `${key}:-1` }),
+      input,
+      button('+', () => stepBy(1), 'subtle hs-bw-step', { 'aria-label': `${labelText || key} 加 1`, 'data-bw-step': `${key}:1` }));
+  };
+  const onPlane = e => layer === MAX_YARD_LEVEL ? isBuildRoof(e.id) : !isBuildRoof(e.id) && yardLevel(e) === layer;
+  const selectPlane = visible => {
+    const target = visible.filter(onPlane);
+    corner = 0;
+    if (!target.length) {
+      sel = { ...sel, scope: 'plane' };
+      ui.toast('这一层没有可见的构件。可以先检查楼层或屋顶显隐。');
+      return;
+    }
+    sel = {
+      scope: 'plane',
+      x0: Math.min(...target.map(e => e.gx)), z0: Math.min(...target.map(e => e.gz)),
+      x1: Math.max(...target.map(e => e.gx)), z1: Math.max(...target.map(e => e.gz)),
+    };
+  };
+  const render = () => {
+    if (!body.isConnected && body.childElementCount) return;
+    const prevScroll = body.scrollTop || 0;
+    const ae = globalThis.document?.activeElement;
+    const bwAttr = ae && body.contains?.(ae) && [...(ae.attributes || [])].find(a => a.name.startsWith('data-bw-'));
+    const prevAct = bwAttr ? `[${bwAttr.name}="${bwAttr.value}"]` : '';
+    const list = entries();
+    selectedState = list;
+    const layers = buildLayers(list);
+    const plane = buildWorkPlane(layer);
+    const trim = buildTrimSuggestions(list);
+    const issues = inspect(list);
+    const materials = buildMaterialSummary(list);
+    const use = buildResidentUse(list);
+    const goals = buildCompletionGoals(list);
+    const rect = buildSelectionRect({ x: sel.x0, z: sel.z0 }, { x: sel.x1, z: sel.z1 });
+    const visible = buildVisible(list, { floors: showFloors, roofs: showRoofs });
+    const single = sel.scope === 'plane';
+    const scopeName = single ? '仅' + plane.name : '可见各层';
+    const picked = buildSelection(single ? visible.filter(onPlane) : visible, rect);
+    const preview = pack ? buildWorkPreview(pack) : null;
+    const pick = (x, z) => {
+      sel = corner ? { ...sel, x1: x, z1: z } : { x0: x, z0: z, x1: x, z1: z, scope: sel.scope };
+      corner = 1 - corner;
+      render();
+    };
+    const setWB = (...nodes) => { body.replaceChildren(...nodes.filter(Boolean)); if (prevScroll) body.scrollTop = prevScroll; if (prevAct) body.querySelector?.(prevAct)?.focus?.({ preventScroll: true }); };
+    setWB(
+      h('h2', { class: 'hs-bw-title' }, '海风岛建造工作台'),
+      line(`${list.length} 件构件 · ${layers.line} · ${materials.line}`, 'bento-stat-bar'),
+      h('section', { class: 'hs-bw-overview' },
+        decorPlanMap({ placed: visible, floor: S.buildFloor }, BUILD_LOT, { rect, onPick: pick, label: '海风岛工坊选区' }),
+        h('div', {}, line(editable() ? '点平面图框选两角，或在下方输入格点。' : '当前只读，乘船到岛上可直接操作。'),
+          line(`${corner ? '请点对角' : '请点起点'} · ${scopeName} · 命中 ${picked.length} 件，隐藏层不参与选区`),
+          line('复制和搭建先用库存，补购前会确认。'),
+          previous?.after === list && button('撤回上一步', () => commit(previous.before, true), 'subtle', { 'data-bw-undo': '' }))),
+      // 1 转角收口建议（只建议既有构件）
+      section('转角收口',
+        line(trim.line),
+        ...trim.corners.slice(0, 4).map((corner) => row(
+          h('span', { class: 'hs-bw-tag' }, `(${corner.x}, ${corner.z}) ${corner.level + 1}F`),
+          button('补一根转角柱', () => {
+            commit([...list, { id: 'yard_column', gx: corner.x, gz: corner.z, rot: 0, level: corner.level }]);
+          }, 'subtle', { 'data-bw-column': `${corner.x},${corner.z},${corner.level}` }),
+        )),
+        line(trim.corners.length ? '缺口先补墙角，再往上加一层。' : '柱子和墙能托住上方的楼板。')),
+      // 2 框选 / 镜像 / 复制
+      section('框选 · 镜像 · 复制',
+        row(h('span', { class: 'hs-bw-tag' }, '选区 x/z'),
+          num(sel, 'x0', '起点 X'), num(sel, 'z0', '起点 Z'),
+          h('span', { class: 'hs-bw-tag' }, '→'),
+          num(sel, 'x1', '终点 X'), num(sel, 'z1', '终点 Z'),
+          button(single ? '恢复跨层' : '选本层', () => {
+            if (single) sel = { ...sel, scope: 'all' };
+            else selectPlane(visible);
+            render();
+          }, 'subtle', { 'data-bw-select': 'floor', 'aria-pressed': String(single) })),
+        line(`${scopeName} · 选区 ${rect.cols}×${rect.rows}，命中 ${picked.length} 件`),
+        row(
+          button('左右镜像', () => {
+            if (!picked.length) return;
+            const mirrored = buildMirrorSelection(picked, rect, 'x');
+            const rest = list.filter((entry) => !picked.includes(entry));
+            commit([...rest, ...mirrored]);
+          }, 'subtle', { 'data-bw-op': 'mirror', disabled: !picked.length || !editable() }),
+          button('上下镜像', () => {
+            if (!picked.length) return;
+            const mirrored = buildMirrorSelection(picked, rect, 'z');
+            const rest = list.filter((entry) => !picked.includes(entry));
+            commit([...rest, ...mirrored]);
+          }, 'subtle', { 'data-bw-op': 'mirrorz', disabled: !picked.length || !editable() }),
+          button('复制到 +2 格', () => {
+            if (!picked.length) return;
+            commit([...list, ...buildCopy(picked, { dx: 2, dz: 0 })]);
+          }, 'subtle', { 'data-bw-op': 'copy', disabled: !picked.length || !editable() }),
+          button('复制到上一层', () => {
+            if (!picked.length) return;
+            commit([...list, ...buildCopy(picked, { dx: 0, dz: 0, dlevel: 1 })]);
+          }, 'subtle', { 'data-bw-op': 'copyup', disabled: !picked.length || !editable() || picked.some(e => yardLevel(e) >= MAX_YARD_LEVEL) }))),
+      // 3 楼层与屋顶独立显隐
+      section('楼层与屋顶显隐',
+        row(...layers.floors.map((floor) => button(`${floor.name} ${floor.count}`, () => {
+          const current = showFloors || layers.floors.map((f) => f.level);
+          showFloors = current.includes(floor.level) ? current.filter((value) => value !== floor.level) : [...current, floor.level];
+          render();
+        }, showFloors && !showFloors.includes(floor.level) ? 'subtle' : '', { 'data-bw-floor': String(floor.level), 'aria-pressed': String(!showFloors || showFloors.includes(floor.level)) })),
+          button(`${showRoofs ? '隐藏' : '显示'}屋顶 (${layers.roofs})`, () => { showRoofs = !showRoofs; render(); }, 'subtle', { 'data-bw-roofs': showRoofs ? '1' : '0', 'aria-pressed': String(showRoofs) })),
+        line(`当前显示 ${visible.length} / ${list.length} 件；3D 场景里的屋顶显隐在装修模式的「屋顶」开关，这里同步的是清单`)),
+      // 4 结构错误高亮
+      section(issues.ok ? '结构检查' : '结构检查 · 需要调整',
+        buildSupportMap(rect, visible, issues)),
+      // 5 楼层锁定与工作平面
+      section('楼层锁定与工作平面',
+        row(...Array.from({ length: MAX_YARD_LEVEL + 1 }, (_, level) => button(buildWorkPlane(level).name, () => {
+            layer = level;
+            if (single) selectPlane(visible);
+            render();
+          }, level === layer ? '' : 'subtle', { 'data-bw-layer': String(level), 'aria-pressed': String(level === layer) })),
+          h('span', { class: 'hs-muted hs-bw-tag' }, plane.label)),
+        line(single ? '当前只框选' + plane.name + '。选择其他工作平面会重新选中该层。' : plane.line)),
+      // 6 三套材料语言（走既有 swatch）
+      section('材料语言',
+        row(...BUILD_MATERIAL_SETS.map((set) => button(`${set.name} ${materials.rows.find((r) => r.id === set.id)?.count || 0}`, () => {
+          if (!picked.length) return;
+          const patched = picked.map(entry => buildMaterialPatch(entry, set.id)).filter(Boolean);
+          const rest = list.filter(entry => !picked.includes(entry));
+          commit([...rest, ...patched]);
+        }, 'subtle', { 'data-bw-material': set.id, disabled: !picked.length || !editable() }))),
+        line(picked.length ? `${scopeName} · 只给选中的 ${picked.length} 件换色。` : '未选中构件。请在平面图框选，或点击「选本层」。'),
+        h('details', { class: 'hs-bw-details' }, h('summary', {}, '换色和旧蓝图'), line('换色沿用原件，不新增构件 id。旧蓝图、未使用的库存都保持原样。'))),
+      // 7 示例蓝图（可拆解）
+      section('示例蓝图',
+        ...BUILD_BLUEPRINTS.map(blueprint => {
+          const site = blueprintSite(blueprint.id, { x: rect.x0, z: rect.z0 });
+          const amount = site && quoteBuildChange(decor, [...list, ...site.parts]);
+          const hint = !site ? '这片岛上没有足够的连续空地' : !amount.ok ? amount.error :
+            `起点 (${site.x}, ${site.z}) · ${site.parts.length} 件 · ${amount.cost ? '补购 ' + fmt(amount.cost) + ' 噗灵' : '仓库已备齐'}`;
+          return row(h('span', { class: 'hs-bw-tag' }, blueprint.name), line(hint),
+            button('从地面搭建', () => {
+              if (!site || !current()) return;
+              const next = [...list];
+              let rejected = 0;
+              for (const part of blueprintEntries(blueprint.id, site)) {
+                const trial = [...next, part];
+                if (check(trial).ok) next.push(part);
+                else rejected++;
+              }
+              if (rejected) { ui.toast(`${rejected} 件不符合结构要求，保留原布局和库存`, { kind: 'warn' }); return; }
+              commit(next);
+            }, 'subtle', { 'data-bw-blueprint': blueprint.id, disabled: !site || !editable() || !amount.ok }));
+        }),
+        line(blueprintSteps('hut').note)),
+      // 8 居民使用建筑
+      section('居民会怎么用',
+        line(use.line),
+        ...use.uses.map((useItem) => line(`· ${useItem.name}：${useItem.act} —— 「${useItem.line}」`)),
+        line(use.note)),
+      // 9 作品包只读预览
+      section('作品包（只读）',
+        row(button('打包当前作品', () => {
+          pack = buildWorkPack(list, Object.fromEntries(layers.floors.map((floor) => [String(floor.level), floor.count])), { title: '海风岛作品', at: 0 });
+          render();
+        }, 'subtle', { 'data-bw-pack': 'make' }),
+        pack && button('清掉预览', () => { pack = null; render(); }, 'subtle', { 'data-bw-pack': 'clear' })),
+        preview ? line(preview.line) : line('打包只读预览：不会写入存档，也不替换当前布局。'),
+        preview && preview.ok ? h('div', { class: 'hs-bw-pack-list' },
+          ...preview.entries.slice(0, 40).map((entry) => line(`${entry.id} (${entry.gx}, ${entry.gz}) ${entry.level + 1}F`))) : null,
+        preview && preview.note ? line(preview.note) : null),
+      // 10 竣工目标
+      section(`竣工目标 ${goals.done}/${goals.goals.length}`,
+        line(goals.line),
+        ...goals.goals.map((goal) => line(`${goal.ok ? '✔' : '·'} ${goal.text}`)),
+        goals.theme ? line(`主题：${goals.theme.name} —— ${goals.theme.tip}`) : null,
+        line(goals.photoTask),
+        line(goals.visitor),
+        line(goals.note)),
+    );
+  };
+  render();
+  const off = bus.on('stateReplaced', () => { if (S !== identity) modal?.close(true); });
+  const wbBack = ui._pendingModalBack; if (wbBack) ui._pendingModalBack = null;
+  const modal = ui.modal(body, { ribbon: '建造工作台', cls: 'live-modal', onBack: wbBack?.onBack, backLabel: wbBack?.backLabel, onClose: () => { closed = true; off?.(); } });
+  return modal;
+}
+
 export function installHomesteadUI(game, ui) {
-  let panel = null, body = null, view = 'kitchen', preview = null, viewCleanup = null, kitchenContext = {}, ranchContext = {}, tableContext = {};
+  let panel = null, panelBack = null, body = null, view = 'kitchen', preview = null, viewCleanup = null, kitchenContext = {}, ranchContext = {}, tableContext = {};
   let selectedRecipe = 'egg_custard', query = '', filter = 'all', count = 1, variant = 'plain', prime = false;
   let serial = 0, destroyed = false, stateGeneration = 0;
   const sessionId = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const secondaryPanels = new Set();
-  let activeAnimalActivity = null;
+  const animalNameDrafts = new Map();
+  let activeAnimalActivity = null, lastRenderedView = '';
   const walkHUD = mountAnimalWalkHUD(game, ui);
   const state = () => rules.ensureHomestead(S, Date.now());
   const notify = (message, warn = false) => message && ui.toast(message, { kind: warn ? 'warn' : 'quest', life: 2600 });
   const available = (id) => rules.availableIngredient(S, id);
   const orders = () => rules.getHomesteadOrders(S, Date.now());
   const goBuild = (furnitureId, zone) => { panel?.close(true); if (typeof furnitureId === 'string') game.homesteadWorld?.buildFurniture?.(furnitureId, zone); else game.homesteadWorld?.buildRanch?.(); };
+  const farmTarget = cropId => {
+    const world = game.homesteadWorld, target = world?.getIngredientTarget?.(cropId);
+    if (target?.status !== 'occupied' || target.fruit) return target;
+    const field = selectFieldTarget(world.getFieldTargets?.(), { action: 'harvest', fruit: false, from: game.town?.zone === 'home' ? game.town.pos : null });
+    if (!field) return target;
+    return { ...target, status: 'rotate', field, label: `先收${field.name}腾一块田`,
+      detail: `田都种满了。先亲手收好成熟的${field.name}，空出的田就能种${CROP[cropId].name}。` };
+  };
   const goFarm = (options = {}) => {
-    const target = options.cropId && game.homesteadWorld?.getIngredientTarget?.(options.cropId);
+    const target = options.cropId && farmTarget(options.cropId);
     if (target && ['missing', 'occupied'].includes(target.status)) { goBuild(target.fruit ? 'bigplot' : 'plot', 'home'); return; }
-    panel?.close(true); (game.homesteadWorld?.visitFarm || game.homesteadWorld?.visitRanch)?.(options);
+    panel?.close(true);
+    (game.homesteadWorld?.visitFarm || game.homesteadWorld?.visitRanch)?.(target?.field ? { target: target.field } : options);
   };
   const farmLabel = target => target && ['missing', 'occupied'].includes(target.status) ? `去准备${target.fruit ? '果树田' : '田地'}` : target?.label;
-  const goView = next => { view = next; render(); };
+  const VIEW_NAMES = { kitchen: '烹饪', ranch: '牧场', pantry: '冰箱', book: '手账', tea: '招待', table: '餐桌', prep: '备餐' };
+  const viewHistory = [];
+  const goView = next => { if (next !== view) viewHistory.push(view); view = next; render(); };
   const inviteWalk = (id, animalModal) => {
     const source = S;
     if (destroyed || !state().animals.some(animal => animal.id === id)) return;
@@ -137,7 +413,7 @@ export function installHomesteadUI(game, ui) {
   // 路况只刷新当前文字和按钮，不重新绘制输入框，也不把临时导航状态写入存档。
   const animalRouteUI = (id, animalModal) => {
     const source = S, control = walkButton(id, true, animalModal);
-    const notice = h('p', { class: 'hs-notice', 'data-animal-route': id });
+    const notice = h('p', { class: 'hs-notice bento-stat-bar', 'data-animal-route': id });
     const update = () => {
       if (destroyed || S !== source) return;
       const home = rules.getAnimalHousing(S).assignments[id];
@@ -155,10 +431,41 @@ export function installHomesteadUI(game, ui) {
     if (persist) save(); bus.emit('homesteadChanged', result); bus.emit('coins', S.coins, result?.coins || 0);
     ui.refreshReap?.();
   };
+  function useIngredients(action, options) {
+    const owner = panel, source = S, generation = stateGeneration, before = view;
+    return withMealReserve(ui, source, action, {
+      isCurrent: () => owner && panel === owner && view === before && !destroyed && source === S && generation === stateGeneration,
+      onChange: message => { notify(message); render(); },
+      commit: () => act(action, options),
+    });
+  }
+  function feedbackFor(action, result) {
+    if (action.type !== 'collect') return result.message;
+    const products = Object.entries(result.collected || {}).map(([id, n]) => `${itemName(id)} ×${n}`);
+    const prep = getMealPrep(S);
+    const hint = prep?.ready ? ` · ${prep.name}备齐了` : '';
+    return products.length ? `已收好${products.join('、')}${hint}` : result.message;
+  }
   function act(action, { silent = false, redraw = true } = {}) {
     const result = applyHomesteadAction({ requestId: `hs-ui-${sessionId}-${++serial}`, ...action }, Date.now());
-    if (result.ok) { saveChanged({ ...result, ...action, action: action.type }); if (!silent) { audio.sfx('pop'); notify(result.message); } if (redraw && panel) render(); }
-    else if (!silent) notify(result.message || '这一步暂时无法完成', true);
+    if (!result.ok) {
+      if (!silent) notify(result.message || '这一步暂时无法完成', true);
+      return result;
+    }
+    const ranch = action.type === 'tutorial';
+    if (ranch || action.type === 'cookFinish' || action.type === 'quickCook') {
+      const key = ranch ? 'ranch' : 'homeCooking';
+      S.tut ||= {};
+      S.tut[key] = Math.max(Number(S.tut[key]) || 0, ranch ? 3 : 2);
+      save();
+    }
+    saveChanged({ ...action, ...result, action: action.type });
+    if (result.marks) queueMicrotask(() => life.markToast(result));
+    if (!silent) {
+      audio.sfx('pop');
+      if (!ranch) notify(feedbackFor(action, result));
+    }
+    if (redraw && panel) render();
     return result;
   }
   function resetView(persist = true) { viewCleanup?.(persist); viewCleanup = null; preview?.dispose(); preview = null; }
@@ -166,28 +473,103 @@ export function installHomesteadUI(game, ui) {
     let current, alive = true; const source = S, generation = stateGeneration;
     const isCurrent = () => alive && source === S && generation === stateGeneration;
     content.addEventListener('click', event => { if (!isCurrent()) { event.preventDefault(); event.stopImmediatePropagation(); } }, true);
+    content.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const row = e.target?.closest?.('.hs-actions, .hs-dish-action-row');
+      if (!row || !content.contains(row)) return;
+      const btns = [...row.querySelectorAll('button:not(:disabled)')];
+      const idx = btns.indexOf(e.target?.closest?.('button'));
+      if (idx < 0 || btns.length < 2) return;
+      e.preventDefault();
+      btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]?.focus({ preventScroll: true }); audio.sfx('tab');
+    });
     current = ui.modal(content, { ...options, cls: `hs-small-modal ${options.cls || ''}`, onClose: () => { alive = false; content.querySelectorAll('button').forEach(el => { el.disabled = true; }); secondaryPanels.delete(current); options.onClose?.(); } });
     current.isCurrent = isCurrent;
     current.veil.classList.add('homestead-veil'); secondaryPanels.add(current); return current;
   }
   function show(next = 'kitchen') {
     if (destroyed) return;
-    view = next;
+    viewHistory.length = 0; view = next;
     if (!panel) {
-      body = h('div', { class: 'hs-app', 'data-homestead': 'true' });
-      panel = ui.modal(body, { cls: 'homestead-modal', skipTutorial: true, onClose: () => { resetView(); panel = body = null; } });
+      if (ui._pendingModalBack) { panelBack = ui._pendingModalBack; ui._pendingModalBack = null; }
+      body = h('div', {
+        class: 'hs-app', 'data-homestead': 'true',
+        onkeydown: e => {
+          if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+            const list = e.target?.closest?.('.hs-recipe-list');
+            if (!list || !body.contains(list)) return;
+            const btns = [...list.querySelectorAll('button:not(:disabled)')];
+            const idx = btns.indexOf(e.target?.closest?.('button'));
+            if (idx < 0 || btns.length < 2) return;
+            e.preventDefault();
+            const target = btns[(idx + (e.key === 'ArrowDown' ? 1 : -1) + btns.length) % btns.length];
+            target?.focus({ preventScroll: true });
+            target?.click();
+            return;
+          }
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          const filterRow = e.target?.closest?.('.hs-filters');
+          if (filterRow && body.contains(filterRow)) {
+            const btns = [...filterRow.querySelectorAll('button:not(:disabled)')];
+            const idx = btns.indexOf(e.target?.closest?.('button'));
+            if (idx < 0 || btns.length < 2) return;
+            e.preventDefault();
+            const target = btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length];
+            target?.focus({ preventScroll: true });
+            target?.click();
+            return;
+          }
+          const row = e.target?.closest?.('.hs-actions, .hs-cook-actions, .hs-process, .hs-placed-row, .hs-guest-list, .hs-dish-grid');
+          if (!row || !body.contains(row)) return;
+          const btns = [...row.querySelectorAll('button:not(:disabled)')];
+          const idx = btns.indexOf(e.target?.closest?.('button'));
+          if (idx < 0 || btns.length < 2) return;
+          e.preventDefault();
+          btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]?.focus({ preventScroll: true }); audio.sfx('tab');
+        },
+      });
+      panel = ui.modal(body, { cls: 'homestead-modal', skipTutorial: true, onBack: panelBack?.onBack, backLabel: panelBack?.backLabel, onClose: () => { resetView(); viewHistory.length = 0; panel = body = null; panelBack = null; } });
       panel.veil.classList.add('homestead-veil');
     }
     render();
   }
-  function nav(next, label) { return button(label, () => { view = next; render(); }, view === next ? 'selected' : '', { 'aria-pressed': view === next }); }
+  function nav(next, label) { return button(label, () => { viewHistory.length = 0; view = next; render(); }, view === next ? 'selected' : '', { 'aria-pressed': view === next, 'data-hs-nav': next }); }
   function render() {
     if (!body || destroyed) return;
+    const sameView = lastRenderedView === view;
+    const prevScroll = sameView ? (body.querySelector?.('.hs-scroll:not(.hs-recipe-list):not(.hs-recipe-info)')?.scrollTop || 0) : 0;
+    const prevRecipeScroll = sameView ? (body.querySelector?.('.hs-recipe-list')?.scrollTop || 0) : 0;
+    const prevInfoScroll = sameView ? (body.querySelector?.('.hs-recipe-info')?.scrollTop || 0) : 0;
+    const prevDisclosures = sameView ? [...(body.querySelectorAll?.('details.hs-disclosure') || [])].map(d => d.open) : [];
+    const activeEl = body.contains?.(document.activeElement) ? document.activeElement : null;
+    const prevNavAttr = activeEl?.dataset?.hsNav || null;
+    const prevFocusIdx = sameView && activeEl && !prevNavAttr ? [...(body.querySelectorAll?.('button:not(:disabled), input, [tabindex="0"]') || [])].indexOf(activeEl) : -1;
+    lastRenderedView = view;
+    body.dataset.hsView = view;
     resetView(); rules.advanceHomestead(S, Date.now());
     const hs = state();
-    body.replaceChildren(h('header', { class: 'hs-header' }, h('div', {}, h('span', { class: 'hs-eyebrow' }, '暖暖的生活手账'), h('h2', {}, view === 'ranch' ? '我的家园牧场' : view === 'pantry' ? '我的小冰箱' : view === 'book' ? '料理手账' : view === 'tea' ? '一桌好时光' : view === 'table' ? '我的餐桌' : view === 'prep' ? '我的备餐清单' : '暖暖小厨房')), h('span', { class: 'hs-purse' }, `${fmt(S.coins || 0)} 噗灵`)),
-      h('nav', { class: 'hs-nav', 'aria-label': '牧场与厨房' }, nav('kitchen', '烹饪'), nav('ranch', '牧场'), nav('pantry', `冰箱 · ${Object.values(hs.dishes).reduce((a, b) => a + b, 0)}`), nav('book', '手账'), nav('tea', '招待'), hs.prep && nav('prep', '备餐')));
-    if (!hs.tutorial) { renderWelcome(); return; }
+    const isWelcome = !hs.tutorial;
+    body.dataset.hsWelcome = String(isWelcome);
+    panel?.modal?.toggleAttribute?.('data-hs-welcome', isWelcome);
+    if (panel) panel.onEscape = () => {
+      if (view === 'kitchen' && !hs.cooking && (query || filter !== 'all')) { query = ''; filter = 'all'; render(); body?.querySelector?.('.hs-search')?.focus({ preventScroll: true }); return true; }
+      if (viewHistory.length > 0) { view = viewHistory.pop(); render(); body?.querySelector?.('.hs-nav button.selected')?.focus({ preventScroll: true }); return true; }
+      return false;
+    };
+    const navBar = h('nav', { class: 'hs-nav', 'aria-label': '牧场与厨房', hidden: isWelcome }, nav('kitchen', '烹饪'), nav('ranch', '牧场'), nav('pantry', `冰箱 · ${Object.values(hs.dishes).reduce((a, b) => a + b, 0)}`), nav('book', '手账'), nav('tea', '招待'), (view === 'table' || (tableContext.surface && surfaces().some(t => t.id === tableContext.surface))) && nav('table', '餐桌'), hs.prep && nav('prep', '备餐'));
+    navBar.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const btns = [...navBar.querySelectorAll('button:not(:disabled)')];
+      const idx = btns.indexOf(e.target?.closest?.('button'));
+      if (idx < 0 || btns.length < 2) return;
+      e.preventDefault();
+      const nextBtn = btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length];
+      nextBtn.click();
+      body?.querySelector?.(`[data-hs-nav="${nextBtn.dataset.hsNav}"]`)?.focus({ preventScroll: true });
+    });
+    body.replaceChildren(h('header', { class: 'hs-header' }, h('div', {}, h('span', { class: 'hs-eyebrow' }, '暖暖的生活手账'), h('h2', {}, isWelcome ? '开启家园牧场与厨房' : view === 'ranch' ? '我的家园牧场' : view === 'pantry' ? '我的小冰箱' : view === 'book' ? '料理手账' : view === 'tea' ? '一桌好时光' : view === 'table' ? '我的餐桌' : view === 'prep' ? '我的备餐清单' : '暖暖小厨房')), h('div', { class: 'hs-actions' }, !isWelcome && viewHistory.length > 0 && button(`← 返回${VIEW_NAMES[viewHistory.at(-1)] || '上一页'}`, () => { view = viewHistory.pop(); render(); body?.querySelector?.('.hs-nav button.selected')?.focus({ preventScroll: true }); }, 'subtle', { 'data-hs-view-back': '' }), button('玩法指引', () => ui.tutorial?.(view === 'ranch' ? 'ranch' : 'homeCooking', true, { panel }), 'subtle', { 'data-hs-tutorial': view === 'ranch' ? 'ranch' : 'homeCooking' }), h('span', { class: 'hs-purse' }, `${fmt(S.coins || 0)} 噗灵`))),
+      ...(isWelcome ? [] : [navBar]));
+    if (isWelcome) { renderWelcome(); return; }
     if (view === 'kitchen' && hs.cooking) { renderCooking(); return; }
     if (view === 'ranch') renderRanch();
     else if (view === 'pantry') renderPantry();
@@ -196,11 +578,30 @@ export function installHomesteadUI(game, ui) {
     else if (view === 'table') renderTable();
     else if (view === 'prep') renderPrep();
     else renderKitchen();
-  }
-  function renderWelcome() {
-    body.append(h('div', { class: 'hs-welcome hs-scroll' }, h('div', { class: 'hs-welcome-art' }, h('img', { src: animalIcon('chicken'), alt: '奶油小鸡' }), h('img', { src: dishIcon('egg_custard'), alt: '田园蒸蛋羹' })), h('section', {}, h('span', { class: 'hs-eyebrow' }, '从一枚鸡蛋开始'), h('h3', {}, '把日子过成暖呼呼的味道'), small('照料动物，亲手做菜，再把喜欢的料理摆进自己的家。'), h('ol', {}, INTRO.map(text => h('li', {}, text))), button('领取小鸡与奶油鸡舍', () => act({ type: 'tutorial' }), 'primary'), small('奶油鸡舍放在装修库存中，摆到家园地面后小鸡入住。没有住处或缺料会暂停生产，动物仍会保留。'))));
+    if (prevNavAttr) body.querySelector?.(`[data-hs-nav="${prevNavAttr}"]`)?.focus({ preventScroll: true });
+    if (sameView) {
+      if (prevScroll) { const sc = body.querySelector?.('.hs-scroll:not(.hs-recipe-list):not(.hs-recipe-info)'); if (sc) sc.scrollTop = prevScroll; }
+      if (prevRecipeScroll) { const rl = body.querySelector?.('.hs-recipe-list'); if (rl) rl.scrollTop = prevRecipeScroll; }
+      if (prevInfoScroll) { const ri = body.querySelector?.('.hs-recipe-info'); if (ri) ri.scrollTop = prevInfoScroll; }
+      if (prevDisclosures.length) [...(body.querySelectorAll?.('details.hs-disclosure') || [])].forEach((d, i) => { if (prevDisclosures[i]) d.open = true; });
+      if (prevFocusIdx >= 0 && (!document.activeElement || document.activeElement === document.body)) {
+        const focusables = [...(body.querySelectorAll?.('button:not(:disabled), input, [tabindex="0"]') || [])];
+        focusables[Math.min(prevFocusIdx, focusables.length - 1)]?.focus({ preventScroll: true });
+      }
+    }
   }
   const usable = id => available(id) + (rules.PANTRY[`${id}_prime`] ? available(`${id}_prime`) : 0);
+  const { ranchLife: life, renderWelcome, renderPrep, renderRanchJournal, roundButton, supplies, adoptionOptions, showProducer, showRehome, surfaces, renderPantry, renderTable, renderTea, renderBook, openDishActions } = createHomesteadViews({
+    game, ui, rules, h, fmt, button, small, title, itemName, safeDish, dishIcon, animalIcon, QUALITY, state, notify, available, usable, orders, goBuild, goFarm, farmTarget, goView, act, useIngredients, secondary,
+    render: () => render(), show: (next) => show(next), openAnimalActivity, openAnimalActions,
+    openTea: (context) => api.openTea(context), openTable: (context) => api.openTable(context),
+    selectRecipe: (id, nextVariant = 'plain') => { selectedRecipe = id; variant = nextVariant; query = ''; filter = 'all'; count = 1; },
+    get body() { return body; }, get panel() { return panel; }, get panelBack() { return panelBack; }, set panelBack(v) { panelBack = v; },
+    get view() { return view; }, get destroyed() { return destroyed; }, get stateGeneration() { return stateGeneration; },
+    get kitchenContext() { return kitchenContext; }, set kitchenContext(v) { kitchenContext = v; },
+    get ranchContext() { return ranchContext; }, set ranchContext(v) { ranchContext = v; },
+    get tableContext() { return tableContext; }, set viewCleanup(fn) { viewCleanup = fn; },
+  });
   const recipeNeeds = (recipe, kind = 'plain') => {
     const needs = new Map(); for (const [id, n] of rules.recipeCost(recipe.id, kind)) needs.set(id, (needs.get(id) || 0) + n);
     return [...needs];
@@ -208,103 +609,144 @@ export function installHomesteadUI(game, ui) {
   const recipeMissing = (recipe, kind = 'plain', number = 1) => recipeNeeds(recipe, kind).filter(([id, amount]) => usable(id) < amount * number);
   const canMake = (recipe, kind = 'plain') => Math.min(5, ...recipeNeeds(recipe, kind).map(([id, n]) => Math.floor(usable(id) / n)));
   function ingredientSource(id) {
-    if (id === 'cheese' || id === 'yogurt') return { label: '去加工鲜奶', action: () => goView('pantry') };
-    if (rules.PANTRY[id]) return { label: '去牧场收取', action: () => { ranchContext = {}; goView('ranch'); } };
-    const target = game.homesteadWorld?.getIngredientTarget?.(id);
+    if (rules.PANTRY[id]) {
+      const dairy = id === 'cheese' || id === 'yogurt';
+      if (dairy && usable('milk') >= (id === 'cheese' ? 2 : 1)) return { label: '去加工鲜奶', action: () => {
+        goView('pantry');
+        body?.querySelector('.hs-process')?.scrollIntoView({ block: 'nearest' });
+      } };
+      const product = dairy ? 'milk' : id;
+      const sources = animalCarePlan(S).rows.filter(row => row.product === product);
+      const ready = sources.find(row => row.ready);
+      if (ready) return { label: `收取${ready.name}的${itemName(product)}`, action: () => openAnimalActivity(ready.id, 'collect') };
+      const source = sources.find(row => row.housed) || sources[0];
+      const producer = rules.ANIMALS.find(animal => animal.product === product);
+      return { label: source ? `去照料${source.name}` : `看${producer?.name || '伙伴'}入住条件`,
+        action: () => showProducer(product, source?.id) };
+    }
+    const target = farmTarget(id);
     return { label: farmLabel(target) || (FRUIT[id] ? '去家园果园' : '去家园农田'), action: () => goFarm({ fruit: !!FRUIT[id], cropId: id }) };
   }
   function renderKitchen() {
     const hs = state(), todayOrders = orders();
-    const search = h('input', { class: 'hs-search', type: 'search', placeholder: '寻找一道想做的菜', value: query, 'aria-label': '搜索菜谱' });
-    const list = h('div', { class: 'hs-recipe-list hs-scroll' });
-    const side = h('aside', { class: 'hs-recipe-sidebar' }, search,
-      h('div', { class: 'hs-filters' }, [['all', '全部'], ['ready', '能做'], ['one', '差一种'], ['favorite', '收藏'], ['order', '请求']].map(([id, name]) => button(name, () => { filter = id; renderKitchenList(); }, filter === id ? 'selected' : '', { 'data-filter': id }))), list);
+    const version = recipe => recipe.id === selectedRecipe ? variant : hs.prep?.recipe === recipe.id ? hs.prep.variant : 'plain';
+    const { search, side, show } = recipeSidebar({
+      button, icon: dishIcon, name: itemName, usable, query,
+      pick(row) { select(row); renderKitchenList(); },
+      selectFilter(id) { filter = id; renderKitchenList(); },
+      updateQuery(value) {
+        if (query === value) return;
+        query = value;
+        renderKitchenList();
+      },
+    });
     const detail = h('section', { class: 'hs-recipe-detail' });
-    const layout = h('div', { class: 'hs-kitchen' }, side, detail); body.append(layout);
-    function renderKitchenList() {
-      side.querySelectorAll('[data-filter]').forEach(el => el.classList.toggle('selected', el.dataset.filter === filter));
-      list.replaceChildren();
-      const recipes = rules.RECIPES.filter(r => (!query || `${r.name} ${r.desc} ${(r.tags || []).join(' ')}`.includes(query)) &&
-        (filter !== 'ready' || (rules.recipeUnlock(S, r.id).ok && !recipeMissing(r).length)) && (filter !== 'one' || recipeMissing(r).length === 1) &&
-        (filter !== 'favorite' || hs.favorites.includes(r.id)) && (filter !== 'order' || todayOrders.some(o => r.id === o.recipe)));
-      if (!recipes.length) {
-        list.append(small('没有找到合适的菜谱。'));
-        preview?.dispose(); preview = null;
-        detail.replaceChildren(h('div', { class: 'hs-empty' }, h('h3', {}, '换一道心仪的料理吧'), small(query ? '试试其他名字，或清空搜索。' : '可以切回全部菜谱，看看还需要哪些食材。'), button('查看全部菜谱', () => { query = ''; filter = 'all'; render(); }, 'primary')));
-        return;
-      }
-      if (!recipes.some(r => r.id === selectedRecipe)) { selectedRecipe = recipes[0].id; count = 1; variant = 'plain'; }
-      recipes.forEach(recipe => {
-        const missing = recipeMissing(recipe), unlocked = rules.recipeUnlock(S, recipe.id);
-        const card = button('', () => { selectedRecipe = recipe.id; count = 1; variant = 'plain'; renderKitchenList(); }, `hs-recipe-card ${selectedRecipe === recipe.id ? 'selected' : ''}`, { 'aria-pressed': selectedRecipe === recipe.id, 'data-recipe': recipe.id });
-        card.append(h('img', { src: dishIcon(recipe.id), alt: '', loading: 'lazy' }), h('span', {}, h('strong', {}, recipe.name), h('small', { class: !unlocked.ok || missing.length ? '' : 'hs-good' }, !unlocked.ok ? '等待解锁' : missing.length ? `还差 ${missing.length} 种食材` : '食材已备齐')));
-        list.append(card);
-      });
-      renderDetail();
+    body.append(h('div', { class: 'hs-kitchen' }, side, detail));
+
+    function select({ recipe, variant: next }) {
+      selectedRecipe = recipe.id;
+      variant = next;
+      count = 1;
     }
-    search.addEventListener('input', () => { query = search.value.trim(); renderKitchenList(); });
+
+    function renderKitchenList() {
+      const rows = kitchenRecipes(S, { query, filter, orders: todayOrders, variantFor: version, missingFor: recipeMissing, name: itemName });
+      if (rows.length && !rows.some(row => row.recipe.id === selectedRecipe)) select(rows[0]);
+      show(rows, selectedRecipe, filter);
+      if (rows.length) return renderDetail();
+      preview?.dispose();
+      preview = null;
+      detail.replaceChildren(h('div', { class: 'hs-empty' }, panelArt('empty-plate'), h('h3', {}, '换一道心仪的料理吧'),
+        small(query ? '试试更短的菜名或食材，也可以清空筛选。' : '可以切回全部菜谱，看看还需要哪些食材。'),
+        button('查看全部菜谱', () => {
+          query = search.value = '';
+          filter = 'all';
+          renderKitchenList();
+          search.focus({ preventScroll: true });
+        }, 'primary')));
+    }
+
     function renderDetail() {
       preview?.dispose(); preview = null;
+      const sameDish = detail.querySelector('[data-dish-preview]')?.dataset.dishPreview === selectedRecipe;
+      const prevDetailScroll = sameDish ? detail.querySelector('.hs-recipe-info')?.scrollTop || 0 : 0;
+      const ae = globalThis.document?.activeElement;
+      const prevDetailFocus = ae && detail.contains?.(ae)
+        ? (ae.dataset?.bistroRecipe ? `[data-bistro-recipe="${ae.dataset.bistroRecipe}"]`
+          : ae.dataset?.cookPrime !== undefined ? '[data-cook-prime]'
+          : ae.dataset?.cookFavorite ? `[data-cook-favorite="${ae.dataset.cookFavorite}"]`
+          : ae.matches?.('.hs-check input') ? '.hs-check input'
+          : ae.matches?.('.hs-quick select') ? '.hs-quick select' : '') : '';
       const recipe = rules.RECIPE[selectedRecipe] || rules.RECIPES[0], unlocked = rules.recipeUnlock(S, recipe.id);
       const times = hs.history[recipe.id] || 0, learned = times > 0 || (hs.book[recipe.id]?.count || 0) > 0;
       const max = canMake(recipe, variant); count = Math.min(count, Math.max(1, max));
       const missing = recipeMissing(recipe, variant, count), reason = !unlocked.ok ? unlocked.reason : !max ? `还缺${recipeMissing(recipe, variant).map(([id]) => itemName(id)).join('、')}` : '';
       const isFavorite = hs.favorites.includes(recipe.id);
       const material = rules.getCookingPreview(S, recipe.id, variant, prime, learned ? count : 1);
-      const materialNotice = material.ok && h('div', { class: 'hs-notice', 'data-cook-material-preview': '', 'aria-live': 'polite' },
+      const materialNotice = material.ok && h('div', { class: 'hs-notice bento-row-card', 'data-cook-material-preview': '', 'aria-live': 'polite' },
         h('strong', {}, `${learned && count > 1 ? `快捷 ${count} 份备料` : '本次备料'} · 原料品质 +${material.materialBonus}`),
         small(material.inputs.map(({id, count: n}) => `${itemName(id)} ×${n}`).join('、')),
         learned && small(`快捷预计：${QUALITY[material.quality]} · 沿用最好技法 ${material.mastery.technique}/40`),
         small(learned && count > 1 ? '亲手制作每次做 1 份，按当次操作决定品质。' : '对准火候与时机，普通食材也能做出精致料理。优选食材可补助品质。'));
       const stage = h('div', { class: 'hs-stage', 'data-dish-preview': recipe.id });
+      const amountPicker = learned && times >= 3 && h('select', {
+        'aria-label': '快捷制作份数', onchange: e => { count = Number(e.target.value); renderDetail(); },
+      }, [1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: count === n, disabled: n > max }, `${n} 份`)));
+      const hand = button('亲手制作 · 24秒', () => {
+        useIngredients({ type: 'cookStart', recipe: recipe.id, variant, preferPrime: prime });
+      }, 'primary', { disabled: !unlocked.ok || !max });
+      const quick = learned && button('快捷制作', async () => {
+        const result = await useIngredients({ type: 'quickCook', recipe: recipe.id, count, variant, preferPrime: prime }, { redraw: false });
+        if (result?.ok) { viewHistory.length = 0; view = 'pantry'; render(); }
+      }, '', { disabled: !unlocked.ok || !max || missing.length > 0 });
+      const actions = h('div', { class: 'hs-cook-actions' }, hand,
+        learned && h('div', { class: 'hs-quick' }, amountPicker, quick));
+      const plan = button(hs.prep?.recipe === recipe.id && hs.prep.variant === variant ? '查看备餐清单' : '追踪这一份备餐', () => {
+        const same = state().prep?.recipe === recipe.id && state().prep.variant === variant;
+        if (same || act({ type: 'planRecipe', recipe: recipe.id, variant }, { redraw: false }).ok) goView('prep');
+      }, 'subtle', { 'data-plan-recipe': recipe.id });
+      const order = todayOrders.find(item => item.recipe === recipe.id && !item.done);
+      const price = rules.dishPrice(recipe.id, 'normal', variant);
+      const stock = learned ? `现有食材可做 ${max === 5 ? '至少5' : max} 份${times < 3 ? ` · 再做${3 - times}次开放批量` : ''}` : '首次完成解锁快捷 · 做满3次可批量';
+      const stars = S.shops?.bistro?.stars;
+      const score = typeof stars === 'number' ? stars : Object.values(stars || {}).reduce((a, b) => a + (Number(b) || 0), 0);
+      const linked = [['pumpkin_soup', '南瓜汤'], ['egg_sandwich', '三明治'], ['cheese_pumpkin', '芝士焗南瓜']];
       const info = h('div', { class: 'hs-recipe-info hs-scroll' },
-        h('div', { class: 'hs-detail-heading' }, h('h3', {}, recipe.name), button(isFavorite ? '已收藏' : '收藏', () => act({ type: 'favorite', recipe: recipe.id, value: !isFavorite }), `hs-favorite ${isFavorite ? 'selected' : ''}`)),
-        small(recipe.desc), h('span', { class: 'hs-badge' }, METHOD[recipe.method]),
-        button(hs.prep?.recipe === recipe.id && hs.prep.variant === variant ? '查看备餐清单' : '追踪这一份备餐', () => {
-          const same = state().prep?.recipe === recipe.id && state().prep.variant === variant;
-          if (same || act({ type: 'planRecipe', recipe: recipe.id, variant }, { redraw: false }).ok) goView('prep');
-        }, 'subtle', { 'data-plan-recipe': recipe.id }),
-        h('div', { class: 'hs-ingredients' }, recipeNeeds(recipe, variant).map(([id, amount]) => ingredientLine(id, amount * count))),
-        recipe.milkOption && h('label', { class: 'hs-check' }, h('input', { type: 'checkbox', checked: variant === 'milky', onchange: e => { variant = e.target.checked ? 'milky' : 'plain'; renderDetail(); } }), '加一份鲜奶 · 奶香变体'),
-        h('label', { class: 'hs-check' }, h('input', { type: 'checkbox', checked: prime, 'data-cook-prime': '', onchange: e => { prime = e.target.checked; renderDetail(); } }), '优先使用优选食材'),
-        materialNotice,
-        h('div', { class: 'hs-price-line' }, '成品售价参考 ', h('strong', {}, `${fmt(rules.dishPrice(recipe.id, 'normal', variant))} 起`)),
+        h('div', { class: 'hs-detail-heading' }, h('div', {}, h('h3', {}, recipe.name), small(METHOD[recipe.method])),
+          button(isFavorite ? '已收藏' : '收藏', () => act({ type: 'favorite', recipe: recipe.id, value: !isFavorite }), `hs-favorite ${isFavorite ? 'selected' : ''}`,
+            { 'aria-pressed': String(isFavorite), 'data-cook-favorite': recipe.id })),
         reason && h('p', { class: 'hs-notice', role: 'status' }, reason),
-        h('div', { class: 'hs-cook-actions' }, button('亲手制作 · 24秒', () => { count = 1; act({ type: 'cookStart', recipe: recipe.id, variant, preferPrime: prime }); }, 'primary', { disabled: !unlocked.ok || !max }),
-          learned ? h('div', { class: 'hs-quick' }, times >= 3 && h('select', { 'aria-label': '快捷制作份数', onchange: e => { count = Number(e.target.value); renderDetail(); } }, [1, 2, 3, 4, 5].map(n => h('option', { value: n, selected: count === n, disabled: n > max }, `${n} 份`))), button('快捷制作', () => {
-            const result = act({ type: 'quickCook', recipe: recipe.id, count, variant, preferPrime: prime }, { redraw: false });
-            if (result.ok) { view = 'pantry'; render(); }
-          }, '', { disabled: !unlocked.ok || !max || missing.length > 0 })) : small('首次完成解锁快捷 · 做满3次可批量'),
-          learned && small(`现有食材可做 ${max === 5 ? '至少5' : max} 份${times < 3 ? ` · 再做${3 - times}次开放批量` : ''}`)));
-      detail.replaceChildren(h('div', { class: 'hs-preview-column' }, stage, h('div', { class: 'hs-preview-caption' }, h('span', {}, '每一道菜，都有自己的模样'), button('转一转', () => preview?.rotate(), 'subtle'))), info);
+        h('div', { class: 'hs-ingredients' }, recipeNeeds(recipe, variant).map(([id, amount]) => ingredientLine(id, amount * count))),
+        plan,
+        recipe.milkOption && h('label', { class: 'hs-check' }, h('input', { type: 'checkbox', checked: variant === 'milky', onchange: e => {
+          variant = e.target.checked ? 'milky' : 'plain';
+          if (filter === 'one' || filter === 'ready') filter = 'all';
+          renderKitchenList();
+        } }), '加一份鲜奶 · 奶香变体'),
+        h('label', { class: 'hs-check' }, h('input', { type: 'checkbox', checked: prime, 'data-cook-prime': '', onchange: e => { prime = e.target.checked; renderDetail(); } }), '优先使用优选食材'),
+        materialNotice, small(stock),
+        h('div', { class: 'hs-price-line' }, '成品售价参考 ', h('strong', {}, `${fmt(price)} 起`), order && ` · 今日请求另加 ${order.bonus} 噗灵`),
+        small(recipe.desc), recipe.story && h('p', { class: 'hs-lore-story' }, recipe.story),
+        h('div', { class: 'hs-notice', 'data-bistro-kitchen-link': String(score) },
+          h('strong', {}, `奇妙料理屋联动 · 当前 ${score}★`), small('试试把料理屋的同款味道端上家里的餐桌。'),
+          h('div', { class: 'hs-actions hs-bistro-actions' }, linked.map(([id, label]) =>
+            button(label, () => { selectedRecipe = id; count = 1; variant = 'plain'; query = search.value = ''; filter = 'all'; renderKitchenList(); },
+              `subtle ${selectedRecipe === id ? 'selected' : ''}`, { 'data-bistro-recipe': id, 'aria-pressed': String(selectedRecipe === id) })))));
+      const caption = h('div', { class: 'hs-preview-caption' }, h('span', {}, !unlocked.ok ? '待解锁' : max ? '可制作' : `缺 ${missing.length} 种`),
+        button('转一转', () => preview?.rotate(), 'subtle', { 'aria-label': '转一转' }));
+      detail.replaceChildren(h('div', { class: 'hs-preview-column' }, stage, caption, actions), info);
+      if (prevDetailScroll) info.scrollTop = prevDetailScroll;
+      if (prevDetailFocus && (!globalThis.document?.activeElement || globalThis.document.activeElement === globalThis.document?.body)) {
+        detail.querySelector?.(prevDetailFocus)?.focus?.({ preventScroll: true });
+      }
       preview = makePreview(stage, recipe.id, { variant });
     }
     renderKitchenList();
   }
   function ingredientLine(id, required) {
     const have = usable(id), enough = have >= required;
-    const source = ingredientSource(id);
-    return h('div', { class: `hs-ingredient ${enough ? '' : 'missing'}` }, h('span', {}, itemName(id)), h('strong', {}, `${Math.min(have, 99999)} / ${required}`), !enough && h('div', { class: 'hs-ingredient-source' }, h('small', {}, rules.PANTRY[id]?.source || '在家园种植后收获'), button(source.label, source.action, 'subtle')));
-  }
-
-  function renderPrep() {
-    const plan = getMealPrep(S), source = S, generation = stateGeneration;
-    if (!plan) { body.append(h('div', { class: 'hs-empty' }, title('挑一道今天想做的菜'), small('在菜谱里点「追踪这一份备餐」，把食材去向留在清单中。'), button('去看看菜谱', () => goView('kitchen'), 'primary'))); return; }
-    const current = () => !destroyed && panel && view === 'prep' && S === source && generation === stateGeneration;
-    const openRecipe = () => { const live = getMealPrep(S); if (!live) return; selectedRecipe = live.recipeId; variant = live.variant; count = 1; filter = 'all'; query = ''; goView('kitchen'); };
-    const route = row => {
-      if (!current()) return;
-      if (row.action === 'farm') goFarm({ cropId: row.cropId, fruit: !!FRUIT[row.cropId] });
-      else if (row.action === 'collect' || row.action === 'feed') openAnimalActivity(row.animalId, row.action);
-      else if (row.action === 'process') processIngredient(row.processItem);
-      else if (row.action === 'build') goBuild(row.furnitureId, row.zone);
-      else if (row.action === 'kitchen') openRecipe();
-      else { ranchContext = row.animalId ? { animalId: row.animalId } : {}; goView('ranch'); }
-    };
-    const board = mountMealPrep(body, { getPlan: () => getMealPrep(S), getTarget: id => game.homesteadWorld?.getIngredientTarget?.(id), current,
-      onRecipe: openRecipe, onRoute: route, onClear: () => { if (current() && act({ type: 'clearRecipePlan' }, { redraw: false }).ok) goView('kitchen'); },
-      onPlanChanged: () => { if (current()) render(); }, dishIcon });
-    viewCleanup = () => board.dispose();
+    const source = enough ? null : ingredientSource(id);
+    return h('div', { class: `hs-ingredient bento-row-card ${enough ? '' : 'missing'}`.trim() }, h('span', {}, itemName(id)), h('strong', {}, `${Math.min(have, 99999)} / ${required}`), !enough && h('div', { class: 'hs-ingredient-source' }, h('small', {}, rules.PANTRY[id]?.source || '在家园种植后收获'), button(source.label, source.action, 'subtle')));
   }
 
   function renderCooking() {
@@ -325,7 +767,7 @@ export function installHomesteadUI(game, ui) {
         if (!current() || finishing) return { ok: false, message: '这份料理已经收好啦。' };
         finishing = true;
         const result = act({ type: 'cookFinish', taskId: task.id }, { redraw: false });
-        if (result.ok) { view = 'pantry'; render(); } else finishing = false;
+        if (result.ok) { viewHistory.length = 0; view = 'pantry'; render(); } else finishing = false;
         return result;
       },
       onCancel: async () => {
@@ -338,6 +780,18 @@ export function installHomesteadUI(game, ui) {
     viewCleanup = (persist = true) => { player.dispose(persist); alive = false; };
   }
 
+  function activityOutcome(animal, mode, result) {
+    const product = rules.ANIMAL[animal.kind].product;
+    const prep = getMealPrep(S);
+    const row = animalCarePlan(S, [animal]).rows[0];
+    const message = feedbackFor({ type: mode }, result);
+    if (mode === 'collect' && prep?.rows.some(item => item.id === product || product === 'milk' && ['yogurt', 'cheese'].includes(item.id))) {
+      return { message, hint: `${prep.name} · 已备 ${prep.cur}/${prep.need} 份原料`, nextLabel: '查看备餐', next: 'prep' };
+    }
+    const next = row.housed && ['pet', 'feed', 'collect'].includes(row.action) && row.action !== mode ? row.action : null;
+    const nextLabel = ({ pet: '接着梳毛', feed: '接着喂食', collect: '接着收取' })[next];
+    return { message, hint: careHint(row), nextLabel, next };
+  }
   function openAnimalActivity(id, mode = 'pet') {
     if (destroyed || !['pet', 'feed', 'collect'].includes(mode)) return;
     const animal = state().animals.find(a => a.id === id);
@@ -347,21 +801,34 @@ export function installHomesteadUI(game, ui) {
     if (mode === 'collect' && !ready) { notify('伙伴还在慢慢准备，产物就绪后再来吧。'); return; }
     activeAnimalActivity?.close(true);
     const source = S, generation = stateGeneration;
-    let modal, settled = false;
+    let modal, settled = false, next = null;
     const current = () => !destroyed && source === S && generation === stateGeneration && (!modal || (modal.isCurrent() && activeAnimalActivity === modal)) && state().animals.some(a => a.id === id);
     const activity = createAnimalActivity({ animal: { ...animal }, iconUrl: animalIcon(animal.kind, animal.look), mode,
       productName: itemName(rules.ANIMAL[animal.kind].product), count: ready,
       alreadyCared: animal.petDay === rules.homesteadDay(Date.now()), isCurrent: current,
+      onDone: () => modal?.close(true),
+      onNext: () => {
+        if (!settled || !next || !current()) return;
+        modal.close(true);
+        if (next === 'prep') { if (getMealPrep(S)) show('prep'); return; }
+        openAnimalActivity(id, next);
+      },
       onCommit: () => {
         if (!current() || settled) return { ok: false, message: '这次互动已结束，可以重新看看伙伴。' };
         const result = act({ type: mode, animalId: id, ...(mode === 'feed' ? { count: 1 } : mode === 'pet' ? { manual: true } : {}) }, { redraw: false, silent: true });
-        if (result.ok) { settled = true; audio.sfx('pop'); }
-        return result;
+        if (!result.ok) return result;
+        settled = true;
+        audio.sfx('pop');
+        const live = state().animals.find(a => a.id === id);
+        if (!live || !current()) return result;
+        const outcome = activityOutcome(live, mode, result);
+        next = outcome.next;
+        return { ...result, ...outcome };
       },
     });
     modal = secondary(activity.element, { cls: 'hs-play-modal', onClose: () => {
       activity.dispose(); if (activeAnimalActivity === modal) activeAnimalActivity = null;
-      if (panel && source === S && generation === stateGeneration && view === 'ranch') render();
+      if (panel && source === S && generation === stateGeneration && (view === 'ranch' || view === 'kitchen' && settled)) render();
     } });
     activeAnimalActivity = modal;
   }
@@ -369,51 +836,77 @@ export function installHomesteadUI(game, ui) {
   function renderRanch() {
     const hs = state(), allAnimals = hs.animals, housing = rules.getAnimalHousing(S), capacity = housing.capacity;
     const animals = allAnimals.filter(a => (!ranchContext.animalId || a.id === ranchContext.animalId) && (!ranchContext.housingKey || housing.assignments[a.id] === ranchContext.housingKey));
-    const timeUpdates = [];
+    const timeUpdates = [], plan = animalCarePlan(S, animals);
     const feedNeeded = animals.reduce((sum, animal) => sum + Math.max(0, 4 - animal.feed), 0), readyTotal = allAnimals.reduce((n, a) => n + a.ready + a.readyPrime, 0);
     const todayCare = allAnimals.filter(a => a.petDay === rules.homesteadDay(Date.now())).length;
     const targeted = !!(ranchContext.animalId || ranchContext.housingKey), feedAction = { type: 'feed', ...(targeted ? { animalIds: animals.map(a => a.id) } : {}) };
     const nextStep = getHomesteadNextStep(S);
-    const top = h('div', { class: 'hs-ranch-summary' }, h('div', { class: 'hs-ranch-overview' }, h('strong', {}, `${housing.totalHoused} / ${capacity} 位已安置 · ${allAnimals.length} 只伙伴`), small(`今日照料 ${todayCare}/${allAnimals.length} · 待收 ${readyTotal} 份 · 待安置 ${housing.unhousedIds.length} 只`)),
-      h('div', { class: 'hs-actions' }, button('全场收获', () => act({ type: 'collect' }), '', { disabled: !allAnimals.some(a => a.ready + a.readyPrime > 0) }), button(`补满 · 可添${Math.min(feedNeeded, available('feed'))}份`, () => act(feedAction), '', { disabled: !feedNeeded || !available('feed') }), button('免费应急草料', () => act({ ...feedAction, emergency: true }), 'subtle', { disabled: !animals.some(a => a.feed + a.emergency < 4) }),
-        button('到家园看看', () => { panel?.close(true); game.homesteadWorld?.visitRanch?.(); }, 'subtle'), button('搭建我的牧场', goBuild, 'subtle')));
-    const next = h('div', { class: 'hs-next-step', 'data-homestead-step': nextStep.id }, h('div', {}, h('strong', {}, nextStep.tag), small(nextStep.text)), button(nextStep.label, () => api.openNextStep(), 'primary'));
+    const readyPrime = allAnimals.reduce((sum, animal) => sum + animal.readyPrime, 0);
+    const top = h('div', { class: 'hs-ranch-summary' },
+      h('div', { class: 'hs-ranch-overview' },
+        h('strong', {}, `${housing.totalHoused} / ${capacity} 位已安置 · 待安置 ${housing.unhousedIds.length} 只`),
+        h('div', { class: 'hs-bento-pills' },
+          h('span', { class: 'hs-badge hs-badge--accent' }, `照料 ${todayCare}/${allAnimals.length}`),
+          h('span', { class: 'hs-badge hs-badge--gold' }, `饲料 ${plan.food}`),
+          h('span', { class: `hs-badge ${readyTotal > 0 ? 'hs-badge--ready' : ''}` }, `待收 ${readyTotal} 份${readyPrime ? ' · 优选 ' + readyPrime : ''}`))),
+      h('div', { class: 'hs-actions' },
+        button('全场收获', () => act({ type: 'collect' }), '', { disabled: !readyTotal }),
+        roundButton(plan),
+        button(`补满 · 可添${Math.min(feedNeeded, plan.food)}份`, () => act(feedAction), '', { disabled: !feedNeeded || !plan.food }),
+        button('免费应急草料', () => act({ ...feedAction, emergency: true }), 'subtle', { disabled: !animals.some(a => a.feed + a.emergency < 4) })));
+    const next = h('div', { class: 'hs-next-step', 'data-homestead-step': nextStep.id }, h('div', {}, h('strong', {}, nextStep.tag), small(nextStep.text)), button(nextStep.id === 'housing' ? '去摆放住处' : nextStep.label, () => api.openNextStep(), 'primary'));
     const grid = h('div', { class: 'hs-animal-grid' });
     for (const animal of animals) {
       const def = rules.ANIMAL[animal.kind], ready = Number(animal.ready || 0) + Number(animal.readyPrime || 0);
-      const name = h('input', { value: animal.name, maxlength: 12, 'aria-label': `${animal.name}的名字`, class: 'hs-animal-name' });
-      const status = h('p', { class: `hs-animal-status ${ready ? 'hs-good' : ''}`, 'data-animal-time': animal.id });
-      const updateTime = () => { const current = state().animals.find(a => a.id === animal.id); if (!current) return; status.textContent = !rules.getAnimalHousing(S).assignments[animal.id] ? `等待安置 · 请在家园摆放${Object.values(rules.HOUSING).find(h=>h.kinds.includes(animal.kind))?.name || '住处'}${ready ? ` · 已有${ready}份可收取` : ''}` : ready ? `${ready} 份${itemName(def.product)}等你收取` : current.cycleAt ? `下一份${itemName(def.product)} · ${timeLeft(current.cycleAt - Date.now())}` : '添一点饲料，开始新的生产'; };
+      const caredToday = animal.petDay === rules.homesteadDay(Date.now()), housed = !!housing.assignments[animal.id];
+      const careBadge = !housed ? '待安置' : ready ? `可收 ${ready} 份` : caredToday ? '今日已伴' : '待陪伴';
+      const name = h('input', { value: animalNameDrafts.get(animal.id) ?? animal.name, maxlength: 12, 'aria-label': `${animal.name}的名字`, class: 'hs-animal-name', oninput: () => animalNameDrafts.set(animal.id, name.value), onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); animalNameDrafts.delete(animal.id); act({ type: 'rename', animalId: animal.id, name: name.value }); } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); animalNameDrafts.delete(animal.id); name.value = animal.name; name.blur(); } } });
+      const row = plan.rows.find(item => item.id === animal.id);
+      const status = h('p', { class: 'hs-animal-status', 'data-animal-time': animal.id });
+      const timeline = h('div', { class: 'hs-production', 'data-animal-production': row.action },
+        status, h('span', { class: 'hs-ration' }, `待用饲料 ${row.waiting} · 应急草料 ${row.grass}`),
+        h('p', { class: 'hs-muted' }, careHint(row)));
+      const updateTime = () => {
+        const current = state().animals.find(a => a.id === animal.id);
+        if (!current) return;
+        const parts = [];
+        if (ready) parts.push(`${ready} 份${itemName(def.product)}可收取`);
+        if (!row.housed) parts.push('等待安置');
+        else if (current.cycleAt) {
+          const left = Math.max(0, current.cycleAt - Math.max(Date.now(), state().lastNow || 0));
+          const quality = current.cyclePrime ? '优选' : current.cycleEmergency ? '草料' : '普通';
+          const percent = 100 - 100 * left / (def.cycleMs * (current.cycleEmergency ? 2 : 1));
+          timeline.style.setProperty('--hs-production', `${Math.min(100, Math.max(0, percent))}%`);
+          parts.push(`${quality} · ${timeLeft(left)}后${ready ? '再产一份' : '产出' + itemName(def.product)}`);
+        } else if (ready >= 4) parts.push('满仓暂停');
+        else parts.push(`添料后 ${timeLeft(def.cycleMs)} 产出${itemName(def.product)}`);
+        status.textContent = parts.join(' · ');
+      };
       updateTime(); timeUpdates.push(updateTime);
       const route = animalRouteUI(animal.id); timeUpdates.push(route.update);
-      grid.append(h('article', { class: 'hs-animal-card', 'data-animal': animal.id }, h('div', { class: 'hs-animal-top' }, h('img', { src: animalIcon(animal.kind, animal.look), alt: def.name }), h('div', {}, h('span', { class: 'hs-badge' }, def.name), h('div', { class: 'hs-name-row' }, name, button('改名', () => act({ type: 'rename', animalId: animal.id, name: name.value }), 'subtle')), small(`${({ shy: '有点害羞', friendly: '喜欢亲近', lively: '活泼好动' })[animal.personality] || '喜欢陪伴'} · 亲密 ${animal.love} / 100`))),
-        h('div', { class: 'hs-love' }, h('span', { style: { width: `${animal.love}%` } })), status,
-        small(`待用饲料 ${animal.feed || 0} · 应急草料 ${animal.emergency || 0}${animal.cycleEmergency ? ' · 本轮草料生产较慢' : ''}`),
-        (animal.carePending || animal.cyclePrime) && h('p', { class: 'hs-muted hs-good' }, animal.cyclePrime ? '精心照料 · 本轮产出优选' : '精心照料 · 下一轮正常饲料产出优选'),
+      grid.append(h('article', { class: `hs-animal-card ${ready ? 'is-ready' : ''} ${caredToday ? 'is-cared' : ''} ${!housed ? 'is-unhoused' : ''}`.trim(), 'data-animal': animal.id, 'data-care-badge': careBadge }, h('div', { class: 'hs-animal-top' }, h('img', { src: animalIcon(animal.kind, animal.look), alt: def.name, title: def.desc }), h('div', {}, h('span', { class: 'hs-badge' }, def.name), h('div', { class: 'hs-name-row' }, name, button('改名', () => { animalNameDrafts.delete(animal.id); act({ type: 'rename', animalId: animal.id, name: name.value }); }, 'subtle')), small(`${({ shy: '有点害羞', friendly: '喜欢亲近', lively: '活泼好动' })[animal.personality] || '喜欢陪伴'} · 亲密 ${animal.love} / 100`))),
+        h('div', { class: 'hs-love', title: `亲密 ${animal.love}/100` }, h('span', { style: { width: `${animal.love}%` } })),
+        timeline,
         route.notice,
-        h('div', { class: 'hs-actions hs-animal-main-actions' }, button(ready ? `亲手收获 ${ready} 份` : '尚未产出', () => openAnimalActivity(animal.id, 'collect'), 'primary', { disabled: !ready }), button(animal.petDay === rules.homesteadDay(Date.now()) ? '再陪它玩' : '陪伴梳毛', () => openAnimalActivity(animal.id, 'pet')), button('亲手喂食', () => openAnimalActivity(animal.id, 'feed'), '', { disabled: !available('feed') || animal.feed >= 4 }), button('更多照料', () => openAnimalActions(animal.id), 'subtle')),
+        h('div', { class: 'hs-actions hs-animal-main-actions' }, button(ready ? `亲手收获 ${ready} 份` : '尚未产出', () => openAnimalActivity(animal.id, 'collect'), row.action === 'collect' ? 'primary' : '', { disabled: !ready }), button(animal.petDay === rules.homesteadDay(Date.now()) ? '再陪它玩' : '陪伴梳毛', () => openAnimalActivity(animal.id, 'pet'), row.action === 'pet' ? 'primary' : ''), button('亲手喂食', () => openAnimalActivity(animal.id, 'feed'), row.action === 'feed' ? 'primary' : '', { disabled: !available('feed') || animal.feed >= 4 }), button('更多照料', () => openAnimalActions(animal.id), 'subtle')),
         h('div', { class: 'hs-actions' }, button(animal.grazing ? '回窝休息' : '到草地玩', () => act({ type: 'graze', animalId: animal.id, value: !animal.grazing }), 'subtle'), route.control,
           button(animal.love >= 20 ? '呼唤名字' : '亲密20 · 呼唤', () => { panel?.close(true); game.homesteadWorld?.callAnimal?.(animal.id); }, 'subtle', { disabled: animal.love < 20 }),
           button(animal.love >= 80 ? '一起合影' : '亲密80 · 合影', () => { panel?.close(true); game.homesteadWorld?.photoAnimal?.(animal.id); }, 'subtle', { disabled: animal.love < 80 }))));
     }
-    if (!animals.length) grid.append(h('div', { class: 'hs-empty' }, small('这个住处暂时没有伙伴。可以查看全部伙伴，或领养一位新朋友。'), button('查看全部伙伴', () => { ranchContext = {}; render(); })));
-    const care = h('section', { class: 'hs-care-card' }, title('照料小铺', '现有饲料会公平分给伙伴；正常饲料还会替换待用草料，本轮生产不变。'),
-      small(`饲料余量 ${available('feed')} · 小麦 ${available('wheat')}`), h('div', { class: 'hs-actions' }, button('1小麦换2饲料', () => act({ type: 'makeFeed', count: 1 }), '', { disabled: available('wheat') < 1 }), button('4饲料 · 104噗灵', () => act({ type: 'buyFeed', count: 4 }), '', { disabled: S.coins < 104 })),
-      !available('feed') && small(available('wheat') ? '用小麦兑换，也可以先添免费草料。' : '没有饲料时可使用免费草料，生产较慢且固定普通品质。'),
-      h('details', { class: 'hs-disclosure' }, h('summary', {}, '领养新伙伴'), h('div', { class: 'hs-adopt-list' }, rules.ANIMALS.map(def => {
-        const home = Object.values(rules.HOUSING).find(v => v.kinds.includes(def.id)), made = Object.values(hs.history).filter(n => n > 0).length;
-        const full = allAnimals.length >= 16, reasons = full ? ['已达到16只伙伴上限；增添住处不会增加总上限。'] : [!(housing.availableByKind[def.id] > 0) && `需要有空位的${home.name}`, def.id === 'cow' && made < 2 && `完成两种料理（${made}/2）`, def.id === 'sheep' && hs.teaCount < 1 && '完成一次招待（0/1）', S.coins < def.price && `还差${def.price - S.coins}噗灵`].filter(Boolean);
-        return h('div', { class: 'hs-adopt-option' }, button(`${def.name} · ${fmt(def.price)} 噗灵`, () => act({ type: 'adopt', kind: def.id }), '', { disabled: reasons.length > 0 }), small(reasons.join('；') || `${home.name}有空位，可以入住。`), reasons.length > 0 && button(full ? '管理已有伙伴' : !housing.availableByKind[def.id] ? '去安排住处' : def.id === 'sheep' && !hs.teaCount ? '去招待朋友' : def.id === 'cow' && made < 2 ? '去做不同料理' : '查看照料', () => { if (full) openAnimalActions(allAnimals[0].id); else if (!housing.availableByKind[def.id]) goBuild(); else goView(def.id === 'sheep' && !hs.teaCount ? 'tea' : def.id === 'cow' && made < 2 ? 'kitchen' : 'ranch'); }, 'subtle'));
-      }))),
-      button('装修 · 增添住处与摆件', goBuild),
-      small('家园装修的“牧场”分类有奶油鸡舍、畜棚、兔窝、围栏、食槽和野餐桌。放在海风工坊里的住处仅作装饰，不提供动物位置。'),
-      small('安置好就能邀请“一起散步”，不需要亲密等级。慢慢带路，等它跟上，在住处或自己摆好的角落停一会儿；结束后，它会寻找回窝的小路。'),
-      h('details', { class: 'hs-disclosure' }, h('summary', {}, '绒毛小工艺'), small('普通与优选绒毛都可使用，优先消耗普通材料。'), ...Object.values(rules.WOOL_TRADES).map(trade => {
+    if (!animals.length) grid.append(h('div', { class: 'hs-empty' }, panelArt('empty-coop'), small('这个住处暂时没有伙伴。可以查看全部伙伴，或领养一位新朋友。'), button('查看全部伙伴', () => { ranchContext = {}; render(); })));
+    const care = h('aside', { class: 'hs-care-card' }, supplies(plan),
+      h('div', { class: 'hs-actions' },
+        button('到家园看看', () => { panel?.close(true); game.homesteadWorld?.visitRanch?.(); }, 'subtle'),
+        button('装修 · 增添住处与摆件', goBuild, 'subtle')),
+      small('后院装修的「牧场」分类有鸡舍、畜棚、兔窝和野餐桌。安置后就能邀请伙伴一起散步。'));
+    const catalog = h('section', { class: 'hs-care-card hs-ranch-catalog' },
+      adoptionOptions(housing),
+      h('details', { class: 'hs-disclosure bento-row-card' }, h('summary', {}, '绒毛小工艺'), small('普通与优选绒毛都可使用，优先消耗普通材料。'), ...Object.values(rules.WOOL_TRADES).map(trade => {
         const cost = trade.cost || [['wool', trade.wool]], enough = cost.every(([id, n]) => usable(id) >= n), owned = trade.kind === 'owned' && S.owned?.includes(trade.item || trade.id), unlocked = hs.teaCount > 0;
-        return h('div', { class: 'hs-adopt-option' }, button(trade.name, () => act({ type: 'woolTrade', trade: trade.id }), '', { disabled: !enough || owned || !unlocked }), small(owned ? '已经拥有这件小物' : cost.map(([id, n]) => `${itemName(id)} ${usable(id)}/${n}`).join(' · ')), !unlocked ? h('div', {}, small('完成一次招待后开放绒毛工艺。'), button('去招待朋友', () => goView('tea'), 'subtle')) : !enough && small('照料对应的伙伴，收取绒毛后就能制作。'));
+        return h('div', { class: 'hs-adopt-option bento-row-card' }, button(trade.name, () => act({ type: 'woolTrade', trade: trade.id }), '', { disabled: !enough || owned || !unlocked }), small(owned ? '已经拥有这件小物' : cost.map(([id, n]) => `${itemName(id)} ${usable(id)}/${n}`).join(' · ')), !unlocked ? h('div', {}, small('完成一次招待后开放绒毛工艺。'), button('去招待朋友', () => goView('tea'), 'subtle')) : !enough && small('照料对应的伙伴，收取绒毛后就能制作。'));
       })),
       small('抚摸的亲密奖励与居民回礼均于北京时间00:00刷新。未登录不扣亲密。'));
-    const scroll = h('div', { class: 'hs-ranch hs-scroll' }, next, top, targeted && h('div', { class: 'hs-focus-context' }, small(ranchContext.animalId ? '正在照顾这位伙伴' : '正在查看这个住处的伙伴'), button('查看全部伙伴', () => { ranchContext = {}; render(); }, 'subtle')), h('div', { class: 'hs-ranch-content' }, grid, care), h('div', { class: 'hs-actions' }, button('去厨房做菜', () => goView('kitchen')), button('去招待朋友', () => goView('tea')))); body.append(scroll);
+    const scroll = h('div', { class: 'hs-ranch hs-scroll' }, h('div', { class: 'hs-ranch-heroes' }, top, next), targeted && h('div', { class: 'hs-focus-context' }, small(ranchContext.animalId ? '正在照顾这位伙伴' : '正在查看这个住处的伙伴'), button('查看全部伙伴', () => { ranchContext = {}; render(); }, 'subtle')), h('div', { class: 'hs-ranch-content' }, grid, care), catalog, renderRanchJournal(plan), h('div', { class: 'hs-actions' }, button('去厨房做菜', () => goView('kitchen')), button('去招待朋友', () => goView('tea')))); body.append(scroll);
     const productionStamp = () => JSON.stringify(state().animals.map(a => [a.id, a.ready, a.readyPrime, a.cycleAt, a.housingKey]));
     let animalStamp = productionStamp(), careDay = rules.homesteadDay(Date.now());
     const timer = setInterval(() => {
@@ -427,193 +920,60 @@ export function installHomesteadUI(game, ui) {
     viewCleanup = () => { clearInterval(timer); };
   }
 
-  function openAnimalActions(id) {
+  function openAnimalActions(id, opts = {}) {
     if (!state().animals.some(a => a.id === id)) { notify('这位伙伴已经离开，看看其他伙伴吧'); return; }
     let watchTimer = null, stamp = '', refreshRoute = () => {}, careDay = rules.homesteadDay(Date.now());
     const content = h('div', { class: 'hs-animal-menu' });
-    const modal = secondary(content, { onClose: () => { clearInterval(watchTimer); } });
+    const actionBack = ui._pendingModalBack; if (actionBack) ui._pendingModalBack = null;
+    const modal = secondary(content, { onBack: actionBack?.onBack, backLabel: actionBack?.backLabel, onClose: () => { clearInterval(watchTimer); } });
     const currentStamp = () => { const a = state().animals.find(v => v.id === id); return JSON.stringify([a?.ready, a?.readyPrime, a?.cycleAt, a?.feed, a?.emergency, a?.love, a?.petDay, a?.housingKey, available('feed')]); };
     function draw() {
       const animal = state().animals.find(a => a.id === id);
       if (!animal) { modal.close(true); return; }
+      const prevScroll = content.scrollTop || 0;
+      const prevOpen = content.querySelector?.('details.hs-disclosure')?.open || false;
+      const prevBtnIdx = content.contains?.(document.activeElement) ? [...content.querySelectorAll('button:not(:disabled)')].indexOf(document.activeElement) : -1;
       stamp = currentStamp();
       const def = rules.ANIMAL[animal.kind], ready = animal.ready + animal.readyPrime, home = rules.getAnimalHousing(S).assignments[id];
       const route = animalRouteUI(id, modal); refreshRoute = route.update;
       const action = data => { const result = act(data); if (result.ok) draw(); };
-      const play = mode => { modal.close(true); openAnimalActivity(id, mode); };
-      const pet = button(animal.petDay === rules.homesteadDay(Date.now()) ? '再陪它玩' : '陪伴梳毛', () => play('pet'));
-      content.replaceChildren(h('div', { class: 'hs-animal-menu-heading' }, h('img', { src: animalIcon(animal.kind, animal.look), alt: def.name }), h('div', {}, h('h3', {}, animal.name), small(`${def.name} · 亲密 ${animal.love}/100`))),
+      const play = mode => { modal.close(true); game.ui.withBack(() => { if (actionBack) ui._pendingModalBack = actionBack; openAnimalActions(id, { focusSelector: `[data-animal-play="${mode}"]` }); }, '更多照料', () => openAnimalActivity(id, mode)); };
+      const pet = button(animal.petDay === rules.homesteadDay(Date.now()) ? '再陪它玩' : '陪伴梳毛', () => play('pet'), '', { 'data-animal-play': 'pet' });
+      const house = !home && Object.values(rules.HOUSING).find(v => v.kinds.includes(animal.kind));
+      content.replaceChildren(h('div', { class: 'hs-animal-menu-heading bento-stat-bar' }, h('img', { src: animalIcon(animal.kind, animal.look), alt: def.name }), h('div', {}, h('h3', {}, animal.name), small(`${def.name} · 亲密 ${animal.love}/100`))),
         small(!home ? '等待安置：先在家园摆放适合它的住处。' : ready ? `${ready}份${itemName(def.product)}可以收取。` : animal.cycleAt ? `下一份产物约${timeLeft(animal.cycleAt - Date.now())}后完成。` : '料槽空了，添料后继续生产。'),
+        house && h('div', { class: 'hs-actions' }, button(`去摆放${house.name}`, () => { modal.close(true); goBuild(house.id, 'home'); }, 'primary', { 'data-animal-house': '' })),
         small(`待用饲料 ${animal.feed} · 草料 ${animal.emergency} · 背包饲料 ${available('feed')}`),
+        life.stamps(id),
         route.notice,
-        h('div', { class: 'hs-actions' }, button(ready ? `亲手收获 ${ready} 份` : '尚未产出', () => play('collect'), 'primary', { disabled: !ready }), button('亲手喂食', () => play('feed'), '', { disabled: !available('feed') || animal.feed >= 4 }), pet),
+        h('div', { class: 'hs-actions' }, button(ready ? `亲手收获 ${ready} 份` : '尚未产出', () => play('collect'), ready ? 'primary' : '', { disabled: !ready, 'data-animal-play': 'collect' }), button('亲手喂食', () => play('feed'), '', { disabled: !available('feed') || animal.feed >= 4, 'data-animal-play': 'feed' }), pet, button('陪它坐会儿', () => life.openSit(id, draw), 'subtle', { 'data-animal-play': 'sit' })),
         h('div', { class: 'hs-actions' }, button('免费应急草料', () => action({ type: 'feed', animalId: id, emergency: true }), 'subtle', { disabled: animal.feed + animal.emergency >= 4 }), button(animal.grazing ? '回窝休息' : '到草地玩', () => action({ type: 'graze', animalId: id, value: !animal.grazing }), 'subtle')),
-        h('div', { class: 'hs-actions' }, route.control, button('查看详细照料', () => { modal.close(true); ranchContext = { animalId: id }; show('ranch'); }), button('到它身边', () => { modal.close(true); panel?.close(true); game.homesteadWorld?.visitAnimal?.(id); }, '', { disabled: !home })),
-        small('安置好就能散步，不需要亲密等级。用平时的方式移动，走远了等一等它；先在自己的住处旁停留，也能看到它的回应。结束后会自己找路回窝。'),
-        h('details', { class: 'hs-disclosure' }, h('summary', {}, '安置与送养'), small('送养会让伙伴永久离开。至少保留一位伙伴，送养不退还领养费用。'), button('查看送养说明', () => showRehome(id, modal), 'subtle', { disabled: state().animals.length <= 1 }), state().animals.length <= 1 && small('这是目前唯一的伙伴，暂时不能送养。')));
+        h('div', { class: 'hs-actions' }, home && route.control, button('查看详细照料', () => { modal.close(true); ranchContext = { animalId: id }; if (!panel) game.ui.withBack(() => { if (actionBack) ui._pendingModalBack = actionBack; openAnimalActions(id, { focusSelector: '[data-animal-ranch]' }); }, '更多照料', () => show('ranch')); else show('ranch'); }, '', { 'data-animal-ranch': '' }), home && button('到它身边', () => { modal.close(true); panel?.close(true); game.homesteadWorld?.visitAnimal?.(id); })),
+        home && small('安置好就能散步，不需要亲密等级。用平时的方式移动，走远了等一等它；先在自己的住处旁停留，也能看到它的回应。结束后会自己找路回窝。'),
+        h('details', { class: 'hs-disclosure bento-row-card', open: prevOpen }, h('summary', {}, '安置与送养'), small('送养会让伙伴永久离开。至少保留一位伙伴，送养不退还领养费用。'), button('查看送养说明', () => showRehome(id, modal), 'subtle', { disabled: state().animals.length <= 1 }), state().animals.length <= 1 && small('这是目前唯一的伙伴，暂时不能送养。')));
+      if (prevScroll) content.scrollTop = prevScroll;
+      if (prevBtnIdx >= 0) {
+        const btns = [...content.querySelectorAll('button:not(:disabled)')];
+        btns[Math.min(prevBtnIdx, btns.length - 1)]?.focus({ preventScroll: true });
+      }
     }
     draw();
+    if (opts.focusSelector) content.querySelector(opts.focusSelector)?.focus({ preventScroll: true });
     watchTimer = setInterval(() => { if (document.hidden || !modal.isCurrent()) return; rules.advanceHomestead(S, Date.now()); if (currentStamp() !== stamp) { saveChanged({}, true); draw(); } else if (careDay !== rules.homesteadDay(Date.now())) { careDay = rules.homesteadDay(Date.now()); draw(); } else refreshRoute(); }, 1000);
   }
-  function showRehome(id, animalModal) {
-    const preview = rules.getRehomePreview(S, id);
-    if (!preview.ok) { notify(preview.reason, true); return; }
-    const content = h('div', { class: 'hs-rehome' }), input = h('input', { class: 'hs-search', placeholder: '输入伙伴的完整名字', 'aria-label': '确认送养伙伴的名字', autocomplete: 'off' });
-    const modal = secondary(content);
-    const confirm = button('确认永久送养', () => {
-      const result = act({ type: 'rehome', animalId: id, confirmName: input.value }, { redraw: false });
-      if (result.ok) { modal.close(true); animalModal.close(true); ranchContext = {}; if (panel) render(); }
-    }, 'danger', { disabled: true });
-    input.oninput = () => { confirm.disabled = input.value !== preview.name; };
-    const returns = [preview.feed && `${preview.feed}份普通饲料`, ...Object.entries(preview.products || {}).filter(([, n]) => n).map(([item, n]) => `${n}份${itemName(item)}`)].filter(Boolean);
-    content.append(h('h3', {}, `送养${preview.name}？`), h('p', { class: 'hs-notice' }, '伙伴离开后无法找回。领养费用不退还；免费草料不保留。'), small(returns.length ? `会退回：${returns.join('、')}。` : '目前没有可退回的饲料或产物。'), small(`输入「${preview.name}」确认这次决定。`), input, h('div', { class: 'hs-actions' }, button('让它继续留在家里', () => modal.close(true), 'primary'), confirm));
-  }
-
-  function dishCard(key, number, onClick, extra = '') {
-    const dish = safeDish(key), recipe = rules.RECIPE[dish.recipe];
-    if (!recipe) return null;
-    const card = button('', onClick, `hs-dish-card ${extra}`, { 'data-dish-key': key });
-    card.append(h('img', { src: dishIcon(dish.recipe, dish.quality, dish.variant), alt: '', loading: 'lazy' }), h('strong', {}, recipe.name), h('small', {}, `${QUALITY[dish.quality] || '家常'}${dish.variant === 'milky' ? ' · 奶香' : ''} · ${number}份`)); return card;
-  }
-  function renderPantry() {
-    const hs = state(), grid = h('div', { class: 'hs-dish-grid' });
-    Object.entries(hs.dishes).filter(([, n]) => n > 0).forEach(([key, n]) => grid.append(dishCard(key, n, () => showDish(key))));
-    if (!grid.children.length) grid.append(h('div', { class: 'hs-empty' }, h('h3', {}, '冰箱在等第一份手作料理'), small('去厨房做一道蛋羹。做好的菜会真实入库，可以摆桌、取回、招待或出售。'), button('去做一道菜', () => { view = 'kitchen'; render(); }, 'primary')));
-    const pantry = h('div', { class: 'hs-pantry-items' }, Object.entries(rules.PANTRY).filter(([id]) => id !== 'feed').map(([id, def]) => h('div', { class: 'hs-pantry-item' }, h('strong', {}, def.name), h('span', {}, `${available(id)} 份`), button('卖1份', () => act({ type: 'sellIngredient', item: id, count: 1 }), 'subtle', { disabled: available(id) < 1 }))));
-    body.append(h('div', { class: 'hs-pantry hs-scroll' }, title('成品料理', '摆上桌会离开冰箱；取回才恢复为可用料理。'), grid,
-      hs.placed.length > 0 && h('section', {}, title(`家中已摆放 · ${hs.placed.length} 份`), h('div', { class: 'hs-placed-list' }, hs.placed.map(item => h('div', { class: 'hs-placed-row' }, h('span', {}, rules.RECIPE[safeDish(item.key).recipe]?.name || '料理'), small(`${({ house: '家中', home: '后院', build: '建筑岛', ranch: '牧场' })[item.zone] || '餐桌'} · ${QUALITY[safeDish(item.key).quality]}`), button('转个方向', () => act({ type: 'rotate', instanceId: item.id }), '', { disabled: tableBusy(item.surface) }), button('取回冰箱', () => act({ type: 'retrieve', instanceId: item.id }), '', { disabled: tableBusy(item.surface) }), tableBusy(item.surface) && small('招待中，结束后可整理'))))),
-      title('牧场食材', '普通和优选分别存放；厨房可选择优先使用优选。'), pantry,
-      h('section', { class: 'hs-process' }, title('鲜奶加工', '每份酸奶需要1份奶；每份奶酪需要2份奶。'), button('鲜奶 → 酸奶', () => processIngredient('yogurt'), '', { disabled: usable('milk') < 1 }), button('2鲜奶 → 奶酪', () => processIngredient('cheese'), '', { disabled: usable('milk') < 2 })),
-      small('农田与果园的作物仍在原有收获背包中；制作时会一起检查库存。')));
-  }
-  function processIngredient(item) {
-    const result = act({ type: 'process', item, count: 1 }, { redraw: false, silent: true });
-    if (!result.ok) { notify(result.message, true); return; }
-    const content = h('div', { class: 'hs-processing' }, h('div', { class: 'hs-processing-milk' }, '鲜奶'), h('h3', {}, `正在制作${itemName(item)}`), small('搅拌、凝结，把鲜奶的香气留住。'), h('div', { class: 'hs-progress' }, h('div', { class: 'hs-progress-fill hs-process-fill' })));
-    let timer; const modal = secondary(content, { onClose: () => { clearTimeout(timer); if (panel) render(); } });
-    timer = setTimeout(() => { modal.close(true); notify(result.message || `${itemName(item)}已放入冰箱`); }, 5000);
-  }
-  function surfaces() { return game.homesteadWorld?.getSurfaces?.() || game.homestead?.getSurfaces?.() || kitchenContext.surfaces || []; }
-  const tableBusy = id => state().tea?.surface === id;
-  const tableItems = id => state().placed.filter(p => p.surface === id);
-  const tableFree = table => Math.max(0, (table.anchors?.length || 0) - tableItems(table.id).length);
-  function placeDish(key, table, options = {}) {
-    if (!table) { notify('这张桌暂时不在家中，先摆好餐桌吧', true); return { ok: false }; }
-    if (tableBusy(table.id)) { notify('朋友正在用这张桌，结束或取消招待后再整理吧', true); return { ok: false }; }
-    const anchor = (table.anchors || []).map(a => typeof a === 'object' ? a.id : a).find(a => !state().placed.some(p => p.surface === table.id && p.anchor === a));
-    if (anchor === undefined) { notify('这张桌已经摆满了，取回一道菜再摆放吧', true); return { ok: false }; }
-    return act({ type: 'place', key, zone: table.zone, surface: table.id, anchor, rotation: 0 }, options);
-  }
-  function renderTable() {
-    const table = surfaces().find(t => t.id === tableContext.surface);
-    if (!table) { body.append(h('div', { class: 'hs-empty' }, h('h3', {}, '先摆好一张餐桌'), small('这张桌已经移动或收起，料理会按规则回到冰箱。'), button('查看冰箱', () => goView('pantry')), button('去装修摆桌', goBuild, 'primary'))); return; }
-    const busy = tableBusy(table.id), entries = tableItems(table.id), free = tableFree(table), dishes = Object.entries(state().dishes).filter(([, n]) => n > 0);
-    const manage = h('div', { class: 'hs-table-manager hs-scroll' }, title(table.name || '我的餐桌', busy ? '这张桌正在招待朋友，结束后可以继续整理。' : `已经摆好 ${entries.length} 份 · 还能放 ${free} 份`));
-    const actions = h('div', { class: 'hs-actions' }, button('查看冰箱', () => goView('pantry')));
-    if (table.canHost) actions.append(button(busy ? '继续这场招待' : '用这张桌招待朋友', () => { kitchenContext = { surface: table.id, zone: table.zone }; goView('tea'); }, 'primary'));
-    else actions.append(small('这张桌可以摆菜；邀请朋友需要餐桌或牧场野餐桌。'));
-    manage.append(actions, title('桌上的料理'));
-    const placed = h('div', { class: 'hs-placed-list' });
-    for (const entry of entries) placed.append(h('div', { class: 'hs-placed-row' }, h('span', {}, rules.RECIPE[safeDish(entry.key).recipe]?.name || '料理'), button('转个方向', () => act({ type: 'rotate', instanceId: entry.id }), '', { disabled: busy }), button('取回冰箱', () => act({ type: 'retrieve', instanceId: entry.id }), '', { disabled: busy }), button('在桌边尝一口', () => act({ type: 'eatPlaced', instanceId: entry.id }), '', { disabled: busy })));
-    if (!entries.length) placed.append(small(busy ? '朋友的料理暂放在这张桌上。' : '桌面空着，选一份料理端上来吧。'));
-    manage.append(placed, title('从冰箱端一道菜', busy ? '招待期间暂停摆放、旋转、取回和品尝。' : free ? '点击料理即可摆到这张桌的空位。' : '桌面已满，先取回或品尝一道菜。'));
-    const grid = h('div', { class: 'hs-dish-grid' });
-    for (const [key, n] of dishes) { const card = dishCard(key, n, () => placeDish(key, table)); card.disabled = busy || !free; grid.append(card); }
-    if (!dishes.length) grid.append(h('div', { class: 'hs-empty' }, small('冰箱里还没有可用料理。'), button('去厨房做一道', () => { kitchenContext = { surface: table.id, zone: table.zone }; goView('kitchen'); }, 'primary')));
-    manage.append(grid); body.append(manage);
-  }
-  function showDish(key) {
-    const dish = safeDish(key), recipe = rules.RECIPE[dish.recipe], hs = state();
-    if (!recipe || !(hs.dishes[key] > 0)) { notify('这份料理已经被使用了', true); render(); return; }
-    const tables = surfaces(), initial = kitchenContext.surface || tables[0]?.id || '';
-    const select = h('select', { 'aria-label': '选择摆放餐桌' }, tables.map(table => h('option', { value: table.id, selected: table.id === initial }, `${table.name || '家里的餐桌'} · ${tableBusy(table.id) ? '招待中' : `余${tableFree(table)}位`}`)));
-    const guest = h('select', { 'aria-label': '选择赠送居民' }, knownFriends().map(n => h('option', { value: n.id }, n.name)));
-    const content = h('div', { class: 'hs-dish-actions hs-scroll' }, h('img', { src: dishIcon(dish.recipe, dish.quality, dish.variant), alt: recipe.name }), h('h3', {}, recipe.name), small(`${QUALITY[dish.quality]}${dish.variant === 'milky' ? ' · 奶香' : ''} · 冰箱里有 ${hs.dishes[key]} 份`),
-      small('每次操作使用1份。摆桌后可完整取回；品尝、赠礼和出售会消耗这份料理。'));
-    const modal = secondary(content);
-    let consumed = false;
-    const consume = action => { if (consumed || !modal.isCurrent()) return; const result = act(action, { redraw: false }); if (result.ok) { consumed = true; modal.close(true); if (panel) render(); } };
-    const place = button('摆上餐桌', () => {
-      if (consumed || !modal.isCurrent()) return;
-      const result = placeDish(key, tables.find(t => t.id === select.value), { redraw: false });
-      if (result.ok) { consumed = true; modal.close(true); if (panel) render(); }
-    }, 'primary');
-    const placementHint = small('');
-    const updateTable = () => { const table = tables.find(t => t.id === select.value); place.disabled = !table || tableBusy(table.id) || tableFree(table) < 1; placementHint.textContent = !table ? '先摆放餐桌、茶几或厨房岛台，就能把菜端上桌。' : tableBusy(table.id) ? '这张桌正在招待朋友，结束后才能整理。' : !tableFree(table) ? '这张桌已经摆满，先取回或品尝一道菜。' : `还有${tableFree(table)}个空位，摆好后可完整取回。`; };
-    select.onchange = updateTable; updateTable();
-    content.append(h('div', { class: 'hs-dish-action-row' }, select, place), placementHint, ...(!tables.length ? [button('去装修摆桌', () => { modal.close(true); goBuild(); })] : []),
-      h('div', { class: 'hs-dish-action-row' }, guest, button('送给朋友', () => consume({ type: 'gift', key, resident: guest.value }))),
-      h('div', { class: 'hs-actions' }, button('自己尝一口', () => consume({ type: 'eat', key })), button(`出售 · ${fmt(rules.dishPrice(dish.recipe, dish.quality, dish.variant))} 噗灵`, () => consume({ type: 'sellDish', key, count: 1 }))),
-      ...orders().filter(o => o.recipe === dish.recipe).map(order => h('div', { class: 'hs-order-delivery' }, button(order.done ? '今天已经交付过了' : '交给今日来客', () => consume({ type: 'order', key, orderId: order.id }), 'primary', { disabled: order.done }), small(order.done ? '每天三选一，明天再来准备新的料理。' : '消耗1份料理，今日三个请求中只能完成一个。'))));
-  }
-  function knownFriends() { return FRIENDS.filter(n => n.id === 'momo' || (S.npc?.[n.id]?.t || 0) > 0); }
-  function renderTea() {
-    const hs=state();if(hs.tea){renderTeaSession(hs.tea);return;}
-    const tables=surfaces().filter(t=>t.canHost),picked=[],guests=[kitchenContext.guest==='man'&&(S.npc?.man?.t||0)>0?'man':'momo'],grid=h('div',{class:'hs-dish-grid'}),selected=h('p',{class:'hs-notice'},'选择餐桌，再选料理和朋友。');
-    const menuPreview=h('section',{class:'hs-tea-menu-preview','data-tea-menu-preview':'','aria-live':'polite'});
-    const tableSelect=h('select',{'aria-label':'选择招待餐桌'},tables.map(t=>h('option',{value:t.id,selected:t.id===kitchenContext.surface},t.name)));
-    const capacity=()=>Math.min(3,tables.find(t=>t.id===tableSelect.value)?.anchors.length||0);
-    const update=()=>{
-      start.disabled=!tables.length||!picked.length||!guests.length||picked.length>capacity();
-      selected.textContent=!tables.length?'先摆放一张可以招待的餐桌。':!picked.length?'选至少一道料理，就可以邀请朋友。':!guests.length?'再邀请一位朋友，就可以开席。':picked.length>capacity()?`这张桌最多摆 ${capacity()} 份，请取消多选的料理。`:`已选 ${picked.length} 份料理 · 已邀请 ${guests.length} 位朋友 · 这张桌最多摆 ${capacity()} 份`;
-      const menu=rules.getTeaMenuPreview(picked,guests);
-      menuPreview.replaceChildren(h('strong',{},'这一桌的小心思'),...menu.guests.map(guest=>{
-        const name=FRIENDS.find(friend=>friend.id===guest.id)?.name||'朋友', dish=menu.dishes.find(value=>value.key===guest.key);
-        return h('p',{class:`hs-tea-match ${guest.liked?'is-liked':''}`,'data-tea-match':guest.id},!dish?`${name}喜欢${TAG_NAMES[guest.preference]}，可以留一道喜欢的。`:guest.liked?`${name}会喜欢「${dish.name}」的${TAG_NAMES[guest.preference]}味道。`:`${name}会先尝「${dish.name}」，再添一道${TAG_NAMES[guest.preference]}会更合心意。`);
-      }),...(!menu.guests.length?[small('选一位朋友，就能看看今天的搭配。')]:[]),menu.theme?h('div',{class:'hs-tea-theme','data-tea-theme':menu.theme.id},h('strong',{},`小彩蛋 · ${menu.theme.title}`),small(menu.theme.line)):small(picked.length?'不同料理也会碰出桌边小故事，试试甜点配饮品。':'先选料理，再看看会聊起什么。'));
-    };
-    const start=button('开始招待',()=>act({type:'teaStart',keys:picked.slice(),guests:guests.slice(),surface:tableSelect.value}),'primary',{disabled:true});
-    tableSelect.onchange=update;
-    Object.entries(hs.dishes).filter(([,number])=>number>0).forEach(([key,number])=>{
-      const card=dishCard(key,number,()=>{const i=picked.indexOf(key);if(i>=0)picked.splice(i,1);else if(picked.length<capacity())picked.push(key);else{notify(tables.length?'这张桌的料理已经选满了':'请先在家中摆放餐桌或牧场野餐桌');return;}card.classList.toggle('selected',picked.includes(key));update();});card.append(h('small',{class:'hs-tea-dish-tags'},rules.getTeaMenuPreview([key]).dishes[0].tags.map(tag=>TAG_NAMES[tag]).join(' · ')));grid.append(card);
-    });
-    if(!grid.children.length)grid.append(h('div',{class:'hs-empty'},small('冰箱里还没有料理，先做一份，再请朋友来尝尝。'),button('去厨房',()=>{view='kitchen';render();})));
-    const guestList=h('div',{class:'hs-guest-list'},knownFriends().map(n=>{
-      const card=button('',()=>{const i=guests.indexOf(n.id);if(i>=0)guests.splice(i,1);else if(guests.length<2)guests.push(n.id);else{notify('这次最多邀请两位朋友');return;}card.classList.toggle('selected',guests.includes(n.id));update();},`hs-guest ${guests.includes(n.id)?'selected':''}`);card.append(portrait(n.id),h('span',{class:'hs-guest-copy'},h('strong',{},n.name),h('small',{},`喜欢${TAG_NAMES[rules.getTeaMenuPreview([],[n.id]).guests[0].preference]}`)));return card;
-    }));
-    body.append(h('div',{class:'hs-tea-select hs-scroll'},title('选一张亲手摆好的餐桌'),tables.length?tableSelect:h('div',{class:'hs-notice'},small('先在家园摆放牧场野餐桌，或在小屋摆好餐桌，再邀请朋友。'),button('去装修摆桌',()=>{panel?.close(true);game.homesteadWorld?.buildRanch?.();})),title('为朋友留个座位','来客会到你选择的真实餐桌旁。'),guestList,title('今天准备吃什么'),grid,menuPreview,selected,h('div',{class:'hs-actions'},start),small('居民每天首次收到料理：合口味关系 +2，其他料理 +1；送礼与招待共用，大喵陪伴不计数值。主题搭配会带来特别对白。搬动或收回餐桌会取消招待并退回料理。')));update();
-  }
-  function renderTeaSession(task) {
-    const source = S, generation = stateGeneration;
-    const current = () => !destroyed && source === S && generation === stateGeneration && !!panel && state().tea?.id === task.id;
-    const play = mountTeaPlay(body, {
-      taskId: task.id, getTask: () => state().tea, getState: () => S, isCurrent: current, dishIcon, portrait,
-      onServe: (guest, key) => current() ? act({ type: 'teaServe', taskId: task.id, guest, key }, { silent: true, redraw: false }) : { ok: false, message: '这场招待已结束。' },
-      onFinish: skip => { if (current()) act({ type: 'teaFinish', taskId: task.id, ...(skip ? { skip: true } : {}) }); },
-      onVisit: () => { if (current()) { panel?.close(true); game.homesteadWorld?.visitTea?.(); } },
-      onCancel: async () => {
-        const yes = await ui.confirm('把料理收好？', '取消本场招待，预留的料理会全部退回冰箱，不结算本次招待奖励。', '取消并退回');
-        if (yes && current()) act({ type: 'teaCancel', taskId: task.id });
-      },
-    });
-    viewCleanup = () => play.dispose();
-  }
-  function renderBook() {
-    const hs = state(), todayOrders = orders(), made = rules.RECIPES.filter(r => (hs.history[r.id] || 0) > 0 || (hs.book[r.id]?.count || 0) > 0).length;
-    const requestCards = h('div', { class: 'hs-order-grid' }, todayOrders.map(order => {
-      const recipe = rules.RECIPE[order.recipe], entry = Object.entries(hs.dishes).find(([key, n]) => n > 0 && safeDish(key).recipe === order.recipe);
-      return h('article', { class: 'hs-order-card', 'data-order-id': order.id }, h('strong', {}, recipe.name), small(order.done ? '今日已交付，明天刷新' : entry ? `冰箱有${entry[1]}份 · ${QUALITY[safeDish(entry[0]).quality]}` : '冰箱还没有这道料理'), small(`料理价值另加 ${fmt(order.bonus)} 噗灵`),
-        button(order.done ? '今天已完成' : entry ? '交付这道料理 · 1份' : '去准备这道菜', () => {
-          if (entry) act({ type: 'order', orderId: order.id, key: entry[0] });
-          else { selectedRecipe = recipe.id; query = ''; filter = 'all'; count = 1; variant = 'plain'; goView('kitchen'); }
-        }, entry && !order.done ? 'primary' : '', { disabled: order.done }));
-    }));
-    body.append(h('div', { class: 'hs-book hs-scroll' }, title(`我的料理图鉴 · ${made} / ${rules.RECIPES.length}`, '制作记录会一直留下；记录不是可以再次领取的成品。'),
-      h('div', { class: 'hs-actions hs-life-discoveries-entry' }, button('生活发现', () => { panel?.close(true); game.ui.lifeDiscoveries?.(); }, 'subtle', { 'data-life-discoveries-entry': '' })),
-      createCafeMemoryCard({
-        onCook: recipeId => { selectedRecipe = rules.RECIPE[recipeId] ? recipeId : 'milk_pudding'; query = ''; filter = 'all'; variant = 'plain'; count = 1; goView('kitchen'); },
-        onVisitCafe: () => { panel?.close(true); game.openShop('cafe'); },
-        onHost: () => { kitchenContext = { guest: 'man' }; goView('tea'); },
-      }),
-      title('今日来客 · 三选一', '挑一道料理交付，每天只能完成一个请求。北京时间00:00刷新。'), requestCards,
-      h('div', { class: 'hs-book-grid' }, rules.RECIPES.map(recipe => {
-        const record = hs.book[recipe.id], times = hs.history[recipe.id] || record?.count || 0;
-        return h('article', { class: `hs-book-card ${times ? '' : 'undiscovered'}` }, h('img', { src: dishIcon(recipe.id), alt: recipe.name, loading: 'lazy' }), h('div', {}, h('strong', {}, recipe.name), small(times ? `做过 ${times} 次 · 最好 ${QUALITY[record?.best] || '家常'}` : '还没有亲手完成'), small((recipe.tags || []).map(tag => TAG_NAMES[tag] || tag).join(' · ')), button(times ? '再做一次' : '看看材料', () => { selectedRecipe = recipe.id; query = ''; filter = 'all'; variant = 'plain'; count = 1; view = 'kitchen'; render(); }, 'subtle')));
-      })), title('生活小贴士'), h('ul', { class: 'hs-tips' }, h('li', {}, '家园摆好适合的住处才会生产；收起住处后暂停，重新摆放会继续。睡觉不会加速。'), h('li', {}, '领养奶牛：做过两种不同料理。领养绵羊：完成一次真实招待。'), h('li', {}, '每道菜首做后可快捷制作，做满3次可批量制作1至5份。'), h('li', {}, '摆在桌上的料理仍属于你；先取回冰箱才能出售或赠送。'), h('li', {}, '招待与照料的每日奖励按北京时间00:00刷新。'))));
-  }
   // 换档时先丢弃旧界面的未写进度，避免两个存档恰巧使用相同任务编号而串写。
-  const onReplace = () => { stateGeneration++; resetView(false); for (const current of [...secondaryPanels]) current.close(true); if (panel) render(); };
+  const onReplace = () => {
+    stateGeneration++;
+    animalNameDrafts.clear();
+    ranchContext = {}; kitchenContext = {}; tableContext = {};
+    resetView(false);
+    for (const current of [...secondaryPanels]) current.close(true);
+    if (panel) render();
+  };
   const off = bus.on('stateReplaced', onReplace);
+  // 建造工作台：数据层在 world/yard-building.js，入口在建造岛的工坊
+  const buildWorkbench = () => buildWorkbenchPanel(game, ui);
+  const offBuild = bus.on('buildWorkbench', () => buildWorkbench());
   const api = {
     openNextStep() {
       if (destroyed) return;
@@ -621,7 +981,7 @@ export function installHomesteadUI(game, ui) {
       const next = getHomesteadNextStep(S);
       // 点击时重新派生，避免打开任务清单后收获、消耗或换天造成旧建议。
       if (next.action === 'build') { goBuild(next.furnitureId, next.zone); return; }
-      if (next.action === 'shop') { panel?.close(true); game.openShop(next.shopId || 'cafe'); return; }
+      if (next.action === 'shop') { const fromView = view, hadPanel = !!panel, savedBack = panelBack; panel?.close(true); if (hadPanel) game.ui.withBack(() => { panelBack = savedBack; show(fromView); }, '牧场与厨房', () => game.openShop(next.shopId || 'cafe')); else game.openShop(next.shopId || 'cafe'); return; }
       if (next.action === 'prep') { show('prep'); return; }
       if (['pet', 'feed', 'collect'].includes(next.action)) { openAnimalActivity(next.animalId, next.action); return; }
       if (next.action === 'table') { api.openTable({ surface: next.surface, zone: next.zone }); return; }
@@ -631,20 +991,25 @@ export function installHomesteadUI(game, ui) {
       show(next.action);
     },
     getPreviewStats() { return preview?.stats ? { ...preview.stats } : null; },
-    openKitchen(context = {}) { kitchenContext = context || {}; if (rules.RECIPE[context?.recipeId]) { selectedRecipe = context.recipeId; query = ''; filter = 'all'; variant = 'plain'; count = 1; } show('kitchen'); },
+    openKitchen(context = {}) {
+      kitchenContext = context || {};
+      const target = rules.RECIPE[context?.recipeId] ? context.recipeId : state().prep?.recipe;
+      if (target) {
+        selectedRecipe = target; query = ''; filter = 'all'; count = 1;
+        const requested = context?.variant ?? (state().prep?.recipe === target ? state().prep.variant : 'plain');
+        variant = rules.RECIPE[target].milkOption && requested === 'milky' ? 'milky' : 'plain';
+      }
+      show('kitchen');
+    },
     openRanch(context = {}) { ranchContext = context || {}; show('ranch'); }, openAnimalActions, openAnimalActivity,
     openPantry() { show('pantry'); }, openTea(context = {}) { kitchenContext = context || {}; show('tea'); },
-    openTable(context = {}) { tableContext = context || {}; kitchenContext = context || {}; show('table'); },
-    openDishActions(instanceId) {
-      const instance = state().placed.find(item => item.id === instanceId);
-      if (!instance) { show('pantry'); return; }
-      const dish = safeDish(instance.key), recipe = rules.RECIPE[dish.recipe], busy = tableBusy(instance.surface);
-      const content = h('div', { class: 'hs-dish-actions' }, h('img', { src: dishIcon(recipe.id, dish.quality, dish.variant), alt: recipe.name }), h('h3', {}, recipe.name), small(busy ? '朋友正在使用这张桌，结束或取消招待后再整理吧。' : '这一份料理正摆在桌上。可以就地品尝，也能完整取回冰箱。'));
-      const modal = secondary(content);
-      const consume = type => { const result = act({ type, instanceId }, { redraw: false }); if (result.ok) { modal.close(true); if (panel) render(); } };
-      content.append(h('div', { class: 'hs-actions' }, button('转个方向', () => act({ type: 'rotate', instanceId }, { redraw: false }), '', { disabled: busy }), button('取回冰箱', () => consume('retrieve'), 'primary', { disabled: busy }), button('在桌边尝一口', () => consume('eatPlaced'), '', { disabled: busy })), button(busy ? '查看这场招待' : '整理这张餐桌', () => { modal.close(true); const context = { surface: instance.surface, zone: instance.zone }; if (busy) api.openTea(context); else api.openTable(context); }));
+    openBuildWorkbench: () => buildWorkbench(), openTable(context = {}) { tableContext = context || {}; kitchenContext = context || {}; show('table'); },
+    applyTableAction(action) {
+      if (destroyed || !['place', 'placePair', 'retrieve', 'eatPlaced'].includes(action?.type)) return { ok: false, message: '请重新打开桌面' };
+      return act(action, { silent: true, redraw: false });
     },
-    dispose() { destroyed = true; walkHUD.dispose(); for (const current of [...secondaryPanels]) current.close(true); panel?.close(true); resetView(); if (typeof off === 'function') off(); },
+    openDishActions,
+    dispose() { destroyed = true; walkHUD.dispose(); for (const current of [...secondaryPanels]) current.close(true); panel?.close(true); resetView(); if (typeof off === 'function') off(); if (typeof offBuild === 'function') offBuild(); },
   };
   return api;
 }

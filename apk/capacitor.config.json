@@ -1,6 +1,6 @@
 {
-  "appId": "com.nikkitown.blocktown",
-  "appName": "暖暖的方块小镇",
+  "appId": "com.nikkitown.blocktown.local",
+  "appName": "暖暖的方块小镇（本地版）",
   "webDir": "../dist",
   "backgroundColor": "#ffdbe8",
   "android": {

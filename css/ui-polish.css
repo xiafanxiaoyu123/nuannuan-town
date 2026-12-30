@@ -1,0 +1,656 @@
+/* 界面精简层（2026-11-01）：手机横屏优先。平时只留必要按键，低频入口折叠，不挡画面。
+   矮屏判断统一用 max-height: 560px（与现有 HUD 规则一致）；桌面大窗不受影响。 */
+
+/* —— 全局按键手感 —— */
+.press-ripples { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; overflow: hidden; }
+.press-ripples i { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(255, 143, 177, 0.42) 0 45%, rgba(255, 143, 177, 0) 72%); }
+.btn { transition: filter 0.12s, box-shadow 0.1s, transform 0.1s; box-shadow: 0 0.3rem 0 var(--pink3), 0 0.5rem 1rem rgba(240, 103, 154, 0.28), inset 0 0.1rem 0 rgba(255, 255, 255, 0.45); }
+/* 次要按钮不做“白框里再套一圈厚边”：一块柔和的白色，靠阴影浮起来 */
+.btn.alt { background: #fff; box-shadow: 0 0.14rem 0.6rem rgba(150, 90, 110, 0.2); }
+.btn.alt:active { box-shadow: 0 0.05rem 0.2rem rgba(150, 90, 110, 0.22); }
+.btn.gold { box-shadow: 0 0.3rem 0 #dc9a1c, 0 0.5rem 1rem rgba(255, 180, 40, 0.3), inset 0 0.1rem 0 rgba(255, 255, 255, 0.55); }
+.btn[disabled] { pointer-events: auto; cursor: not-allowed; }
+
+/* —— 小镇 HUD：右上角一字排开不折叠，装修在最左侧第一个 —— */
+.dock-toggle { display: none; }
+@media (max-height: 560px) {
+  .hud-tr { gap: 0.35rem; align-items: center; }
+  .hud-tr .ibtn { width: auto; }
+  .hud-tr .ibtn > span:first-child { width: 2.75rem; height: 2.75rem; min-width: 44px; min-height: 44px; border-radius: 50%; box-shadow: 0 0.16rem 0.6rem rgba(150, 90, 110, 0.24); }
+  .hud-tr .ibtn > span:nth-child(2) { display: none; }
+  .hud-tr .ibtn .dot { right: -0.05rem; top: -0.05rem; }
+
+  /* 任务卡收成紧凑双行条：充分利用 236px 宽度，避免剩余空间充足却提前截断文字 */
+  .quest { width: min(236px, 37vw); max-width: 236px; max-height: min(calc(20dvh - 4px), 70px); top: 4.3rem; left: max(0.8rem, env(safe-area-inset-left, 0px)); padding: 0.22rem 2.3rem 0.28rem 0.58rem; border-radius: 0.9rem; opacity: 0.96; overflow: hidden; }
+  .quest h6 { display: none; }
+  .quest p { font-size: max(12px, 0.76rem); line-height: 1.24; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; }
+  .quest:has(> .quest-sub) p { -webkit-line-clamp: 1; }
+  .quest > .quest-sub { font-size: max(12px, 0.72rem); line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quest .bar { margin-top: 0.18rem; gap: 0.3rem; font-size: 0.68rem; }
+  .quest .bar > div { height: 0.28rem; }
+  .quest .bar > span:not(:first-of-type), .quest .bar img, .quest .qmore, .quest > a, .quest > small:not(.quest-sub) { display: none; }
+  .quest .qx { top: 0.1rem; right: 0.1rem; }
+
+  /* 靠近可交互物：一行一个胶囊，副标题不折行 */
+  .prompt .prompt-btn { min-height: 2.6rem; padding-block: 0.25rem; }
+  .prompt .prompt-btn small, .prompt .prompt-btn em { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 13rem; }
+}
+@keyframes dockPop { from { opacity: 0; scale: 0.5; translate: 0.8rem 0; } }
+
+/* —— 各店局内 HUD：左上只留营业额，点它才展开加成明细；大喵缩成圆形能量键 —— */
+@media (max-height: 560px) {
+  .gcombo .pill.coin { pointer-events: auto; cursor: pointer; }
+  .ghud:not(.info-open) .gcombo .gbonus { display: none; }
+  .ghud:not(.info-open) .gcoop-pill { display: none; }
+  #ui#ui .ghud:not(.tailor) .gmomo-skill { position: fixed; right: max(0.7rem, env(safe-area-inset-right, 0px)); top: calc(max(0.5rem, env(safe-area-inset-top, 0px)) + 56px); left: auto; bottom: auto; width: 2.9rem; height: 2.9rem; min-width: 46px; min-height: 46px; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 0; overflow: hidden; gap: 0; }
+  #ui#ui .ghud:not(.tailor) .gmomo-skill > b { font-size: 1.15rem; }
+  .ghud:not(.tailor) .gmomo-skill > span { display: none; }
+
+  /* 今日特殊规则、穿搭加成：一条细条，不盖住场景 */
+  .modbanner { top: 3.1rem; display: flex; align-items: baseline; gap: 0.4rem; padding: 0.18rem 0.75rem; border-radius: 1rem; white-space: nowrap; max-width: 62vw; overflow: hidden; }
+  .modbanner em { display: none; }
+  .modbanner b { font-size: 0.84rem; }
+  .modbanner span { font-size: 0.7rem; overflow: hidden; text-overflow: ellipsis; }
+  .gbonus-intro { font-size: 0.72rem; padding: 0.15rem 0.7rem; }
+  .gbonus-intro > span, .gbonus-intro > em { display: none; }
+}
+
+/* —— 花店：备选说明折叠，棋盘旁只留干活的键 —— */
+.fl-side-more { display: none; }
+@media (max-height: 560px) {
+  .fl-side-more { display: block; min-height: 1.85rem; border: 0; border-radius: 0.8rem; background: rgba(255, 255, 255, 0.85); color: var(--ink2); font-size: 1rem; font-weight: 800; box-shadow: 0 0.1rem 0.4rem rgba(150, 90, 110, 0.18); }
+  .fl-side:not(.open) .fl-side-btn { display: none; }
+  .fl-guide .fl-uses, .fl-guide [data-fl-target]:not(.on) { display: none; }
+}
+.fl-side-btn { box-shadow: 0 0.1rem 0.4rem rgba(150, 90, 110, 0.18); }
+
+/* —— 裁缝铺选曲：只有选中的曲子才显示说明 —— */
+@media (max-height: 560px) {
+  .tailor-songsub { display: none; }
+  .tailor-songcard:not(.active) em { display: none; }
+}
+
+/* —— 店铺大厅样式已收口至 css/shop-lobby.css（过山车之星 2 视觉磁贴与右舞台双栏模板） —— */
+
+/* —— 染坊手机操作：平时只有喷、冲刺、换工具 —— */
+.dye-touch .dye-pmachine.far, .dye-touch .dye-psurge.off { display: none; }
+.dye-touch .dye-pbtn.hide { display: none; }
+.dye-touch .dye-fire::after {
+  content: ""; position: absolute; inset: -13px; border-radius: 50%; z-index: -1; pointer-events: none;
+  background: conic-gradient(#ffd24f calc(var(--surge, 0) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 66%, #000 67%); mask: radial-gradient(circle, transparent 66%, #000 67%);
+}
+.dye-touch .dye-fire.surge-ready::after { animation: dye-pad-glow 1s ease-in-out infinite; }
+#ui#ui .dye-map-wrap { padding: 0.25rem; }
+.dye-map-label[hidden] { display: none; }
+@media (max-height: 560px) {
+  #ui#ui .dye-map-wrap:not(.big) { width: 6.6rem; }
+  #ui#ui .dye-map-wrap:not(.big) canvas { width: 100%; height: auto; }
+}
+
+/* —— 剧情：看对话时顶栏轻微柔和，碰一下全亮 —— */
+.gal-top { transition: opacity 0.3s; }
+.gal-veil:not(:hover) .gal-top:not(:focus-within) { opacity: 0.88; }
+.gal-veil .gal-top:active { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-tr.open .dock-item { animation: none; }
+  .dye-touch .dye-fire.surge-ready::after { animation: none; }
+}
+
+/* 暂停键只留圆钮，文字由 aria-label 提供 */
+@media (max-height: 560px) { :is(.ghud, .dye-hud) .gquit-lbl { display: none; } } /* 游乐园顶排图标都带字，离开钮也保留 */
+
+/* —— 店铺大厅：去掉顶丝带（完整双栏磁贴与单层滚动由 css/shop-lobby.css 统一控制） —— */
+.shop-lobby-modal > .ribbon { display: none; }
+
+/* —— 会员商城：响应式暖纸卡片流（杜绝矮窄横屏双列嵌套把套餐卡挤出视口） —— */
+@media (max-height: 560px) {
+  #ui#ui .veil > .modal.member-shop-modal { width: min(780px, calc(100vw - 28px)); max-width: calc(100vw - 28px); }
+  .member-shop > h2 { font-size: 1.12rem; margin: 0; }
+  .member-shop p { margin: 0; font-size: 0.8rem; line-height: 1.4; }
+  .member-shop > p.mail-status, .member-shop > p.member-shop-summary-line { margin: 0; min-height: min-content; height: auto; line-height: 1.4; }
+  .member-shop > p.mail-status { padding: 0.36rem 0.68rem; }
+  .member-shop > p.mail-status:empty { display: none; }
+}
+
+/* —— 靠近可交互物的胶囊：手机上只留主要文字，副标签不占行 —— */
+@media (max-height: 560px) {
+  .prompt-btn .prompt-tag { display: none; }
+  .prompt-btn .prompt-txt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   大厂级 3D 玩具积木按键四态分级与零遮挡防碰撞体系（2026-11-01，不含裁缝铺）
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ① 小镇与后院 HUD：拇指交互胶囊与农场动作键 3D 厚度强化 */
+.hud-tl .pbtn,
+.questtab {
+  border: 2px solid #ffffff;
+  box-shadow: 0 0.22rem 0 #dfaab9, var(--shadow-s), inset 0 1.5px 0 #ffffff;
+}
+.hud-tr .ibtn > span:first-child {
+  border: 2px solid #ffffff;
+  box-shadow: 0 0.22rem 0 #e5c6d0, 0 0.35rem 0.75rem rgba(140, 80, 105, 0.2);
+}
+.prompt button.prompt-btn {
+  border: 2px solid #ffffff;
+  border-radius: 99rem;
+  background: linear-gradient(180deg, rgba(255, 253, 249, 0.97) 0%, rgba(252, 240, 245, 0.95) 100%);
+  box-shadow: 0 3px 0 #dfaab9, 0 6px 14px rgba(120, 65, 90, 0.16), inset 0 1.5px 0 #ffffff;
+}
+.prompt button.prompt-btn.primary {
+  border-color: #ffffff;
+  background: linear-gradient(180deg, #fffdf7 0%, #fff6d6 100%);
+  box-shadow: 0 3px 0 #dca858, 0 6px 14px rgba(160, 105, 35, 0.22), inset 0 1.5px 0 #ffffff;
+}
+.reapbtn {
+  border: 2px solid #ffffff;
+  box-shadow: 0 0.24rem 0 #4ca052, 0 0.45rem 0.9rem rgba(55, 130, 62, 0.24), inset 0 1.5px 0 #ffffff;
+}
+.plantbtn {
+  border: 2px solid #ffffff;
+  box-shadow: 0 0.24rem 0 #c98f32, 0 0.45rem 0.9rem rgba(175, 120, 35, 0.24), inset 0 1.5px 0 #ffffff;
+}
+.momosw {
+  border: 2px solid #ffffff;
+  box-shadow: 0 0.22rem 0 #dfaab9, 0 0.4rem 0.85rem rgba(168, 88, 122, 0.18), inset 0 1.5px 0 #ffffff;
+}
+
+/* ② 虹彩染坊的喷涂圆垫 */
+.dye-touch .dye-pbtn {
+  border: 2.5px solid #fff;
+  box-shadow: 0 4px 0 rgba(120, 65, 90, 0.28), 0 6px 14px rgba(90, 45, 70, 0.22);
+}
+
+/* ③ 奇妙料理屋：右下四键 3D 立体底沿与语义微章（不改动 textContent） */
+.kr-dash {
+  background: linear-gradient(180deg, #fffef6 0%, #ffe69e 100%);
+  border: 2px solid #fff;
+  box-shadow: 0 4px 0 #d9b252, var(--shadow-s);
+}
+.kr-swap {
+  background: linear-gradient(180deg, #f5fcff 0%, #c8ecff 100%);
+  border: 2px solid #fff;
+  box-shadow: 0 4px 0 #74b8de, var(--shadow-s);
+}
+.kr-belt {
+  background: linear-gradient(180deg, #fcfaff 0%, #dfd6ff 100%);
+  border: 2px solid #fff;
+  box-shadow: 0 4px 0 #9f8fe0, var(--shadow-s);
+}
+.kr-btn.on,
+.kr-btn:active {
+  transform: translateY(2px) scale(0.94);
+}
+
+/* ⑤ 悠然钓场 & 花语小筑：底部正中净空收竿胶囊（修复咬钩动画丢失居中偏移的跳动 Bug，避开左下鱼篓与右下双人同钓按钮）与合成台 3D 卡片 */
+@keyframes fishtipBite {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  40% { transform: translateX(-50%) scale(1.12); }
+}
+.fishtip {
+  left: 50%;
+  right: auto;
+  bottom: max(1.1rem, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  border: 2px solid #fff;
+  box-shadow: 0 0.24rem 0 #dfc5cc, var(--shadow);
+}
+.fishtip.bite {
+  border-color: #fff;
+  box-shadow: 0 0.26rem 0 #d48e15, 0 6px 18px rgba(220, 150, 20, 0.35);
+  animation: fishtipBite 0.55s ease-in-out infinite;
+}
+.fish-keep,
+.fish-observe {
+  border: 2px solid #fff;
+  box-shadow: 0 0.24rem 0 #f6d8e5, var(--shadow);
+}
+.gbar.merge .mgen,
+.fl-pack {
+  border: 2px solid #fff;
+  box-shadow: 0 0.24rem 0 #e6cbd3, var(--shadow-s);
+}
+
+/* ⑥ 暖香面包房 & 咖啡工坊：顶栏双层防撞（Row 1 短金币 + 居中进度条，Row 2 次级加成胶囊）与操作台 3D 质感 */
+.ghud .gcombo {
+  max-width: min(15rem, 34vw);
+  z-index: 4;
+}
+.ghud .gcombo > .pill.coin {
+  align-self: flex-start;
+}
+.ghud .gcombo > :not(.coin) {
+  align-self: flex-start;
+  max-width: min(14.5rem, 32vw);
+}
+@media (max-height: 560px) {
+  .ghud .gcombo > .pill.coin {
+    height: 2.15rem;
+    padding: 0 0.72rem 0 0.42rem;
+    font-size: 0.98rem;
+  }
+  .ghud .gtop {
+    max-width: calc(100vw - 16.5rem);
+  }
+  .ghud .gtimer {
+    width: clamp(6.4rem, 16vw, 11rem);
+  }
+  .fishtip {
+    left: 50%;
+    right: auto;
+    bottom: max(0.85rem, env(safe-area-inset-bottom, 0px));
+    padding: 0.48rem 1.15rem;
+    font-size: 0.96rem;
+  }
+}
+
+/* ⑦ 店铺经营大厅：四大模式卡与选关节点 3D 积木底沿 */
+.sl-hub-card,
+.shop-lobby .sl-node {
+  border: 2px solid #fff;
+  box-shadow: 0 0.24rem 0 color-mix(in srgb, var(--shop, #ff8fb1) 32%, #dec5ce), var(--shadow-s);
+}
+.sl-hub-card:active:not(:disabled),
+.shop-lobby .sl-node:active:not(:disabled) {
+  transform: translateY(2px);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * ⑧ 全镇二级子菜单、展开抽屉与弹出层 3D 玩具积木化升级
+ * ═══════════════════════════════════════════════════════════════════════════ */
+
+/* 8.1 左上头像侧边抽屉（.menu-sidebar）与背包格位 */
+#ui .veil.menu-veil > .modal.menu-sidebar {
+  border-right: 2.5px solid #fff;
+  box-shadow: 4px 0 0 #e8c7d2, 14px 0 36px rgba(95, 48, 68, 0.24);
+}
+.backpack .bp-cell {
+  border: 1.5px solid #fff;
+  box-shadow: 0 2.5px 0 #ead2dc, var(--shadow-s);
+}
+.backpack .bp-inline-select,
+.backpack .bp-recycle-drawer,
+.backpack .bp-recycle-drawer > summary {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* 8.2 右上「更多」展开菜单（.hud-tr.open）与店铺左上加成展开列（.ghud.info-open .gcombo） */
+@media (max-height: 560px) and (orientation: landscape) {
+  .hud-tr.open {
+    background: rgba(255, 243, 247, 0.96);
+    padding: 0.24rem 0.36rem;
+    border-radius: 99rem;
+    border: 2px solid #fff;
+    box-shadow: 0 0.22rem 0 #e5c6d0, 0 8px 22px rgba(90, 45, 65, 0.22);
+    z-index: 20;
+  }
+}
+.ghud.info-open .gcombo > .gbonus,
+.ghud.info-open .gcombo > .gcoop-pill {
+  border: 1.5px solid #fff;
+  box-shadow: 0 2.5px 0 #e6cbd3, var(--shadow-s);
+}
+
+/* 8.3 农田种子展开栏（.tray）与家园装修多级子菜单（.decorbar / .dfocus / .decor-camera-panel） */
+.tray.on {
+  border: 2px solid #ffffff;
+  box-shadow: 0 0.26rem 0 #dfaab9, var(--shadow), inset 0 1.5px 0 #ffffff;
+}
+.tray .slot {
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 2px 0 #e4becb, inset 0 1px 0 #ffffff;
+}
+.tray .slot.sel {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--pink2), 0 3px 0 #d96b93, 0 0.4rem 0.85rem rgba(240, 103, 154, 0.25);
+}
+.decorbar {
+  border: 2px solid #fff;
+  box-shadow: 0 0.26rem 0 #e5cad3, var(--shadow);
+}
+.decorbar .dtabs button,
+.decorbar .decor-categories button,
+.decorbar .decor-owned-toggle,
+.decorbar .wall-list .wall-tool {
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 0 #e5c6d0;
+  transition: transform 0.12s var(--ease-pop), box-shadow 0.12s, background 0.15s;
+}
+.decorbar .dtabs button.on,
+.decorbar .decor-categories button.on,
+.decorbar .decor-owned-toggle.on,
+.decorbar .wall-list .wall-tool.on {
+  box-shadow: 0 2.5px 0 #c9527c, 0 4px 10px rgba(210, 90, 130, 0.22);
+}
+.decor-camera-panel,
+.dfocus {
+  border: 2px solid #fff;
+  box-shadow: 0 0.22rem 0 #e5c6d0, var(--shadow);
+}
+
+/* 8.4 衣橱「搭配工具 / 造型工坊 / 搭配赛」展开子菜单（.wardrobe .wtools） */
+
+.wardrobe .atelier-tabs .tab,
+.wardrobe .atelier-theme,
+.wardrobe .atelier-mat,
+.wardrobe .atelier-detail,
+.wardrobe .atelier-album-card,
+.wardrobe .atelier-wish,
+.wardrobe .contest-block {
+  border: 1.5px solid #fff;
+  box-shadow: 0 2.5px 0 #ead1da, 0 4px 10px rgba(120, 70, 95, 0.06);
+}
+.wardrobe .atelier-tabs .tab.on,
+.wardrobe .atelier-theme.on,
+.wardrobe .atelier-mat.on,
+.wardrobe .atelier-detail.on {
+  border-color: var(--pink2);
+  box-shadow: 0 2.5px 0 #d87c9e, 0 4px 10px rgba(216, 100, 140, 0.18);
+}
+
+/* 8.7 海湾书架弹出抽屉与拍照展开子面板 */
+.home-reading .bsr-pop {
+  border: 2px solid #fff;
+  box-shadow: 0 0.24rem 0 #f6d8e5, var(--shadow);
+}
+.home-reading .bsr-book {
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 0 #f6d8e5;
+}
+
+/* 8.8 联机做客顶部展开详情面板（.visit-details）、牧场折叠子菜单（.hs-disclosure）与染坊/会员/账号/邮箱 Bento 子项 */
+.visit-presence-button {
+  border: 2px solid #fff;
+  box-shadow: 0 0.2rem 0 #e5c6d0, 0 6px 16px rgba(124, 62, 86, 0.16);
+}
+.visit-banner .visit-details {
+  border: 2px solid #fff;
+  box-shadow: 0 0.24rem 0 #e5c6d0, 0 14px 32px rgba(96, 48, 68, 0.2);
+}
+.hs-disclosure > summary {
+  padding: 0 12px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fffdf9, #fff3f7); color: #88355a;
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 0 #f6d8e5;
+}
+.bento-row-card {
+  border-radius: 18px;
+  border: 1.5px solid #fff;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 243, 247, 0.92) 100%);
+  box-shadow: 0 2.5px 0 #ead0da, 0 6px 16px rgba(120, 68, 92, 0.08);
+  transition: transform 0.16s var(--ease-pop), box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.mail-item.bento-row-card,
+.redeem-gift-hero {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.72rem;
+  padding: 0.72rem 0.9rem;
+}
+.redeem-gift-hero {
+  background: linear-gradient(135deg, rgba(255, 246, 250, 0.98) 0%, rgba(255, 234, 242, 0.94) 100%);
+  border-color: rgba(255, 186, 208, 0.85);
+}
+.mail-row-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 14px;
+  background: linear-gradient(145deg, #fff2f7, #ffe0ec);
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 6px rgba(168, 82, 114, 0.14);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.25rem;
+  flex: 0 0 auto;
+}
+.mail-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.mail-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.redeem-gift-tag,
+.redeem-receipt-badge,
+.account-user-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.12rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  background: linear-gradient(135deg, #ffe2ed, #ffeaf2);
+  color: #912d58;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+}
+.account-overview-card {
+  padding: 0.78rem 0.95rem;
+  margin-bottom: 0.55rem;
+  background: linear-gradient(145deg, rgba(255, 252, 248, 0.98) 0%, rgba(255, 239, 245, 0.94) 100%);
+}
+.account-overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.25rem;
+}
+.graphics-options button {
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 0 #e5cad4;
+}
+.gal-tab-btn,
+.gal-arc-item,
+.gal-ch-card {
+  box-shadow: 0 2px 0 #ead6df;
+}
+.gal-tab-btn.on {
+  box-shadow: 0 2.5px 0 #cf4f7e, 0 4px 10px rgba(242, 109, 149, 0.26);
+}
+.dye-panel .dye-hub-card,
+.dye-panel .dye-step {
+  border: 2px solid #fff;
+  box-shadow: 0 0.24rem 0 #e5cad6, var(--shadow-s);
+}
+.dye-panel .dye-map-tile,
+.dye-pattern-tile,
+.dye-chip,
+.dye-topbar-back,
+.dye-panel .dye-tool-pill,
+.bistro-camp-card,
+.arch-list button,
+.hl-chip,
+.fun-chip,
+.fun-momo-card,
+.life-discovery-card,
+.diagnostics-section,
+.hs-cook-play-token {
+  border: 1.5px solid #fff;
+  box-shadow: 0 2px 0 #e5ced8, var(--shadow-s);
+}
+.dye-chip.on {
+  box-shadow: 0 2px 0 #c94b78;
+}
+
+/* 8.9 全游戏动态数值等宽防抖（tabular-nums）、CJK 标题均衡断行、触屏防粘滞 Hover 与二级展开菜单统一入场微动效 */
+.num,
+.pill.coin,
+.menu-coins,
+.bp-coins,
+.gtimer,
+.gcombo,
+.dye-timer,
+.dye-chip em,
+.dye-rank-row em,
+.kr-ticket,
+.hs-animal-play-counter,
+.life-discoveries-count,
+.result-body .total,
+.result-body .lines > div b,
+.gal-step-num,
+.gal-stat-chip,
+.nowpill b,
+.photo-count,
+.bk-total,
+.bk-count,
+.bk3 .bk3-cat em,
+.sl-hero .stats .chip b,
+.sl-node b,
+.hs-cooking-time,
+.hs-cook-play-clock strong,
+.hs-meal-amount,
+.hs-price-line strong,
+.bistro-ticket-hd em,
+.member-shop-price,
+.visit-code,
+.dye-code b,
+.dye-daily b,
+.dye-stat b,
+.dye-event-remain,
+.kr-camp-badge {
+  font-variant-numeric: tabular-nums;
+}
+.modal h2,
+.modal h3,
+.sl-hub-title,
+.dye-panel .dye-hub-title {
+  text-wrap: balance;
+}
+@media (hover: none) and (pointer: coarse) {
+  .btn:hover:not(:active),
+  .bigcard:hover:not(:active),
+  .perk:hover:not(:active),
+  .sl-hub-card:hover:not(:active),
+  .sl-hub-card:hover:not(:active) .sl-hub-3d {
+    filter: none;
+    transform: none;
+  }
+  .ibtn:hover:not(:active) > span:first-child {
+    transform: none;
+  }
+}
+@keyframes nuannuanSubmenuIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.wardrobe .wtools:not([hidden]):not(.hide),
+.bk3 .bk3-pop,
+.home-reading .bsr-pop,
+.photo-pose-panel:not([hidden]):not(.hide),
+.photo-extra-panel:not([hidden]):not(.hide),
+.visit-banner .visit-details:not([hidden]),
+.ig-chat-drawer:not(.hide) {
+  animation: nuannuanSubmenuIn 0.16s var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  .wardrobe .wtools:not([hidden]):not(.hide),
+  .bk3 .bk3-pop,
+  .home-reading .bsr-pop,
+  .photo-pose-panel:not([hidden]):not(.hide),
+  .photo-extra-panel:not([hidden]):not(.hide),
+  .visit-banner .visit-details:not([hidden]),
+  .ig-chat-drawer:not(.hide) {
+    animation: none;
+  }
+}
+
+/* 触屏热区（P0：独立控件 ≥44×44）：局内 HUD 与选曲、备货、确认面板里偏小的控件。
+   选项密集的行直接加高，不用伪元素外扩，否则相邻行会互相抢点击。 */
+@media (pointer: coarse) {
+  .tailor-chip, .tailor-btn, .tailor-songcard, .fl-side-btn, .fl-side-more, .gbar.merge .msort-btn, .fish-ai-btn,
+  .cafe-style-choice, .cafe-prep-actions .btn, .tut .btn, .tut .row .btn, .ghud .pill.coin[role="button"], .gcoop-pill { min-height: 44px; }
+  .tailor-chip, .tailor-btn, .ghud .pill.coin[role="button"] { min-width: 44px; }
+  #ui#ui .fl-side .fl-side-more, #ui#ui .gbar.merge .btn.msort-btn { min-height: 44px; height: auto; }
+  .tailor-chip { padding-left: .9rem; padding-right: .9rem; border-radius: .9rem; }
+}
+
+/* 触屏通用热区下限（P0：独立控件 ≥44×44）。只在粗指针下生效，桌面鼠标版面不变。 */
+@media (pointer: coarse) {
+  #ui :is(.btn, .hs-button, .tut-choice-btn, .res-slice-pick, .modal > .mback) { min-height: 44px; }
+  #ui :is(.btn, .hs-button, .res-slice-pick) { min-width: 44px; }
+  #ui .modal > .x { min-width: 44px; min-height: 44px; }
+  #ui .modal > .mback { min-width: 44px; }
+}
+
+/* 店铺大厅与剧情引导里压扁的小按钮：触屏上恢复 ≥44px 热区 */
+@media (pointer: coarse) {
+  #ui#ui :is(.shop-lobby .btn.sm, .tut .btn, .tut .tut-choice-btn) { min-height: 44px; height: auto; }
+  #ui#ui .shop-lobby .sl-hero :is(.bonusbar, .sl-hero-acts) .btn.sm, #ui#ui .shop-lobby .bistro-camp-banner .bcb-acts .btn.sm { min-height: 44px; height: auto; }
+}
+
+/* 触屏下返回药丸加高到 44px 后，带返回键的弹窗正文再下移一点，不让药丸压到头像和标题 */
+@media (pointer: coarse) {
+  #ui .modal:has(> .mback):not(.homestead-modal) > .modal-body { padding-top: .6rem; }
+}
+@media (pointer: coarse) and (max-height: 480px) {
+  #ui .modal:not(.homestead-modal) > .mback { top: -1.6rem; }
+}
+
+/* 触屏：图鉴分类栏与筛选、剧情手账页签、日常选项、人物档案列表项与居民委托手账抽屉 */
+@media (pointer: coarse) {
+  #ui#ui :is(.bk3-cat, .bk3-fbtn, .gal-tab-btn, .dl-pick, .arch-list > button, .req :is(.req-bio-details, .req-timeline-block) > summary) { min-height: 44px; }
+  #ui .dl-pick { min-width: 44px; }
+}
+@media (pointer: coarse) {
+  #ui .bk-lnk { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  #ui .gal-stat-chip.link-chip { min-height: 44px; display: inline-flex; align-items: center; }
+}
+@media (pointer: coarse) {
+  #ui#ui .gal-arc-item { min-height: 44px; }
+}
+
+/* 触屏：面包房备货卡加高；料理屋提示条里的小按钮用透明伪元素把可点范围扩到 44px（单独一枚，旁边没有相邻按钮） */
+@media (pointer: coarse) {
+  #ui .prep-card { min-height: 44px; }
+  .kr-tip-camp-btn { min-height: 44px; margin-block: -.9rem; }
+}
+
+/* 触屏：料理屋无尽模式的订单卡加高，优先星标用透明伪元素外扩到 44px */
+@media (pointer: coarse) {
+  .bistro-ticket { min-height: 44px; }
+  .bistro-prio::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; transform: translate(-50%, -50%); }
+}
+
+/* 触屏：染坊对局顶栏图标钮 */
+@media (pointer: coarse) {
+  .dye-icon-btn { min-width: 44px; min-height: 44px; }
+}
+/* 衣橱 / 装修选单的页签与筛选胶囊：触屏热区 ≥44px（覆盖 style.css 里按固定高度写的小号版本） */
+@media (pointer: coarse) {
+  .wardrobe .wsubjects button,
+  .wardrobe .wnav .tabs button,
+  .wardrobe .wfilter-chip,
+  .wardrobe .wtools-toggle { min-height: 44px; }
+  .dtabs button { height: auto; min-height: 44px; }
+  .decor-categories button,
+  .decor-owned-toggle { height: auto; min-height: 44px; }
+}
+@media (pointer: coarse) {
+  #ui#ui .wardrobe .tabs button { min-height: 44px; }
+  .decor-categories button { min-width: 44px; }
+}
+/* 被整体缩小的操作栏（fitToScreen 写 --fit-zoom；面包房展示架/烤炉条写 --z）：
+   按钮自身加高到缩放后仍有 44px，不再登记为例外 */
+@media (pointer: coarse) {
+  #ui#ui .fl-side .fl-side-more, #ui#ui .gbar.merge .btn.msort-btn, #ui#ui .gbar.merge .fl-side-btn { min-height: calc(44px / var(--fit-zoom, 1)); }
+}
+/* 订单星标：抬到相邻订单卡之上，外扩的 44px 热区不被邻卡抢走；没有订单的空卡不需要星标 */
+@media (pointer: coarse) {
+  .bistro-prio { z-index: 5; }
+  .bistro-ticket.empty .bistro-prio { display: none; }
+}

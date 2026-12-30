@@ -28,10 +28,15 @@ def build(root=ROOT, output=None):
     for name in ('css', 'js'):
         shutil.copytree(root / name, target / name)
     for source in vendor:
-        relative = source.relative_to(root / 'node_modules/three')
-        if relative.parts[0] == 'build':
-            relative = Path('lib', *relative.parts[1:])
-        destination = target / 'vendor/three' / relative
+        rel_posix = source.relative_to(root).as_posix()
+        if rel_posix.startswith('vendor-src/trtc/'):
+            destination = target / 'vendor/trtc' / source.relative_to(root / 'vendor-src/trtc')
+        else:
+            package = source.relative_to(root).parts[1]
+            relative = source.relative_to(root / 'node_modules' / package)
+            if package == 'three' and relative.parts[0] == 'build':
+                relative = Path('lib', *relative.parts[1:])
+            destination = target / 'vendor' / ('three' if package == 'three' else 'trtc') / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
     # Preserve explicitly referenced local media as well as the usual JS/CSS.
@@ -45,6 +50,7 @@ def build(root=ROOT, output=None):
             shutil.copy2(source, destination)
     html = page.text.replace('./node_modules/three/build/three.module.js', './vendor/three/lib/three.module.js')
     html = html.replace('./node_modules/three/examples/jsm/', './vendor/three/examples/jsm/')
+    html = html.replace('./vendor-src/trtc/trtc.esm.js', './vendor/trtc/trtc.esm.js')
     if 'node_modules' in html:
         raise ValueError('Unmapped dependency URL in native HTML')
     (target / 'index.html').write_text(stamp_html(html, version, build_id, 'native'), encoding='utf-8')

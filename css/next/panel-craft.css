@@ -1,0 +1,227 @@
+/* 弹窗的布艺店招外框。颜色由 js/ui/panel-theme.js 写在 data-tone 上，正文仍由各面板自己排版。 */
+:root[data-ui="next"] #ui .modal {
+  --m-cloth: #ff9fb0; --m-cloth-2: #fff4ee; --m-edge: #e98097; --m-deep: #c9536f; --m-soft: #ffeae8; --m-ink: #74263f;
+}
+:root[data-ui="next"] #ui .modal[data-tone="butter"] {
+  --m-cloth: #ffc65c; --m-cloth-2: #fffaf0; --m-edge: #e9ab45; --m-deep: #bf7d1d; --m-soft: #fff1cb; --m-ink: #6f3f12;
+}
+:root[data-ui="next"] #ui .modal[data-tone="mint"] {
+  --m-cloth: #7fcfae; --m-cloth-2: #fbfff6; --m-edge: #5fb594; --m-deep: #35836a; --m-soft: #e2f4e6; --m-ink: #1d5345;
+}
+:root[data-ui="next"] #ui .modal[data-tone="sky"] {
+  --m-cloth: #85c8e6; --m-cloth-2: #f9fdff; --m-edge: #5fabd0; --m-deep: #34799f; --m-soft: #e2f3fb; --m-ink: #1d4d69;
+}
+:root[data-ui="next"] #ui .modal[data-tone="lav"] {
+  --m-cloth: #bfa6ee; --m-cloth-2: #fdfaff; --m-edge: #a187d8; --m-deep: #7558b0; --m-soft: #efe7fb; --m-ink: #4c3577;
+}
+:root[data-ui="next"] #ui .modal[data-tone="wood"] {
+  --m-cloth: #e0ab78; --m-cloth-2: #fff8ec; --m-edge: #c98d58; --m-deep: #96602f; --m-soft: #f8e8d3; --m-ink: #623b1c;
+}
+
+/* 外框：布边、白色包边和一圈缝线；底纸带淡格纹 */
+:root[data-ui="next"] #ui#ui#ui .veil:not(.menu-veil, .gal-veil, .tut-cine-veil) > .modal[data-tone]:not(.gal-modal) {
+  --m-check: color-mix(in srgb, var(--m-cloth) 26%, transparent);
+  border: 4px solid var(--m-edge); border-radius: 1.5rem;
+  background-color: #fffdf6;
+  background-image:
+    linear-gradient(180deg, transparent, #fffdf6 5.5rem, #fffdf6 55%, var(--m-soft)),
+    repeating-linear-gradient(90deg, var(--m-check) 0 13px, transparent 13px 26px),
+    repeating-linear-gradient(0deg, var(--m-check) 0 13px, transparent 13px 26px);
+  box-shadow: 0 5px 0 var(--m-deep), 0 16px 38px rgba(58, 31, 38, .3), inset 0 0 0 3px #fffefa, inset 0 0 0 4.5px color-mix(in srgb, var(--m-edge) 45%, transparent);
+}
+:root[data-ui="next"] #ui .veil > .modal[data-tone]:focus-visible { outline: none; }
+
+/* 顶上的贝壳边店招布 */
+:root[data-ui="next"] #ui#ui .veil:not(.menu-veil, .gal-veil, .tut-cine-veil) > .modal[data-tone]:not(.gal-modal)::before {
+  content: ""; display: block; position: absolute; z-index: 3; pointer-events: none;
+  inset: -9px -1px auto; width: auto; height: 21px; margin: 0; padding: 0; border: 0; border-radius: 12px 12px 0 0; transform: none;
+  background: linear-gradient(90deg, var(--m-cloth) 50%, var(--m-cloth-2) 0) 0 0/36px 100% round;
+  -webkit-mask: linear-gradient(#000 0 0) top/100% 12px no-repeat, radial-gradient(circle at 25% 0, #000 8.6px, transparent 9.2px) 0 11px/36px 10px round no-repeat, radial-gradient(circle at 75% 0, #000 8.6px, transparent 9.2px) 0 11px/36px 10px round no-repeat;
+  mask: linear-gradient(#000 0 0) top/100% 12px no-repeat, radial-gradient(circle at 25% 0, #000 8.6px, transparent 9.2px) 0 11px/36px 10px round no-repeat, radial-gradient(circle at 75% 0, #000 8.6px, transparent 9.2px) 0 11px/36px 10px round no-repeat;
+  filter: none; box-shadow: inset 0 3px 0 color-mix(in srgb, var(--m-edge) 60%, transparent);
+}
+
+/* 标题飘带 */
+:root[data-ui="next"] #ui#ui .veil:not(.gal-veil, .tut-cine-veil) > .modal[data-tone]:not(.gal-modal, .shop-lobby-modal) > .ribbon {
+  top: -1.05rem; z-index: 5; display: flex; align-items: center; gap: .4rem; overflow: visible;
+  min-height: 2.1rem; max-width: calc(100% - 9rem); padding: .1rem 1.15rem .1rem .3rem; white-space: nowrap;
+  border: 2.5px solid #fffefa; border-radius: 1.1rem; background: linear-gradient(180deg, color-mix(in srgb, var(--m-cloth) 62%, #fff), var(--m-cloth));
+  color: var(--m-ink); font: 400 max(14px, 1.02rem)/1.2 var(--n-display); letter-spacing: .06em; text-indent: 0; text-shadow: 0 1px 0 #ffffff8c;
+  box-shadow: 0 3px 0 var(--m-deep), 0 6px 12px rgba(58, 31, 38, .22), inset 0 2px 0 #ffffffa6;
+}
+:root[data-ui="next"] #ui .modal > .ribbon > .sign-art {
+  flex: none; width: 2.05rem; height: 2.05rem; margin: -.32rem 0; padding: .26rem; border-radius: 50%;
+  background: #fffdf6; box-shadow: 0 2px 0 var(--m-deep), inset 0 0 0 2px var(--m-soft);
+}
+:root[data-ui="next"] #ui .modal > .ribbon > .sign-art svg { display: block; width: 100%; height: 100%; }
+
+/* 关闭与返回跟着布料走 */
+:root[data-ui="next"] #ui#ui .veil:not(.gal-veil, .tut-cine-veil) > .modal[data-tone]:not(.gal-modal) > :is(.x, .mback) {
+  border: 2.5px solid #fffefa; background: linear-gradient(180deg, #fff, var(--m-soft)); color: var(--m-ink);
+  box-shadow: 0 3px 0 var(--m-edge), 0 5px 10px rgba(58, 31, 38, .16);
+}
+
+/* 场景小图：抬头横幅、空状态与选项封面 */
+.panel-art { display: block; overflow: hidden; border-radius: .8rem; line-height: 0; }
+:root[data-ui="next"] #ui .panel-art > svg { display: block; width: 100%; height: 100%; margin: 0; fill: none; stroke: none; }
+:root[data-ui="next"] #ui .panel-hero {
+  width: 100%; height: clamp(76px, 17vh, 132px); margin: 0 0 .7rem; border: 3px solid #fffefa; border-radius: 1rem;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--m-edge) 55%, transparent), 0 6px 14px rgba(58, 31, 38, .12);
+}
+:root[data-ui="next"] #ui :is(.hs-empty, .empty) > .panel-art {
+  width: min(13rem, 62%); aspect-ratio: 16/9; margin: 0 auto .35rem; border: 3px solid #fffefa;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--m-edge) 45%, transparent);
+}
+:root[data-ui="next"] #ui .hs-empty, :root[data-ui="next"] #ui .empty:has(> .panel-art) {
+  text-align: center; background: #fffefa; border: 2px dashed color-mix(in srgb, var(--m-edge) 60%, transparent); box-shadow: none;
+}
+
+/* 登录与兑换：左图右表单 */
+:root[data-ui="next"] #ui .modal:has(> .account-login) { width: min(43rem, calc(100vw - 2rem)); --modal-paper-width: 43rem; }
+:root[data-ui="next"] #ui .account-login { display: grid; grid-auto-rows: max-content; grid-template-columns: minmax(8.5rem, 34%) minmax(0, 1fr); align-items: start; column-gap: 1.1rem; }
+:root[data-ui="next"] #ui .account-login > * { grid-column: 2; content-visibility: visible; contain: none; }
+:root[data-ui="next"] #ui .account-login > .panel-hero { grid-column: 1; grid-row: 1 / span 12; align-self: start; width: 100%; height: auto; aspect-ratio: 1 / 1.05; margin: .1rem 0 .3rem; }
+:root[data-ui="next"] #ui .account-login > p { margin-top: .45rem; }
+:root[data-ui="next"] #ui .account-login :is(p.fine, .account-tip, .account-policy) { padding: 0; margin: .5rem 0 0; border: 0; background: none; box-shadow: none; }
+:root[data-ui="next"] #ui .account-login .account-input {
+  margin: .5rem 0 0; min-height: 48px; border: 2px solid color-mix(in srgb, var(--m-edge) 55%, #fff); border-radius: .9rem; background: #fff;
+  box-shadow: inset 0 3px 0 rgba(58, 31, 38, .05); font-size: max(15px, 1rem);
+}
+:root[data-ui="next"] #ui .account-login .account-actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: .6rem; margin-top: .65rem; padding: 0; border: 0; background: none; box-shadow: none; }
+
+/* 局内准备面板：与弹窗同一套店招，画在底色里以便内容滚动 */
+:root[data-ui="next"] #ui#ui :is(.tailor-songpanel, .tailor-calibpanel, .fish-prep, .bake-prep) {
+  --m-cloth: #bfa6ee; --m-cloth-2: #fdfaff; --m-edge: #a187d8; --m-deep: #7558b0; --m-soft: #efe7fb; --m-ink: #4c3577;
+  border: 4px solid var(--m-edge); border-radius: 1.4rem;
+  box-shadow: 0 5px 0 var(--m-deep), 0 16px 38px rgba(58, 31, 38, .3), inset 0 0 0 3px #fffefa;
+  background:
+    radial-gradient(circle at 50% 0, var(--m-cloth) 8.6px, transparent 9.2px) -9px 8px/36px 10px repeat-x,
+    radial-gradient(circle at 50% 0, var(--m-soft) 8.6px, transparent 9.2px) 9px 8px/36px 10px repeat-x,
+    repeating-linear-gradient(90deg, var(--m-cloth) 0 18px, var(--m-soft) 18px 36px) 0 0/100% 9px no-repeat,
+    linear-gradient(180deg, #fffdf6 55%, var(--m-soft));
+}
+:root[data-ui="next"] #ui#ui .fish-prep { width: min(92vw, 44rem); max-width: none; --m-cloth: #85c8e6; --m-edge: #5fabd0; --m-deep: #34799f; --m-soft: #e2f3fb; --m-ink: #1d4d69; }
+:root[data-ui="next"] #ui#ui .bake-prep { padding-top: 1.35rem; --m-cloth: #ffc65c; --m-edge: #e9ab45; --m-deep: #bf7d1d; --m-soft: #fff1cb; --m-ink: #6f3f12; }
+:root[data-ui="next"] #ui#ui :is(.tailor-songpanel, .tailor-calibpanel, .fish-prep) { padding-top: 1.45rem; }
+:root[data-ui="next"] #ui#ui :is(.tailor-songpanel, .tailor-calibpanel, .fish-prep) h3 { font: 400 max(16px, 1.15rem)/1.25 var(--n-display); color: var(--m-ink); }
+
+:root[data-ui="next"] #ui#ui :is(.ghud.tailor .tailor-btn.primary, .fish-prep .fish-prep-start) {
+  border: 2.5px solid #fffefa; background: linear-gradient(180deg, #ffd3cf, #ff9fb0); color: #74263f; font: 400 max(16px, 1.1rem)/1.2 var(--n-display); letter-spacing: .05em;
+  box-shadow: 0 4px 0 #cf5f78, inset 0 3px 0 #ffffff80;
+}
+:root[data-ui="next"] #ui#ui .cafe-preparation { padding: 0; border: 0; background: none; box-shadow: none; }
+
+/* 选曲：每首歌一张封面 */
+:root[data-ui="next"] #ui#ui .tailor-songpanel { width: min(94vw, 56rem); }
+:root[data-ui="next"] #ui .tailor-songpanel .tailor-songlist { grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr)); gap: .55rem; padding: 2px 2px 5px; }
+:root[data-ui="next"] #ui#ui .ghud.tailor .tailor-songcard {
+  display: grid; grid-template-rows: auto auto auto 1fr; justify-content: stretch; align-content: start; gap: .12rem; padding: 5px 5px 8px; overflow: hidden;
+  border: 2.5px solid #fffefa; border-radius: 1rem; background: #fffefa; color: var(--n-ink);
+  box-shadow: 0 3px 0 #d8c8ee, 0 0 0 1.5px #e3d7f4;
+}
+:root[data-ui="next"] #ui#ui .ghud.tailor .tailor-songcard > .panel-art { height: clamp(54px, 9.5vh, 92px); border-radius: .75rem; margin-bottom: .2rem; }
+:root[data-ui="next"] #ui .ghud.tailor .tailor-songcard > :is(b, .tailor-songmeta, em) { padding: 0 .35rem; }
+:root[data-ui="next"] #ui .ghud.tailor .tailor-songcard > .tailor-songmeta { font-size: 12px; line-height: 1.4; }
+:root[data-ui="next"] #ui .ghud.tailor .tailor-songcard:not(.active) > em { display: none; }
+:root[data-ui="next"] #ui#ui .ghud.tailor .tailor-songcard.active { background: #fff0f5; box-shadow: 0 3px 0 #cf5f88, 0 0 0 3px #f0739f; }
+:root[data-ui="next"] #ui .ghud.tailor .tailor-chip[data-tailor-fabric]::before {
+  content: ""; width: 1.15em; height: 1.15em; margin-right: .4em; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px #ffffffb0, 0 1px 2px rgba(58, 31, 38, .3);
+}
+
+/* 出钓准备：钓位和改装用场景图选 */
+:root[data-ui="next"] #ui#ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) {
+  display: grid; grid-template-columns: 7.6rem minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: .75rem; row-gap: .15rem; padding: 6px; text-align: left; overflow: hidden;
+  border: 2.5px solid #fffefa; border-radius: 1rem; background: #fffefa; color: var(--n-ink); box-shadow: 0 3px 0 #b9dcf1, 0 0 0 1.5px #cfe8f6;
+}
+:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > .panel-art { grid-row: 1 / -1; aspect-ratio: 16/9; }
+:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > b { grid-area: 2 / 2; font: 400 max(15px, 1.05rem)/1.2 var(--n-display); }
+:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > span { grid-area: 3 / 2; padding-right: 1.3rem; }
+:root[data-ui="next"] #ui#ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool).on { background: #fff0f5; box-shadow: 0 3px 0 #cf5f88, 0 0 0 3px #f0739f; }
+
+/* 咖啡屋备货：两种时段用图选 */
+:root[data-ui="next"] #ui#ui .cafe-style-choice { grid-template-columns: 7.4rem minmax(0, 1fr); column-gap: .8rem; padding: 6px; align-content: center; text-align: left; }
+:root[data-ui="next"] #ui .cafe-style-choice > .panel-art { grid-row: 1 / span 2; aspect-ratio: 16/9; }
+:root[data-ui="next"] #ui .cafe-style-choice > strong { align-self: end; font: 400 max(15px, 1.05rem)/1.2 var(--n-display); }
+:root[data-ui="next"] #ui .cafe-style-choice > span { padding-right: 1.4rem; }
+@media (max-height: 500px) {
+  :root[data-ui="next"] #ui .tailor-songpanel .tailor-songcard > .tailor-songmeta { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  :root[data-ui="next"] #ui .tailor-songpanel .tailor-songcard > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  :root[data-ui="next"] #ui .cafe-preparation .cafe-prep-actions { position: sticky; bottom: 0; z-index: 2; padding: .35rem 0 .3rem; background: linear-gradient(180deg, transparent, #fff4f1 30%); }
+  :root[data-ui="next"] #ui .tailor-songpanel .tailor-songlist { grid-template-columns: none; grid-auto-columns: 25.5%; padding: 3px 3px 5px; }
+  :root[data-ui="next"] #ui#ui .ghud.tailor .tailor-songcard > .panel-art { height: 44px; }
+  :root[data-ui="next"] #ui#ui .fish-prep { padding-top: 1.35rem; }
+  :root[data-ui="next"] #ui#ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) { grid-template-columns: 5rem minmax(0, 1fr); padding: 4px; }
+  :root[data-ui="next"] #ui#ui .cafe-style-choice { grid-template-columns: 5rem minmax(0, 1fr); padding: 4px; }
+}
+:root[data-ui="next"] #ui .cafe-preparation :is(.cafe-prep-header p, .cafe-style-choice span, .cafe-prep-label small, .cafe-recipe-choice :is(span, small, strong), .cafe-prep-note) { font-size: max(11.5px, .78rem); }
+@media (max-height: 380px) {
+  :root[data-ui="next"] #ui#ui .tailor-songpanel { padding-top: 1.2rem; gap: 4px; }
+  :root[data-ui="next"] #ui .tailor-songpanel .tailor-songcard > .tailor-songmeta { -webkit-line-clamp: 1; }
+  :root[data-ui="next"] #ui#ui .ghud.tailor .tailor-songcard > .panel-art { height: 38px; }
+}
+
+/* 卡片与次要按钮：描出布料色的边，和底纸分得开 */
+:root[data-ui="next"] #ui .modal[data-tone]:not(.gal-modal, .park-modal) :is(.bento-row-card, .rrow, .hs-care-card):not(.panel-plain) {
+  border: 1.5px solid color-mix(in srgb, var(--m-edge) 42%, #fff);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--m-edge) 26%, transparent), inset 0 0 0 2px #fffefa;
+}
+:root[data-ui="next"] #ui .modal[data-tone]:not(.gal-modal, .park-modal) .bento-row-card .bento-row-card { box-shadow: none; }
+:root[data-ui="next"] #ui .modal[data-tone]:not(.gal-modal) p.bento-stat-bar, :root[data-ui="next"] #ui .modal[data-tone]:not(.gal-modal) p.bento-row-card {
+  border: 0; border-left: 4px solid color-mix(in srgb, var(--m-edge) 60%, #fff); border-radius: .3rem .75rem .75rem .3rem; background: color-mix(in srgb, var(--m-soft) 62%, #fffefa); box-shadow: none; padding: .42rem .7rem;
+}
+:root[data-ui="next"] #ui#ui .modal[data-tone]:not(.gal-modal, :has(> .tut-mode-story)) .btn.alt:not(.on, .active, .selected, [aria-selected="true"], [aria-pressed="true"]),
+:root[data-ui="next"] #ui .modal[data-tone] .hs-button:not(.primary, .selected, .danger, .hs-nav *) {
+  border: 2px solid color-mix(in srgb, var(--m-edge) 62%, #fff); background: linear-gradient(180deg, #fff, color-mix(in srgb, var(--m-soft) 75%, #fff)); color: var(--m-ink);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--m-edge) 55%, #fff);
+}
+:root[data-ui="next"] #ui .modal[data-tone] .hs-button.primary { border: 2.5px solid #fffefa; background: linear-gradient(180deg, #ffd3cf, #ff9fb0); color: #74263f; font-size: 14px; box-shadow: 0 3px 0 #cf5f78, inset 0 2px 0 #ffffff80; }
+:root[data-ui="next"] #ui .modal[data-tone] :is(.bento-row-card, .hs-section-title, section) > :is(h3, h4), :root[data-ui="next"] #ui .modal[data-tone] .hs-section-title > h3 { color: var(--m-ink); font-size: max(15px, 1.08rem); }
+
+/* 牧场与厨房 */
+:root[data-ui="next"] #ui#ui#ui .veil.homestead-veil > .modal.homestead-modal { overflow: visible; }
+:root[data-ui="next"] #ui .modal.homestead-modal > .modal-body { border-radius: 1.2rem; }
+:root[data-ui="next"] #ui#ui .homestead-modal .hs-header { min-height: 66px; padding-top: 15px; background: none; border: 0; }
+:root[data-ui="next"] #ui .homestead-modal .hs-header h2 { font-size: max(19px, 1.45rem); color: var(--m-ink); }
+:root[data-ui="next"] #ui .homestead-modal .hs-eyebrow { color: var(--m-deep); }
+:root[data-ui="next"] #ui .homestead-modal > :is(.x, .mback) { top: 14px; }
+:root[data-ui="next"] #ui#ui .homestead-modal .hs-nav { gap: 6px; padding: 0 4px 4px; border: 0; background: none; }
+:root[data-ui="next"] #ui .homestead-modal .hs-nav .hs-button { padding: 3px 16px 3px 6px; border: 2px solid color-mix(in srgb, var(--m-edge) 45%, #fff); background: #fffefa; color: var(--m-ink); box-shadow: 0 2px 0 color-mix(in srgb, var(--m-edge) 40%, #fff); }
+:root[data-ui="next"] #ui .homestead-modal .hs-nav .hs-button.selected { border-color: #fffefa; background: linear-gradient(180deg, #a6e2c8, var(--m-cloth)); box-shadow: 0 3px 0 var(--m-deep), inset 0 2px 0 #ffffff80; }
+:root[data-ui="next"] #ui .homestead-modal .hs-nav .hs-button[data-hs-nav]::before { content: ""; width: 32px; height: 32px; margin-right: 3px; background: var(--nav-art) center/26px no-repeat #fff; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--m-soft); }
+:root[data-ui="next"] #ui .hs-nav [data-hs-nav="kitchen"] { --nav-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath d=%22M8 20h32v12a10 10 0 0 1-10 10H18A10 10 0 0 1 8 32z%22 fill=%22%23f0739f%22/%3E%3Cpath d=%22M5 16h38v7H5z%22 fill=%22%23ffb3cb%22/%3E%3Cpath d=%22M20 10h8v6h-8z%22 fill=%22%23c9536f%22/%3E%3Cpath d=%22M15 9c-2-3 2-4 0-7M33 9c-2-3 2-4 0-7%22 stroke=%22%238fc9e6%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E"); }
+:root[data-ui="next"] #ui .hs-nav [data-hs-nav="ranch"] { --nav-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath d=%22M8 18 24 6l16 12v24H8z%22 fill=%22%23e87c6a%22/%3E%3Cpath d=%22M4 20 24 5l20 15%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%224%22/%3E%3Cpath d=%22M15 25h18v17H15z%22 fill=%22%23fff6df%22/%3E%3Cpath d=%22M15 25l18 17M33 25 15 42%22 stroke=%22%23c98a52%22 stroke-width=%223%22/%3E%3C/svg%3E"); }
+:root[data-ui="next"] #ui .hs-nav [data-hs-nav="pantry"] { --nav-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Crect x=%2210%22 y=%223%22 width=%2228%22 height=%2242%22 rx=%226%22 fill=%22%237cc4ee%22/%3E%3Cpath d=%22M10 19h28%22 stroke=%22%23fff%22 stroke-width=%223%22/%3E%3Cpath d=%22M16 9v5M16 25v8%22 stroke=%22%23fff%22 stroke-width=%223.500%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M27 27l5 3-5 3-5-3z%22 fill=%22%23ffd05a%22/%3E%3C/svg%3E"); }
+:root[data-ui="next"] #ui .hs-nav [data-hs-nav="book"] { --nav-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath d=%22M4 10c8-3 15-2 20 2v30c-5-4-12-5-20-2z%22 fill=%22%23f58fb4%22/%3E%3Cpath d=%22M44 10c-8-3-15-2-20 2v30c5-4 12-5 20-2z%22 fill=%22%23ffd05a%22/%3E%3Cpath d=%22M9 18c4-1 7-1 10 1M9 26c4-1 7-1 10 1M39 18c-4-1-7-1-10 1M39 26c-4-1-7-1-10 1%22 stroke=%22%23fff%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3C/svg%3E"); }
+:root[data-ui="next"] #ui .hs-nav [data-hs-nav="tea"] { --nav-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath d=%22M9 18h26v12a11 11 0 0 1-11 11h-4A11 11 0 0 1 9 30z%22 fill=%22%2362c496%22/%3E%3Cpath d=%22M35 21h4a5 5 0 0 1 0 11h-5%22 fill=%22none%22 stroke=%22%2362c496%22 stroke-width=%224%22/%3E%3Cellipse cx=%2222%22 cy=%2218%22 rx=%2213%22 ry=%224%22 fill=%22%23c98a52%22/%3E%3Cpath d=%22M17 11c-2-3 2-4 0-7M27 11c-2-3 2-4 0-7%22 stroke=%22%23b9dcc8%22 stroke-width=%223%22 fill=%22none%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M6 43h32%22 stroke=%22%2338916a%22 stroke-width=%223.500%22 stroke-linecap=%22round%22/%3E%3C/svg%3E"); }
+:root[data-ui="next"] #ui .hs-nav [data-hs-nav="table"] { --nav-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath d=%22M6 20h36v6H6z%22 fill=%22%23c98a52%22/%3E%3Cpath d=%22M11 26l-3 17M37 26l3 17%22 stroke=%22%23a5663a%22 stroke-width=%224%22 stroke-linecap=%22round%22/%3E%3Cpath d=%22M6 20h36c-1 11-7 11-9 3-2 9-8 9-9 0-1 9-7 9-9 0-2 8-8 8-9-3z%22 fill=%22%23f58fb4%22/%3E%3Ccircle cx=%2224%22 cy=%2210%22 r=%226%22 fill=%22%23ffd05a%22/%3E%3Cpath d=%22M24 14v6%22 stroke=%22%2362c496%22 stroke-width=%223%22/%3E%3C/svg%3E"); }
+:root[data-ui="next"] #ui .hs-nav [data-hs-nav="prep"] { --nav-art: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Cpath d=%22M14 22c0-20 20-20 20 0%22 fill=%22none%22 stroke=%22%23a5663a%22 stroke-width=%224%22/%3E%3Cpath d=%22M6 21h36l-4 22H10z%22 fill=%22%23eaa35f%22/%3E%3Cpath d=%22M8 29h32M10 36h28%22 stroke=%22%23c97f3f%22 stroke-width=%223%22/%3E%3Ccircle cx=%2218%22 cy=%2217%22 r=%225%22 fill=%22%23e5536f%22/%3E%3Ccircle cx=%2229%22 cy=%2216%22 r=%225%22 fill=%22%2362c496%22/%3E%3C/svg%3E"); }
+@media (min-width: 700px) {
+  :root[data-ui="next"] #ui .hs-empty:has(> .panel-art) { display: grid; grid-template-columns: 11.5rem auto; justify-content: center; justify-items: start; align-items: center; column-gap: 1.4rem; row-gap: .35rem; padding: 14px 20px; text-align: left; }
+  :root[data-ui="next"] #ui .hs-empty > .panel-art { grid-row: 1 / span 5; width: 100%; margin: 0; }
+  :root[data-ui="next"] #ui .hs-empty > :not(.panel-art) { grid-column: 2; max-width: 26rem; }
+}
+
+/* 居民页：抬头做成名片，长段落分成一张张便笺 */
+:root[data-ui="next"] #ui .res-detail .res-bento-head .res-card-ava { width: 4.4rem; height: 4.4rem; border: 3px solid #fffefa; box-shadow: 0 3px 0 color-mix(in srgb, var(--c) 45%, #cbb), 0 5px 12px rgba(58, 31, 38, .14); }
+:root[data-ui="next"] #ui .res-detail .res-hero-title-row h2 { font-size: max(18px, 1.35rem); }
+:root[data-ui="next"] #ui .res-detail .res-nav { margin: .6rem 0; padding: .55rem; border: 2px dashed color-mix(in srgb, var(--m-edge) 50%, transparent); border-width: 2px 0; }
+
+/* 乐园局内：提示做成挂牌，胶囊加厚底 */
+:root[data-ui="next"] #ui .park-hud .park-hint { padding: .5rem 1.15rem; border: 2.5px solid #fffefa; border-radius: 1rem; background: linear-gradient(180deg, #fff8dc, #ffe9a8); color: #6f3f12; font-weight: 700; box-shadow: 0 3px 0 #e0a940, 0 8px 18px rgba(58, 31, 38, .18); }
+:root[data-ui="next"] #ui .park-hud .park-ride-top :is(.park-chip, .park-status), :root[data-ui="next"] #ui .park-hud .park-gauge-box { border: 2.5px solid #fffefa; box-shadow: 0 3px 0 #eba3bd, 0 8px 18px rgba(58, 31, 38, .16); }
+:root[data-ui="next"] #ui .account.account-login { width: 100%; max-width: none; }
+:root[data-ui="next"] #ui .homestead-modal .hs-empty { margin: 10px 12px; width: auto; }
+@media (max-height: 500px) {
+  :root[data-ui="next"] #ui .account-login > .panel-hero { grid-row: 1 / span 4; }
+  :root[data-ui="next"] #ui .account-login > p { font-size: 12px; line-height: 1.4; margin-block: .25rem 0; }
+  :root[data-ui="next"] #ui .account-login .account-actions { margin-top: .45rem; }
+}
+
+/* 结算：星星身后一圈放射光 */
+:root[data-ui="next"] #ui .result .result-summary {
+  background: radial-gradient(circle at 50% 34%, #fff7d8 0 12%, #fff3c400 58%), repeating-conic-gradient(from 6deg at 50% 34%, #ffe39a 0 12deg, #fff0bf 12deg 24deg);
+  border: 2.5px solid #fffefa; box-shadow: 0 3px 0 #e6bb58;
+}
+:root[data-ui="next"] #ui .result .stars svg.on { stroke: #fffefa; stroke-width: 1.4px; paint-order: stroke; filter: drop-shadow(0 3px 0 #d48b1c); }
+:root[data-ui="next"] #ui .result .stars svg:not(.on) { color: #e2c98c; }
+:root[data-ui="next"] #ui .result .total { border: 2.5px solid #fffefa; box-shadow: 0 3px 0 #e6bb58; }

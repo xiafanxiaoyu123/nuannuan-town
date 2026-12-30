@@ -4,12 +4,25 @@ import { DECO } from '../../data.js';
 import { S, bus, stat, save, addCoins, decorSellPrice } from '../../core/state.js';
 import { audio } from '../../core/audio.js';
 import { fx } from '../../core/fx.js';
+import { tween, ease } from '../../core/util.js';
 import { yardLevel } from '../yard-building.js';
 import { LOCAL_PLAY } from '../../core/local-play-mode.js';
 import { SWATCHABLE_IDS, SWATCH_FAMILIES } from '../../shared/home-themes.js';
 import { furnitureAt } from './dragging.js';
 
 const copy = value => JSON.parse(JSON.stringify(value));
+const settlePulse = (obj, amp = 0.09) => {
+  if (!obj) return;
+  tween({
+    dur: 0.22,
+    ease: ease.outCubic,
+    update: k => {
+      const w = Math.sin(k * Math.PI) * (1 - k) * amp;
+      obj.scale.set(1 + w * 0.55, Math.max(0.2, 1 - w), 1 + w * 0.55);
+      if (k >= 1) obj.scale.set(1, 1, 1);
+    },
+  });
+};
 
 /** @param {import('../decor.js').DecorSys} decor */
 export function focusSwatch(decor) {
@@ -22,6 +35,7 @@ export function focusSwatch(decor) {
   if (nextIdx === 0) delete rec.e.swatch;
   else rec.e.swatch = nextIdx;
   rec.obj.userData?.applyVariant?.(rec.e);
+  settlePulse(rec.obj, 0.08);
   decor.town.renderOptimizer?.invalidateDecor();
   audio.sfx('tab');
   fx.sparkle(decor.town.scene, rec.obj.position.clone().setY(0.8), 6, ['#ffd24f', SWATCH_FAMILIES[nextIdx].color]);
@@ -73,9 +87,11 @@ export function focusRotate(decor) {
   e.rot = ok ? rot : old;
   S[decor.pk].push(e);
   const nr = decor.addObj(e, false);
+  settlePulse(nr.obj, 0.09);
   audio.sfx('tab'); decor.recordEdit(before, '旋转家具', { stats: { rotated: 1 } });
   save();
   decor.setFocus(nr);
+  bus.emit('decorChanged');
 }
 
 /** @param {import('../decor.js').DecorSys} decor */
@@ -93,6 +109,7 @@ export function replaceBuildWall(decor, id) {
   if(!LOCAL_PLAY){S.decor[oldId]=(S.decor[oldId]||0)+1;if(owned)S.decor[id]--;else decor.pendingCost+=cost;}
   S[decor.pk].push(entry);
   const next=decor.addObj(entry,false),placement={id,e:copy(entry),zone:decor.cfg.key};
+  settlePulse(next.obj, 0.09);
   const edit=decor.recordEdit(before,'更换墙体',{cost,deferredCost:cost,placements:[placement]});
   bus.emit('decorPlaced',{...placement,obj:next.obj,provisional:true,editId:edit.id});
   decor.setFocus(next);audio.sfx('place');save();bus.emit('decorChanged');return true;
@@ -116,6 +133,7 @@ export function focusStore(decor, sell) {
   if (sell) {
     const v = LOCAL_PLAY ? 0 : decorSellPrice(id);
     addCoins(v, 'recycle');
+    if (decor.pendingCost > 0) decor.commitPendingCost(true);
     audio.sfx('coin');
     stat('recycled');
     fx.sparkle(decor.town.scene, pos.setY(0.8), 10, ['#ffd24f', '#ffffff']);

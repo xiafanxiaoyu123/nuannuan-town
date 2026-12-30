@@ -1,0 +1,178 @@
+/* 两岸共用一张横放的手绘纸，近景左右分区与相机投影一致。 */
+#ui:has(> .coast-veil:not(.out)) .hud { opacity: 0; pointer-events: none; }
+#ui .veil.coast-veil > .coast-modal { display: contents; }
+#ui .coast-modal > .coast-desk.modal-body {
+  --deep: #20434a;
+  --leaf: #186a68;
+  --paper: #fffbee;
+  --edge: #e8d2ac;
+  --coral: #b64738;
+  --foam: #deefde;
+  --outer: clamp(8px, 1.6dvh, 18px);
+  --gap: clamp(6px, 1dvh, 14px);
+  --rail: min(32vw, 382px);
+  --sat: env(safe-area-inset-top,0px);
+  --sab: env(safe-area-inset-bottom,0px);
+  position: absolute; inset: 0; width: 100%; height: 100%; max-height: none;
+  margin: 0; padding: 0; overflow: hidden; color: var(--deep); user-select: none;
+  font: 700 clamp(13px, 1.12vw, 17px)/1.42 var(--font-b, sans-serif);
+}
+.coast-desk :is(h2,h3,p) { margin: 0; color: inherit; text-align: inherit; line-height: 1.45; padding: 0; }
+.coast-desk button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 5px;
+  cursor: pointer; color: var(--deep); background: #fff9ea; border: 1px solid var(--edge);
+  min-height: 44px; min-width: 44px; padding: 5px clamp(8px,1vw,18px); border-radius: 15px;
+  line-height: 1.25; font: inherit; text-shadow: none; box-shadow: 0 2px #71371524;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.coast-desk button[hidden] { display: none; }
+.coast-desk button[aria-pressed=true], .coast-desk button.is-main {
+  background: var(--leaf); border-color: #125854; color: white; box-shadow: 0 2px #123d44;
+}
+.coast-desk button:disabled { cursor: default; opacity: .63; box-shadow: none; }
+.coast-desk button:active:not(:disabled) { translate: 0 1px; box-shadow: none; }
+.coast-desk button:focus-visible { outline: 3px solid #f8913c; outline-offset: -3px; }
+.coast-desk .coast-art { display: block; overflow: hidden; position: relative; }
+#ui .coast-art svg { display: block; position: absolute; width: 100%; height: 100%; inset: 0; stroke: none; }
+.coast-desk .coast-head {
+  position: absolute; z-index: 3; left: max(var(--outer),var(--sal)); right: max(var(--outer),var(--sar));
+  top: max(var(--outer),var(--sat)); display: flex; gap: var(--gap); align-items: center;
+}
+.coast-head strong, .coast-caption .coast-message {
+  background: #133d44e8; border: 1px solid #e4f2e870; box-shadow: 0 6px 22px #11353824;
+  color: white; display: inline-flex; gap: 9px; align-items: center; padding: 7px 14px; border-radius: 18px;
+}
+.coast-head strong { margin-right: auto; font-size: 1.1em; min-height: 42px; }
+.coast-head strong span { color: #ffe1a3; font-weight: 700; }
+.coast-head button { border-radius: 18px; }
+.coast-head button:last-child { color: #853e35; }
+.coast-desk .coast-rail {
+  position: absolute; z-index: 2; right: max(var(--outer),var(--sar)); top: calc(52px + max(var(--outer),var(--sat)));
+  bottom: max(var(--outer),var(--sab)); width: var(--rail); display: flex; flex-direction: column;
+  gap: var(--gap); padding: clamp(10px, 1.6vw, 24px); background: var(--paper);
+  border: 1px solid #fff; box-shadow: 0 8px 32px #12363832, inset 0 0 0 3px #f4e4bb;
+  border-radius: clamp(16px, 2vw, 26px); overflow: auto; overscroll-behavior: contain;
+}
+.coast-rail h2 { font-size: clamp(17px,1.66vw,26px); color: var(--leaf); }
+.coast-rail h3 { font-size: 1em; color: var(--coral); }
+.coast-rail .coast-row { display: flex; gap: var(--gap); align-items: center; }
+.coast-row > button { flex: 1 1 0; padding-inline: 4px; }
+.coast-rail .is-main { width: 100%; }
+.coast-rail .coast-clue { flex: 1; font-size: 1.03em; font-weight: 600; line-height: 1.65; }
+.coast-desk .coast-caption {
+  position: absolute; left: max(var(--outer),var(--sal)); right: calc(var(--rail) + max(var(--outer),var(--sar)) + 10px);
+  bottom: max(var(--outer),var(--sab)); display: flex; justify-content: space-between; align-items: end; gap: var(--gap);
+}
+.coast-caption .coast-message { min-height: 44px; max-width: 80%; padding: 6px 12px; }
+.coast-caption button { flex-shrink: 0; color: #724a1d; background: #ffe4a3; }
+
+/* 水位和航向 */
+.coast-search {
+  flex: 1; display: flex; flex-direction: column; justify-content: center; gap: .3em;
+  padding: 6px 0 9px; background: linear-gradient(90deg, var(--edge) 50%, transparent 50%) repeat-x bottom/8px 1px;
+}
+.coast-search .coast-clue { flex: none; }
+.coast-desk .coast-tides { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: var(--gap); }
+.coast-desk .coast-tides button { display: grid; padding: 7px 2px; justify-items: center; font-size: 1em; }
+.coast-tides i {
+  width: clamp(30px, 4vw, 62px); height: clamp(32px, 10dvh, 72px);
+  background: linear-gradient(0deg, #64c4c2 var(--level), #e8f3de var(--level));
+  border: 2px solid #25657471; border-radius: 10px 10px 18px 18px;
+}
+.coast-wind { display: grid; gap: var(--gap); }
+.coast-rail .coast-breeze { color: var(--leaf); text-align: center; font-size: .94em; }
+.coast-compass {
+  width: clamp(48px,8dvh,86px); aspect-ratio: 1; position: relative; display: grid; place-items: center;
+  background: #f5ebd4; border-radius: 50%; border: 2px dashed #ba8958;
+  font-size: max(12px,.95em); color: #374644;
+}
+.coast-needle { position: absolute; inset: 0; }
+.coast-needle::before, .coast-needle::after {
+  content: ""; position: absolute; width: 22%; height: 24%; left: 39%; background: #ca553b;
+  top: -8%; clip-path: polygon(50% 0,100% 100%,0 100%);
+}
+.coast-needle::after { top: 84%; rotate: 180deg; background: #307a76; }
+.coast-desk .coast-spot {
+  position: absolute; inset: 0 auto auto 0; width: clamp(64px,14dvh,112px); aspect-ratio: 1; border-radius: 50%;
+  background: transparent; border: 2px dashed #fffdf2da; box-shadow: 0 0 0 1px #133d4480, inset 0 0 0 1px #133d4480;
+}
+.coast-spot i { position: absolute; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: #ffdc77; }
+.coast-desk .coast-spot:is(.is-lit,:hover,:focus-visible) { border: 3px solid #ffe16a; box-shadow: 0 0 20px #fff28a; }
+
+/* 墨线和手绘纸 */
+.coast-paper, .coast-print, .coast-shelf {
+  position: absolute; left: max(var(--outer),var(--sal)); right: calc(var(--rail) + max(var(--outer),var(--sar)) + 10px);
+  top: calc(52px + max(var(--outer),var(--sat))); bottom: max(var(--outer),var(--sab));
+  display: grid; place-items: center; background-color: #fffaeb;
+  background-image: radial-gradient(#9865362b 1px,transparent 1px); background-size: 15px 15px;
+  border: 2px solid #fffbf2; box-shadow: 0 8px 32px #13383b42, inset 0 0 0 3px #eeddb2;
+  border-radius: 20px; overflow: hidden;
+}
+.coast-desk[data-screen="sketch"], .coast-desk[data-screen="print"], .coast-desk[data-screen="album"] {
+  background: #1a373e54;
+}
+.coast-board {
+  position: relative; width: min(98%,calc(125dvh - 122px)); aspect-ratio: 1.25; max-height: 99%;
+  touch-action: none;
+}
+.coast-lines, #ui .coast-lines svg { pointer-events: none; position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+.coast-desk .coast-dot {
+  position: absolute; width: clamp(44px, 7.6dvh, 82px); aspect-ratio: 1; border-radius: 50%;
+  transform: translate(-50%,-50%); background: transparent; padding: 0; border: 0; box-shadow: none;
+  touch-action: none;
+}
+.coast-dot i {
+  position: relative; width: 45%; height: 45%; border-radius: 50%; background: #fbf2d8;
+  border: 3px solid #447a78; box-shadow: 0 1px 0 3px #fffbee;
+}
+.coast-dot[data-brush=near] i { background: #76cdb6; width: 58%; height: 58%; }
+.coast-dot[data-brush=drawn] i { background: #1e7870; }
+.coast-dot[data-brush=here] i { background: #e96248; width: 66%; height: 66%; border-color: #ac412f; }
+.coast-dot[data-brush=here] i::after {
+  content: ""; position: absolute; inset: 17%; border-radius: 50%; border: 3px solid #fff;
+}
+.coast-dot[data-brush=hint] i { background: #ffcd52; width: 75%; height: 75%; border-color: #a25a0c; }
+.coast-dot[data-brush=hint] i::after {
+  content: ""; position: absolute; inset: 9%; background: #5b340c;
+  clip-path: polygon(50% 0,65% 32%,100% 38%,75% 62%,81% 98%,50% 81%,19% 98%,25% 62%,0 38%,35% 32%);
+}
+.coast-dot:hover i { box-shadow: 0 0 0 4px #edb7588f; }
+.coast-tools [data-coast-act=guide] { background: #fee8b2; color: #81511c; }
+
+/* 手绘册 */
+.coast-desk .coast-shelf {
+  right: max(var(--outer),var(--sar)); grid-template-rows: auto minmax(0,1fr); justify-items: stretch; align-items: stretch;
+  padding: clamp(9px,1.6dvh,22px); gap: var(--gap);
+}
+.coast-shelf nav { display: flex; justify-content: center; gap: var(--gap); }
+.coast-shelf nav button { min-width: 7em; }
+.coast-tiles { margin: 0 auto; width: min(100%,120dvh); display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-rows: repeat(2,minmax(0,1fr)); gap: var(--gap); }
+.coast-tiles .coast-tile {
+  display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto;
+  background: #fffcf2; padding: clamp(4px,.76dvh,9px); border-radius: 12px; overflow: hidden;
+}
+.coast-tile .coast-art, .coast-blank { width: 100%; height: 100%; border-radius: 8px; }
+.coast-blank { display: grid; place-items: center; color: #609084; font: 800 clamp(26px,5dvh,46px)/1 Georgia,serif; background: #e5eddf; border: 2px dashed #aac4b2; }
+.coast-tile > span:last-child { display: flex; justify-content: space-between; align-items: center; padding: 0 4px; font-size: max(12px,.9em); }
+.coast-tile b { color: var(--coral); }
+.coast-print > div {
+  display: grid; grid-template-rows: minmax(0,1fr) auto auto; gap: var(--gap);
+  width: min(90%, 79dvh); height: 92%; padding: clamp(7px,1.4dvh,18px);
+  border-radius: 6px; background: #fffefa; box-shadow: 0 5px 28px #81533934; rotate: -1deg;
+}
+.coast-imprint { display: flex; gap: 8px; color: #8f5634; align-items: center; font-size: max(12px, .9em); }
+.coast-imprint b { margin-right: auto; font-size: 1.3em; color: var(--deep); }
+.coast-print p { font-size: max(12px,.94em); font-weight: 600; }
+.coast-print-controls .coast-clue { display: flex; align-items: center; }
+.coast-desk .coast-head .coast-quality { font-size: max(12px,.9em); margin-right: 0; color: #ffe9ab; }
+
+@media (max-height: 500px) and (orientation: landscape) {
+  #ui .coast-modal > .coast-desk.modal-body { --outer: 6px; --gap: 5px; }
+  .coast-desk .coast-rail { padding: 10px; }
+  .coast-rail .coast-clue { font-size: 13px; line-height: 1.38; }
+  .coast-rail .coast-search { padding: 0 0 4px; gap: 1px; }
+  .coast-desk[data-coast=winddeck] .coast-search h3 { display: none; }
+  .coast-rail .coast-breeze { font-size: 12px; line-height: 1.25; }
+  .coast-desk .coast-head strong { font-size: 13px; padding: 6px 10px; }
+  .coast-tiles { width: min(100%,128dvh); }
+}

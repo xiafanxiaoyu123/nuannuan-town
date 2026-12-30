@@ -1,5 +1,6 @@
 // 账号工作台的查询与运营操作。所有数据访问使用调用方的同一 SQLite 连接。
 const { randomUUID } = require('node:crypto');
+const filters = require('./workbench-filters');
 
 module.exports = function createAdminWorkbench(context) {
   const { db, send, requireAdmin, readBody, limited, clientIp, recordAdminAudit, adminUserView, adminSaveSummary, serviceSettings } = context;
@@ -93,25 +94,27 @@ module.exports = function createAdminWorkbench(context) {
       || (url.pathname === '/api/admin/audit' && req.method === 'GET')
       || (url.pathname === '/api/admin/gift-templates' && req.method === 'GET')
       || (accountRoute && ((!accountRoute[2] && req.method === 'GET') || (['manage', 'revoke-sessions'].includes(accountRoute[2]) && req.method === 'POST') || (accountRoute[2] === 'entitlements' && req.method === 'PUT')))
-      || (mailRoute && ((!mailRoute[2] && req.method === 'GET') || (mailRoute[2] === 'revoke' && req.method === 'POST')))
+      || (mailRoute && ((!mailRoute[2] && ['GET', 'DELETE'].includes(req.method)) || (mailRoute[2] === 'revoke' && req.method === 'POST')))
       || (restoreRoute && req.method === 'POST');
     if (!matches) return false;
     if (!requireAdmin(req, res, headers)) return true;
 
     if (url.pathname === '/api/admin/accounts') {
-      allowedQuery(url, ['q', 'status', 'save', 'activity', 'sort', 'page', 'pageSize']);
+      allowedQuery(url, ['q', 'status', 'save', 'activity', 'sort', 'page', 'pageSize', ...filters.accountKeys]);
       const q = queryText(url), status = choice(url, 'status', ['all', 'active', 'disabled'], 'all');
       const saveFilter = choice(url, 'save', ['all', 'yes', 'no'], 'all');
-      const activity = choice(url, 'activity', ['all', '7d', 'inactive'], 'all');
-      const sort = choice(url, 'sort', ['newest', 'oldest', 'activity', 'save'], 'newest');
+      const activity = choice(url, 'activity', ['all', '1d', '7d', '30d', 'inactive', 'inactive30', 'never'], 'all');
+      const sort = choice(url, 'sort', ['newest', 'oldest', 'activity', 'save', 'username', 'coins', 'house'], 'newest');
       const { page, pageSize } = pagination(url); const now = Date.now();
       const conditions = [], params = [];
       if (q) { conditions.push('(instr(lower(u.username),lower(?))>0 OR instr(u.id,?)>0 OR instr(lower(u.note),lower(?))>0)'); params.push(q, q, q); }
       if (status !== 'all') { conditions.push('u.disabled=?'); params.push(status === 'disabled' ? 1 : 0); }
       if (saveFilter !== 'all') conditions.push(saveFilter === 'yes' ? 's.user_id IS NOT NULL' : 's.user_id IS NULL');
-      if (activity !== 'all') { conditions.push(activity === '7d' ? 'u.last_seen>=?' : '(u.last_seen IS NULL OR u.last_seen<?)'); params.push(now - 7 * 86400000); }
+      if (activity === 'never') conditions.push('u.last_seen IS NULL');
+      else if (activity !== 'all') { const inactive = activity.startsWith('inactive'); const days = activity === 'inactive' ? 7 : activity === 'inactive30' ? 30 : Number(activity.slice(0,-1)); conditions.push(inactive ? '(u.last_seen IS NULL OR u.last_seen<?)' : 'u.last_seen>=?'); params.push(now - days * 86400000); }
+      const extra = filters.accounts(url, now, serviceSettings().freeEntitlements); conditions.push(...extra.conditions); params.push(...extra.params);
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-      const order = { newest: 'u.created_at DESC,u.id DESC', oldest: 'u.created_at ASC,u.id ASC', activity: 'COALESCE(u.last_seen,0) DESC,u.created_at DESC,u.id DESC', save: 'COALESCE(s.server_updated_at,0) DESC,u.created_at DESC,u.id DESC' }[sort];
+      const order = { newest: 'u.created_at DESC,u.id DESC', oldest: 'u.created_at ASC,u.id ASC', activity: 'COALESCE(u.last_seen,0) DESC,u.created_at DESC,u.id DESC', save: 'COALESCE(s.server_updated_at,0) DESC,u.created_at DESC,u.id DESC', username:'u.username COLLATE NOCASE ASC,u.id ASC', coins:"CASE WHEN json_valid(s.payload) THEN CAST(json_extract(s.payload,'$.coins') AS INTEGER) END DESC,u.id DESC", house:"CASE WHEN json_valid(s.payload) THEN CAST(json_extract(s.payload,'$.house') AS INTEGER) END DESC,u.id DESC" }[sort];
       const total = db.prepare(`SELECT COUNT(*) AS n FROM users u LEFT JOIN saves s ON s.user_id=u.id ${where}`).get(...params).n;
       const paging = pageResult(total, page, pageSize);
       const rows = db.prepare(`SELECT u.id,u.username,u.created_at,u.disabled,u.note,u.admin_revision,u.last_seen,s.revision,s.payload,s.payload_bytes,s.checksum,s.client_updated_at,s.server_updated_at FROM users u LEFT JOIN saves s ON s.user_id=u.id ${where} ORDER BY ${order} LIMIT ? OFFSET ?`).all(...params, pageSize, (paging.page - 1) * pageSize);
@@ -143,10 +146,22 @@ module.exports = function createAdminWorkbench(context) {
             revokedAt: entry.revoked_at || null, revokeReason: entry.revoke_reason || '',
             deliveredAt: entry.created_at, readAt: entry.read_at, claimedAt: entry.claimed_at,
           }));
-        const recentAudits = db.prepare('SELECT id,action,detail,created_at,ip FROM admin_audit WHERE target_user_id=? ORDER BY created_at DESC,id DESC LIMIT 20').all(id)
+        const recentAudits = db.prepare("SELECT id,action,detail,created_at,ip FROM admin_audit WHERE target_user_id=? OR (action='mail.publish' AND instr(detail,?)>0) ORDER BY created_at DESC,id DESC LIMIT 20").all(id, `"${id}"`)
           .map((entry) => ({ id: entry.id, action: entry.action, detail: JSON.parse(entry.detail || '{}'), createdAt: entry.created_at, ip: entry.ip }));
         let data = null; if (saveRow) { try { data = JSON.parse(saveRow.payload); } catch { /* retain metadata for damaged saves */ } }
-        send(res, 200, { account: adminUserView(row, saveRow, now), sessions: sessionList.length, sessionList, giftHistory, mailDeliveries, recentAudits, save: saveRow ? { ...adminSaveSummary(saveRow), data, healthy: data !== null } : null }, headers); return true;
+        const billingOrders = db.prepare('SELECT id,out_trade_no,sku,description,amount_fen,currency,plan_days,provider,environment,channel,status,transaction_id,trade_state,created_at,updated_at,expires_at,paid_at,refunded_at,last_error FROM billing_orders WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 30').all(id)
+          .map((entry) => ({
+            id: entry.id, outTradeNo: entry.out_trade_no, sku: entry.sku, description: entry.description,
+            amountFen: entry.amount_fen, currency: entry.currency, planDays: entry.plan_days,
+            provider: entry.provider, environment: entry.environment, channel: entry.channel, status: entry.status,
+            transactionId: entry.transaction_id || '', tradeState: entry.trade_state || '',
+            createdAt: entry.created_at, updatedAt: entry.updated_at, expiresAt: entry.expires_at,
+            paidAt: entry.paid_at || null, refundedAt: entry.refunded_at || null, lastError: entry.last_error || '',
+          }));
+        const dyeRow = db.prepare('SELECT COUNT(*) AS totalRounds, COALESCE(SUM(CASE WHEN c.result_id IS NOT NULL THEN 1 ELSE 0 END), 0) AS claimedRounds, COALESCE(SUM(c.coins), 0) AS claimedCoins FROM dye_results r LEFT JOIN dye_claims c ON c.result_id=r.id WHERE r.user_id=?').get(id) || {};
+        const dyeSummary = { totalRounds: Number(dyeRow.totalRounds || 0), claimedRounds: Number(dyeRow.claimedRounds || 0), unclaimedRounds: Math.max(0, Number(dyeRow.totalRounds || 0) - Number(dyeRow.claimedRounds || 0)), claimedCoins: Number(dyeRow.claimedCoins || 0) };
+        const friendsCount = Number(db.prepare("SELECT COUNT(*) AS n FROM friendships WHERE (user_a=? OR user_b=?) AND status='accepted'").get(id, id)?.n || 0);
+        send(res, 200, { account: adminUserView(row, saveRow, now), sessions: sessionList.length, sessionList, giftHistory, mailDeliveries, recentAudits, billingOrders, dyeSummary, friendsCount, save: saveRow ? { ...adminSaveSummary(saveRow), data, healthy: data !== null } : null }, headers); return true;
       }
       write(req); const body = await readBody(req);
       if (action === 'manage') {
@@ -183,7 +198,8 @@ module.exports = function createAdminWorkbench(context) {
         send(res, 200, { ok: true, revoked, account: account(id) }, headers); return true;
       }
       fields(body, ['baseRevision', 'features', 'validUntil', 'reason']);
-      if (!Array.isArray(body.features) || body.features.length > 2 || new Set(body.features).size !== body.features.length || body.features.some((feature) => !['cloud_sync', 'auto_update'].includes(feature))) fail('features 只能包含不重复的 cloud_sync 或 auto_update；空数组表示撤销单独授权');
+      // sponsor：赞助者标识（2026-10-29），客户端据此显示赞助徽章并开放一次专属礼包领取；不附带云存档等功能
+      if (!Array.isArray(body.features) || body.features.length > 4 || new Set(body.features).size !== body.features.length || body.features.some((feature) => !['cloud_sync', 'auto_update', 'sponsor', 'portal_member'].includes(feature))) fail('features 只能包含不重复的 cloud_sync、auto_update、sponsor 或 portal_member；空数组表示撤销单独授权');
       const reason = text(body.reason, 300, '授权原因'), now = Date.now(), validUntil = body.validUntil;
       if (validUntil !== null && (!Number.isSafeInteger(validUntil) || validUntil <= now || validUntil > now + 366 * 86400000)) fail('validUntil 必须为 null 或未来一年内的毫秒时间戳');
       transaction(() => {
@@ -198,7 +214,7 @@ module.exports = function createAdminWorkbench(context) {
     }
 
     if (url.pathname === '/api/admin/mail') {
-      allowedQuery(url, ['q', 'kind', 'status', 'page', 'pageSize']);
+      allowedQuery(url, ['q', 'kind', 'status', 'page', 'pageSize', ...filters.mailKeys]);
       const q = queryText(url), kind = choice(url, 'kind', ['all', 'announcement', 'gift'], 'all'), status = choice(url, 'status', ['all', 'published', 'expired', 'revoked'], 'all');
       const { page, pageSize } = pagination(url), now = Date.now(); const conditions = [], params = [];
       if (q) { conditions.push('(instr(lower(m.title),lower(?))>0 OR instr(m.id,?)>0 OR instr(lower(m.body),lower(?))>0)'); params.push(q, q, q); }
@@ -206,10 +222,11 @@ module.exports = function createAdminWorkbench(context) {
       if (status === 'revoked') conditions.push("m.status='revoked'");
       if (status === 'published') { conditions.push("m.status='published' AND (m.expires_at IS NULL OR m.expires_at>?)"); params.push(now); }
       if (status === 'expired') { conditions.push("m.status='published' AND m.expires_at IS NOT NULL AND m.expires_at<=?"); params.push(now); }
+      const extra = filters.mail(url); conditions.push(...extra.conditions); params.push(...extra.params);
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
       const total = db.prepare(`SELECT COUNT(*) AS n FROM mail_messages m ${where}`).get(...params).n;
       const paging = pageResult(total, page, pageSize);
-      const messages = db.prepare(`${mailSelect} ${where} ORDER BY m.created_at DESC,m.id DESC LIMIT ? OFFSET ?`).all(...params, pageSize, (paging.page - 1) * pageSize).map((row) => mailView(row, now));
+      const messages = db.prepare(`${mailSelect} ${where} ORDER BY ${extra.order} LIMIT ? OFFSET ?`).all(...params, pageSize, (paging.page - 1) * pageSize).map((row) => mailView(row, now));
       const stats = {
         totalMessages: Number(db.prepare('SELECT COUNT(*) AS n FROM mail_messages').get().n),
         activeMessages: Number(db.prepare("SELECT COUNT(*) AS n FROM mail_messages WHERE status='published' AND (expires_at IS NULL OR expires_at>?)").get(now).n),
@@ -225,6 +242,16 @@ module.exports = function createAdminWorkbench(context) {
     if (mailRoute) {
       const id = decodeURIComponent(mailRoute[1]);
       if (!mailRoute[2]) {
+        if (req.method === 'DELETE') {
+          allowedQuery(url, []); write(req);
+          transaction(() => {
+            const row = mail(id);
+            db.prepare('DELETE FROM mail_deliveries WHERE message_id=?').run(id);
+            db.prepare('DELETE FROM mail_messages WHERE id=?').run(id);
+            recordAdminAudit('mail.delete', row.target_user_id, { messageId: id, title: row.title, kind: row.kind, audience: row.audience, recipients: Number(row.recipients), reads: Number(row.reads), claims: Number(row.claims) }, req);
+          });
+          send(res, 200, { ok: true, deletedId: id }, headers); return true;
+        }
         allowedQuery(url, ['page', 'pageSize', 'q', 'status']); const { page, pageSize } = pagination(url);
         const q = queryText(url), status = choice(url, 'status', ['all', 'read', 'unread', 'claimed', 'unclaimed'], 'all');
         const row = mail(id);
@@ -254,7 +281,7 @@ module.exports = function createAdminWorkbench(context) {
     }
 
     if (url.pathname === '/api/admin/audit') {
-      allowedQuery(url, ['q', 'action', 'targetUserId', 'from', 'to', 'page', 'pageSize', 'limit']);
+      allowedQuery(url, ['q', 'action', 'targetUserId', 'from', 'to', 'page', 'pageSize', 'limit', ...filters.auditKeys]);
       if (url.searchParams.has('limit') && url.searchParams.has('pageSize')) fail('limit 和 pageSize 不能同时使用');
       const fallback = integer(url.searchParams.get('limit'), 50, 1, 100, 'limit');
       const { page, pageSize } = pagination(url, 100, fallback), q = queryText(url), action = queryText(url, 'action', 100), targetUserId = queryText(url, 'targetUserId', 80);
@@ -263,13 +290,14 @@ module.exports = function createAdminWorkbench(context) {
       const conditions = [], params = [];
       if (q) { conditions.push('(instr(lower(a.action),lower(?))>0 OR instr(lower(a.detail),lower(?))>0 OR instr(COALESCE(a.target_user_id,\'\'),?)>0 OR instr(lower(COALESCE(u.username,\'\')),lower(?))>0)'); params.push(q, q, q, q); }
       if (action) { conditions.push('a.action=?'); params.push(action); }
-      if (targetUserId) { conditions.push('a.target_user_id=?'); params.push(targetUserId); }
+      if (targetUserId) { conditions.push("(a.target_user_id=? OR (a.action='mail.publish' AND instr(a.detail,?)>0))"); params.push(targetUserId, `"${targetUserId}"`); }
       if (from !== null) { conditions.push('a.created_at>=?'); params.push(from); }
       if (to !== null) { conditions.push('a.created_at<=?'); params.push(to); }
+      const extra = filters.audit(url); conditions.push(...extra.conditions); params.push(...extra.params);
       const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
       const total = db.prepare(`SELECT COUNT(*) AS n FROM admin_audit a LEFT JOIN users u ON u.id=a.target_user_id ${where}`).get(...params).n;
       const paging = pageResult(total, page, pageSize);
-      const entries = db.prepare(`SELECT a.*,u.username AS target_username FROM admin_audit a LEFT JOIN users u ON u.id=a.target_user_id ${where} ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?`).all(...params, pageSize, (paging.page - 1) * pageSize)
+      const entries = db.prepare(`SELECT a.*,u.username AS target_username FROM admin_audit a LEFT JOIN users u ON u.id=a.target_user_id ${where} ORDER BY ${extra.order} LIMIT ? OFFSET ?`).all(...params, pageSize, (paging.page - 1) * pageSize)
         .map((row) => ({ id: row.id, action: row.action, targetUserId: row.target_user_id, targetUsername: row.target_username || null, detail: JSON.parse(row.detail), createdAt: row.created_at, ip: row.ip }));
       send(res, 200, { entries, ...paging }, headers); return true;
     }

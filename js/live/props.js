@@ -1,5 +1,5 @@
 // 新系统用到的 3D 美术：订单板、宝箱、工地（三期）、面包房、节日装饰、面包
-import { THREE, cbox, box, cyl, sph, torus, group, mat, glow, textPlane } from '../core/kit.js';
+import { THREE, cbox, box, cyl, sph, torus, group, mat, glow, textPlane, mergeStatic, mergeRigidParts } from '../core/kit.js';
 import { icon } from '../core/icon-renderer.js';
 import { BREADS } from './data.js';
 
@@ -24,6 +24,7 @@ export function noticeBoard() {
   const t = text('每日订单', 72, '#ffffff', 0.26);
   t.position.set(0, 2.56, 0.27);
   g.add(t);
+  mergeStatic(g, [], { bakeColors: true });
   return g;
 }
 
@@ -42,17 +43,86 @@ export function chest(open = 0) {
   return g;
 }
 
-// 面包（mini-game 与图标共用）；done: 0 生面团 / 1 刚好 / 2 烤焦
-export function bread(id, done = 1) {
+// 面包（面包房玩法、橱窗与图标共用）。stage 是烤炉里的四档火候，俯视一眼就要分得清：
+//   raw   生面团：奶白哑光、撒着面粉点，刀口与纹路还合着，没有任何焦色；
+//   good  刚好：本色金黄、顶面更深一层并带蛋液高光，刀口裂开露出浅色内瓤，配料（芝麻、奶油卷心）齐全；
+//   over  烤过头：通体深棕、边角发黑，顶面出现裂纹，冒一缕淡烟；
+//   burnt 烤焦：近黑焦壳、裂缝里透出暗红余烬，冒两团灰烟。
+// 颜色朝另一色插值 t（0..1）
+const toward = (a, b, t) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString();
+export const BREAD_STAGES = ['raw', 'good', 'over', 'burnt'];
+const BREAD_TONE = {
+  raw: (c) => ({ body: '#f6ead6', top: '#f2e2c8', mark: '#e6d3b4', crumb: '#f6ead6' }),
+  good: (c) => ({ body: c, top: toward(c, '#9a5a24', 0.22), mark: toward(c, '#7a4520', 0.5), crumb: '#fff3dc' }),
+  over: (c) => ({ body: toward(c, '#6a4127', 0.55), top: toward(c, '#4e2f1c', 0.65), mark: '#3f2a1f', crumb: '#d9b98a' }),
+  burnt: () => ({ body: '#3d2b25', top: '#2a1d19', mark: '#1c1311', crumb: '#5a4034' }),
+};
+const SMOKE = () => mat('#6f6863', { opacity: 0.62 });
+const EMBER = () => mat('#c2462a', { emissive: '#ff5a2a', ei: 0.8 });
+const GLOSS = () => mat('#fff6dc', { opacity: 0.55, rough: 0.25 });
+const FLOUR = () => mat('#ffffff', { rough: 1 });
+
+export function bread(id, stage = 'good') {
   const b = BREADS.find((x) => x.id === id) || BREADS[0];
-  const col = done === 0 ? '#f7ecd9' : done === 2 ? '#6b4a3a' : b.color;
-  const dark = done === 2 ? '#4a332a' : '#c98e4f';
+  const st = BREAD_TONE[stage] ? stage : 'good';
+  const t = BREAD_TONE[st](b.color);
+  const cooked = st !== 'raw', ok = st === 'good';
   const g = group();
-  if (id === 'bun') { g.add(cbox(0.5, 0.34, 0.5, col, 0, 0.17, 0, { r: 0.16 })); g.add(cbox(0.2, 0.04, 0.2, done === 1 ? '#fff3e2' : col, 0, 0.35, 0, { r: 0.015 })); }
-  else if (id === 'croissant') { for (const [x, s, rz] of [[-0.24, 0.2, 0.6], [-0.1, 0.3, 0.25], [0.06, 0.34, 0], [0.22, 0.26, -0.35]]) g.add(cbox(0.2, s, 0.3, col, x, s / 2, 0, { r: 0.09, rz })); }
-  else if (id === 'toast') { g.add(cbox(0.56, 0.5, 0.34, col, 0, 0.25, 0, { r: 0.08 })); g.add(cbox(0.62, 0.16, 0.38, dark, 0, 0.5, 0, { r: 0.07 })); }
-  else if (id === 'baguette') { g.add(cbox(0.92, 0.22, 0.26, col, 0, 0.11, 0, { r: 0.1 })); for (const x of [-0.26, 0, 0.26]) g.add(cbox(0.05, 0.03, 0.22, dark, x, 0.22, 0, { ry: 0.5, ...ns })); }
-  else { g.add(cyl(0.26, 0.26, 0.5, col, 0, 0.26, 0, { seg: 16, rz: Math.PI / 2 })); g.add(cyl(0.2, 0.2, 0.02, done === 1 ? '#ffffff' : col, 0.26, 0.26, 0, { seg: 16, rz: Math.PI / 2, ...ns })); g.add(cyl(0.09, 0.09, 0.03, done === 1 ? '#f2546b' : dark, 0.27, 0.26, 0, { seg: 12, rz: Math.PI / 2, ...ns })); }
+  let topY = 0.35, span = 0.4; // 顶面高度与可撒点的半宽，给面粉/烟/余烬定位
+  if (id === 'bun') {
+    g.add(cbox(0.5, 0.3, 0.5, t.body, 0, 0.15, 0, { r: 0.15 }));
+    g.add(cbox(0.42, 0.1, 0.42, t.top, 0, 0.29, 0, { r: 0.05 }));
+    if (cooked) for (const [x, z] of [[-0.1, -0.06], [0.04, 0.1], [0.12, -0.08], [-0.04, 0.02], [0.08, 0.02], [-0.12, 0.1]]) g.add(cbox(0.035, 0.015, 0.02, ok ? '#fff7e6' : t.mark, x, 0.345, z, { r: 0.006, ry: x * 9, ...ns }));
+    span = 0.18;
+  } else if (id === 'croissant') {
+    for (const [x, s, rz] of [[-0.24, 0.2, 0.6], [-0.1, 0.3, 0.25], [0.06, 0.34, 0], [0.22, 0.26, -0.35]]) {
+      g.add(cbox(0.2, s, 0.3, t.body, x, s / 2, 0, { r: 0.09, rz }));
+      // 每节一道层次缝：生的时候是浅色压痕，烤好后是深色酥皮分层
+      g.add(cbox(0.03, s * 0.8, 0.31, t.mark, x + 0.09, s / 2, 0, { r: 0.012, rz, ...ns }));
+    }
+    topY = 0.34; span = 0.2;
+  } else if (id === 'toast') {
+    g.add(cbox(0.56, 0.46, 0.34, t.body, 0, 0.23, 0, { r: 0.08 }));
+    // 山形顶：生面团只微微鼓起，烤好后三座小山拱起
+    const rise = cooked ? 0.2 : 0.1;
+    for (const x of [-0.18, 0, 0.18]) g.add(cbox(0.22, rise, 0.36, t.top, x, 0.46 + rise / 2 - 0.02, 0, { r: Math.min(0.08, rise / 2) }));
+    topY = 0.46 + rise; span = 0.22;
+  } else if (id === 'baguette') {
+    g.add(cbox(0.92, 0.22, 0.26, t.body, 0, 0.11, 0, { r: 0.1 }));
+    for (const x of [-0.26, 0, 0.26]) {
+      if (cooked) {
+        // 刀口裂开：浅色内瓤 + 翘起的深色“耳朵”
+        g.add(cbox(0.2, 0.03, 0.08, t.crumb, x, 0.215, 0, { ry: 0.5, r: 0.012, ...ns }));
+        g.add(cbox(0.2, 0.035, 0.03, t.mark, x - 0.012, 0.235, 0.045, { ry: 0.5, r: 0.012, ...ns }));
+      } else g.add(cbox(0.18, 0.012, 0.02, t.mark, x, 0.222, 0, { ry: 0.5, ...ns }));
+    }
+    topY = 0.24; span = 0.38;
+  } else {
+    g.add(cyl(0.26, 0.26, 0.5, t.body, 0, 0.26, 0, { seg: 16, rz: Math.PI / 2 }));
+    // 卷心：生面团只有一圈浅色卷痕；烤好是奶油白 + 果酱红；烤过头奶油发黄、焦了只剩焦心
+    const cream = ok ? '#ffffff' : st === 'raw' ? '#efe0c6' : st === 'over' ? '#f0d9a6' : t.crumb;
+    const jam = ok ? '#f2546b' : st === 'raw' ? t.mark : st === 'over' ? '#a8323f' : t.mark;
+    for (const side of [1, -1]) {
+      g.add(cyl(0.2, 0.2, 0.02, cream, side * 0.26, 0.26, 0, { seg: 16, rz: Math.PI / 2, ...ns }));
+      g.add(torus(0.13, 0.018, jam, side * 0.272, 0.26, 0, { ry: Math.PI / 2, ...ns }));
+      g.add(cyl(0.06, 0.06, 0.03, jam, side * 0.27, 0.26, 0, { seg: 12, rz: Math.PI / 2, ...ns }));
+    }
+    // 卷边接缝：一道斜着的浅色奶油缝，俯视也能看出是卷起来的
+    g.add(cbox(0.46, 0.02, 0.05, cream, 0, 0.515, 0.06, { r: 0.01, ry: 0.12, ...ns }));
+    topY = 0.52; span = 0.2;
+  }
+  if (st === 'raw') {
+    // 面粉点：只有生面团有
+    for (const [x, z] of [[-0.6, -0.4], [0.3, 0.5], [0.7, -0.2], [-0.2, 0.1], [0.1, -0.6]]) g.add(sph(0.022, FLOUR(), x * span, topY + 0.005, z * 0.14, ns));
+  } else if (ok) {
+    g.add(cbox(span * 0.9, 0.012, 0.08, GLOSS(), -span * 0.15, topY + 0.004, -0.04, { r: 0.006, ry: 0.3, ...ns }));
+  } else {
+    // 过火：顶面裂纹；焦了再加余烬
+    for (const [x, ry] of [[-0.35, 0.7], [0.3, -0.5]]) g.add(cbox(span * 0.55, 0.014, 0.022, t.mark, x * span, topY + 0.006, 0.02, { ry, ...ns }));
+    if (st === 'burnt') for (const [x, z] of [[-0.25, 0.06], [0.35, -0.05]]) g.add(sph(0.03, EMBER(), x * span, topY + 0.005, z, ns));
+    const puffs = st === 'burnt' ? [[0.05, 0.14, 0.09], [-0.08, 0.3, 0.12]] : [[0.04, 0.16, 0.07]];
+    for (const [x, dy, r] of puffs) g.add(sph(r, SMOKE(), x, topY + dy, 0, ns));
+  }
   return g;
 }
 
@@ -89,6 +159,8 @@ export function shopBakery() {
   g.add(t);
   const big = bread('croissant'); big.scale.setScalar(2.2); big.position.set(0, 5.3, 1.5); big.rotation.y = 0.2; g.add(big);
   g.add(box(1.7, 0.16, 0.8, STONE, -1.9, 0.1, 2.95, { r: 0.06 }));
+  g.userData.dyn = puffs;
+  mergeRigidParts(g, { bakeColors: true });
   return g;
 }
 
@@ -124,6 +196,7 @@ export function constructionSite(phase = 0) {
     t.position.set(0, (phase ? 0.46 : 0) + 1.68, -0.53); t2.position.set(0, (phase ? 0.46 : 0) + 1.24, -0.53);
     g.add(t, t2);
   }
+  mergeStatic(g, [], { bakeColors: true });
   return g;
 }
 
@@ -139,6 +212,7 @@ export function festivalArch(kind = 'summer', label = '夏日祭') {
   t.position.set(0, 3.4, 0.17);
   g.add(t);
   for (let i = 0; i < 7; i++) { const x = -1.5 + i * 0.5; g.add(cbox(0.24, 0.3, 0.06, [a, b, c][i % 3], x, 2.85 - Math.sin((i / 6) * Math.PI) * 0.14, 0.02, { r: 0.05, rz: Math.PI / 4 })); }
+  mergeStatic(g, [], { bakeColors: true });
   return g;
 }
 export function lanternString(x0, z0, x1, z1, kind = 'summer', n = 6, y = 3.7) {
@@ -153,7 +227,9 @@ export function lanternString(x0, z0, x1, z1, kind = 'summer', n = 6, y = 3.7) {
     g.add(l);
     lamps.push(l);
   }
+  g.userData.dyn = lamps;
   g.userData.tick = (time) => lamps.forEach((l, i) => { l.rotation.z = Math.sin(time * 1.6 + i) * 0.12; });
+  mergeRigidParts(g, { bakeColors: true });
   return g;
 }
 
@@ -231,7 +307,7 @@ export function festivalDisplay(kind, label, variant=0) {
     g.add(gift(.56,.265,.38,'#eb9eb9',.46),gift(.43,.265,-.36,'#a7c8f0',.37),gift(-.56,.265,.57,'#b9dfca',.31));
     const pole=box(.07,1.92,.07,'#adc5d5',.67,.265,-.43,{r:.02});g.add(pole);const star=snowCrystal();star.position.set(.67,2.11,-.43);star.scale.setScalar(.65);g.add(star);anim.push(star);
   }
-  const sign=textPlane(label,{size:64,color:'#6a5360',height:.19});sign.position.set(0,.36,1.015);g.add(sign);g.rotation.y=variant?-.25:.18;
+  const sign=textPlane(label,{size:64,color:'#88355a',height:.19});sign.position.set(0,.36,1.015);g.add(sign);g.rotation.y=variant?-.25:.18;
   g.userData.tick=(time)=>anim.forEach((o,i)=>{o.rotation.z=Math.sin(time*1.45+i*.8)*.1;});return g;
 }
 
@@ -298,7 +374,7 @@ export function festivalScene(kind,label,variant=0){
     }
     for(const x of[-1.52,1.52]){g.add(box(.06,2.55,.06,'#a8c5d6',x,.1,-.73));at(snowCrystal(),x,2.58,-.73,.6);}
   }
-  const sign=textPlane(label,{size:64,color:'#715464',height:.23});sign.position.set(0,.3,1.72);g.add(sign);
+  const sign=textPlane(label,{size:64,color:'#88355a',height:.23});sign.position.set(0,.3,1.72);g.add(sign);
   const completed=group(0,2.98,.1);completed.name='festival-completed';completed.userData.dynamicFestival=true;
   const tag=textPlane('一起完成啦',{size:56,color:'#598568',height:.22});completed.add(tag);completed.visible=false;g.add(completed);g.userData.completed=completed;
   return g;
@@ -317,7 +393,68 @@ export function festivalTreeOrnaments(kind){
 
 // 图标
 export const chestIco = (open) => icon('live:chest' + (open ? 1 : 0), () => chest(open ? 1 : 0), { yaw: 0.5, pitch: 0.35 });
-export const breadIco = (id, done = 1) => icon('live:bread:' + id + done, () => bread(id, done), { yaw: 0.5, pitch: 0.45 });
+export const breadIco = (id, stage = 'good') => icon('live:bread:' + id + ':' + stage, () => bread(id, stage), { yaw: 0.5, pitch: 0.45 });
+// 奇妙料理屋（胡闹厨房式 3D 协作餐厅建筑：珊瑚橘红遮阳棚 + 屋顶大厨高帽与汤锅招牌 + 户外传菜窗）
+export function shopBistro() {
+  const g = group();
+  g.add(box(7.2, 0.3, 5.4, STONE_D, 0, 0, 0, { r: 0.1 }));
+  g.add(box(6.6, 3.35, 4.9, '#fff5e8', 0, 0.25, 0, { r: 0.16 }));
+  g.add(box(6.64, 0.82, 4.94, '#f5c7a9', 0, 0.25, 0, { r: 0.12 }));
+  g.add(cbox(7.2, 0.36, 5.5, '#ff7657', 0, 3.74, 0, { r: 0.14 }));
+  g.add(cbox(5.8, 0.88, 4.2, '#ff7657', 0, 4.32, 0, { r: 0.38 }));
+  g.add(cbox(3.8, 0.58, 2.8, '#ff9a62', 0, 4.96, 0, { r: 0.26 }));
+  g.children.slice(-3).forEach((roof) => { roof.userData.seasonalRoof = true; });
+  const hat = group(0, 5.22, 1.35);
+  hat.add(
+    cyl(0.62, 0.56, 0.32, '#ffffff', 0, 0.16, 0, { seg: 18 }),
+    cyl(0.58, 0.58, 0.08, '#ff7657', 0, 0.06, 0, { seg: 18 }),
+    sph(0.42, '#ffffff', 0, 0.56, 0),
+    sph(0.32, '#ffffff', -0.32, 0.48, 0.12),
+    sph(0.32, '#ffffff', 0.32, 0.48, 0.12),
+  );
+  g.add(hat);
+  g.add(box(1.36, 2.04, 0.12, '#ffffff', -2.0, 0.28, 2.42, { r: 0.06 }));
+  g.add(box(1.12, 1.88, 0.16, '#c95f49', -2.0, 0.28, 2.44, { r: 0.07 }));
+  g.add(cbox(3.5, 1.68, 0.12, '#ffffff', 1.05, 1.72, 2.42, { r: 0.07 }));
+  g.add(cbox(3.22, 1.42, 0.14, glow('#fff3c4', '#ffae52', 0.28, 2.2), 1.05, 1.72, 2.44, { r: 0.05, ...ns }));
+  g.add(box(3.6, 0.16, 0.68, WOOD, 1.05, 0.88, 2.74, { r: 0.05 }));
+  for (let i = 0; i < 9; i++) {
+    const x = -2.95 + i * 0.74;
+    const c = i % 2 ? '#ffffff' : '#ff7657';
+    g.add(cbox(0.74, 0.1, 1.22, c, x, 3.06, 3.0, { r: 0.03, rx: 0.42 }));
+    g.add(cbox(0.7, 0.26, 0.08, c, x, 2.7, 3.52, { r: 0.03 }));
+  }
+  g.add(cbox(3.6, 0.88, 0.18, '#c95f49', 0, 4.26, 2.22, { r: 0.1 }));
+  g.add(cbox(3.74, 1.02, 0.1, '#ffffff', 0, 4.26, 2.18, { r: 0.12 }));
+  const t = text('奇妙料理屋', 78, '#ffffff', 0.46);
+  t.position.set(0, 4.26, 2.33);
+  g.add(t);
+  g.add(box(1.75, 0.16, 0.82, STONE, -2.0, 0.1, 2.95, { r: 0.06 }));
+  mergeStatic(g, [], { bakeColors: true });
+  return g;
+}
+
 export const bakeryIco = () => icon('live:bakery', () => shopBakery(), { yaw: 0.55, pitch: 0.36, size: 384, zoom: 1.02 });
+export const bistroIco = () => icon('live:bistro', () => shopBistro(), { yaw: 0.55, pitch: 0.36, size: 384, zoom: 1.02 });
 export const siteIco = (phase) => icon('live:site' + phase, () => constructionSite(phase), { yaw: 0.55, pitch: 0.42, size: 320 });
 export const boardIco = () => icon('live:board', () => noticeBoard(), { yaw: 0.4, pitch: 0.25 });
+
+// 桌面料理：真实盘子与摆盘轮廓（器皿、品质、边缘与点缀都能看出来）
+const VESSEL_COLORS = { plain: '#fffaf4', wood: '#d8b98d', blue: '#e8f1f8' };
+const VESSEL_RIMS = { plain: '#f1e6d8', wood: '#b3855f', blue: '#9fc0d8' };
+export function platedDish(quality = 'normal', vessel = 'plain') {
+  const body = VESSEL_COLORS[vessel] || VESSEL_COLORS.plain;
+  const rim = VESSEL_RIMS[vessel] || VESSEL_RIMS.plain;
+  const g = group(0, 0, 0);
+  g.add(cyl(0.36, 0.3, 0.03, body, 0, 0, 0, { seg: 20, ...ns }));
+  g.add(cyl(0.33, 0.33, 0.012, rim, 0, 0.03, 0, { seg: 20, ...ns }));
+  if (quality === 'fine') {
+    g.add(cyl(0.37, 0.36, 0.016, rim, 0, 0.042, 0, { seg: 20, ...ns }));
+    g.add(cbox(0.06, 0.02, 0.06, '#7fc98a', 0.13, 0.06, 0.08, { r: 0.01, ...ns }));
+    g.add(cbox(0.06, 0.02, 0.06, '#7fc98a', -0.12, 0.06, -0.09, { r: 0.01, ...ns }));
+  }
+  g.add(sph(0.14, '#e8a15c', 0, 0.06, 0, { ...ns }));
+  if (quality !== 'normal') g.add(sph(0.07, '#f4c98a', 0.1, 0.08, -0.06, { ...ns }));
+  return g;
+}
+export const platedDishIco = (quality = 'normal', vessel = 'plain') => icon('homestead:plate:' + quality + vessel, () => platedDish(quality, vessel), { yaw: 0.5, pitch: 0.42, size: 256 });

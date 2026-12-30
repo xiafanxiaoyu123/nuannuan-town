@@ -23,7 +23,8 @@ function trackedTypes(counts) {
 }
 async function optimizerType(old, counts) {
   const { TrackedSet } = trackedTypes(counts), context = vm.createContext({ console, Set: TrackedSet });
-  const kit = new vm.SyntheticModule(['THREE'], function () { this.setExport('THREE', THREE); }, { context });
+  const { mergeStatic } = (await loadIsland(false)).kit;
+  const kit = new vm.SyntheticModule(['THREE', 'mergeStatic'], function () { this.setExport('THREE', THREE); this.setExport('mergeStatic', mergeStatic); }, { context });
   const file = path.join(old ? before : root, sourcePath);
   const mod = new vm.SourceTextModule(fs.readFileSync(file, 'utf8'), { context, identifier: file });
   await mod.link(specifier => { assert.equal(specifier, '../core/kit.js'); return kit; }); await mod.evaluate();
@@ -81,8 +82,12 @@ function capture(f) {
 async function test(label, fn) {
   const detail = await fn(); checks.push({ label, pass: true, ...(detail === undefined ? {} : { detail }) }); console.log('PASS ' + label);
 }
-async function loadIsland(old) {
+async function loadIsland(old, maps) {
   const context = vm.createContext({ console, Math, performance: { now: () => 0 } }), modules = new Map();
+  if (maps) context.Map = class extends Map {
+    constructor(...args) { super(...args); this.scans = 0; maps.push(this); }
+    values() { this.scans++; return super.values(); }
+  };
   function at(file) {
     if (modules.has(file)) return modules.get(file);
     let mod;
@@ -99,7 +104,90 @@ async function loadIsland(old) {
   mod.namespace.buildIsland(town);
   const water = town.scene.children.find(object => object.material?.uniforms === town.waterU);
   assert.ok(water, 'actual buildIsland water'); assert.equal(water.geometry.parameters.width, 900); assert.equal(water.geometry.parameters.height, 900);
-  return { town, water };
+  const occlusion = modules.get(path.join(root, 'js/world/town/occlusion.js'))?.namespace;
+  const kit = modules.get(path.join(root, 'js/core/kit.js'))?.namespace;
+  return { town, water, occlusion, kit };
+}
+async function resourceOwnership() {
+  // 只在当前 VM 内观察真实工具箱的缓存，不把测试入口挂到游戏对象。
+  const maps = [], { kit } = await loadIsland(false, maps);
+  const entry = resource => {
+    for (const cache of maps) for (const [key, item] of cache) if (item === resource) return [cache, key];
+    assert.fail('应找到工具箱资源');
+  };
+  const first = new THREE.Texture(), next = new THREE.Texture(), own = new THREE.Texture();
+  const geo = kit.rboxGeo(.28, .4, .31, .01), mat = kit.mat('#f87593', { map: first });
+  const [geos, gk] = entry(geo), [mats, mk] = entry(mat);
+  const gCopy = geo.clone(), mCopy = mat.clone(), gNew = geo.clone(), mNew = mat.clone();
+  const last = new THREE.Texture(), scene = new THREE.Scene(), released = [];
+  mCopy.bumpMap = own; mNew.map = last;
+  for (const [name, item] of Object.entries({ geo, mat, first, next, own, gCopy, mCopy, gNew, mNew, last })) {
+    item.addEventListener('dispose', () => released.push(name));
+  }
+  const release = (expected, why) => {
+    released.length = 0;
+    kit.disposeSceneResources(scene);
+    assert.deepEqual(released.sort(), expected.sort(), why);
+    scene.clear(); scene.background = scene.environment = null;
+  };
+  geos.scans = mats.scans = 0;
+  scene.add(new THREE.Mesh(geo, mat));
+  release([], '只移除共用零件不逐项扫描缓存');
+  assert.equal(geos.scans + mats.scans, 0);
+  scene.add(new THREE.Mesh(gCopy, mCopy), new THREE.Mesh(gCopy, mCopy));
+  scene.environment = own;
+  release(['gCopy', 'mCopy', 'own'], '独立克隆和独占贴图各释放一次，保留共享贴图');
+  assert.equal(mats.scans, 1, '多处贴图引用只需扫描一次');
+  mat.map = next; scene.background = first; scene.environment = next;
+  release(['first'], '缓存材质换图后，仅旧贴图失去共享引用');
+  geos.set(gk, gNew); mats.set('alias', mat); mats.set(mk, mNew);
+  scene.add(new THREE.Mesh(geo, mat), new THREE.Mesh(gNew, mNew));
+  release(['geo'], '替换缓存后，另有键仍指向的材质保留');
+  mats.delete('alias'); scene.add(new THREE.Mesh(gNew, mat)); scene.background = next;
+  release(['mat', 'next'], '最后一处共享引用失效后旧材质和贴图可释放');
+  geos.clear(); mats.delete(mk); geos.set(gk, gNew); mats.set(mk, mNew);
+  scene.add(new THREE.Mesh(gNew, mNew)); scene.environment = last;
+  release([], '清空或移除后重新入缓存的对象仍受保护');
+  geos.clear(); mats.delete(mk); scene.add(new THREE.Mesh(gNew, mNew)); scene.environment = last;
+  release(['gNew', 'mNew', 'last'], '清空和失效后的几何、材质和贴图不再滞留');
+}
+async function cameraFixture() {
+  const { occlusion, kit } = await loadIsland(false);
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), player = { root: new THREE.Group() };
+  const town = { scene, player, camera, pos: new THREE.Vector3(), zone: 'town', camMode: 'play' };
+  const material = new THREE.MeshStandardMaterial({ color: 0xcd9e89 });
+  const house = x => {
+    const group = new THREE.Group();
+    group.userData.staticScenery = true;
+    group.position.set(x, 1.5, 5);
+    group.add(new THREE.Mesh(new THREE.BoxGeometry(2, 3, 2), material));
+    scene.add(group);
+    return occlusion.registerCameraBlocker(town, group);
+  };
+  scene.add(player.root);
+  camera.position.set(0, 2, 10);
+  const near = house(0), neighbor = house(4);
+  const marker = { position: new THREE.Vector3(0, 3, 5.5) };
+  kit.mergeStaticChunks(scene, {
+    keep: [player.root],
+    onChunk: (mesh, sources) => occlusion.recordBlockerChunk(town, mesh, sources),
+  });
+  const chunk = scene.getObjectByName('static-chunk-merged');
+  assert.ok(chunk && chunk.geometry.attributes.position.count === 72, '相邻房屋实际合为同批');
+  scene.updateMatrixWorld(true);
+  const base = chunk.material, original = chunk.geometry.groups;
+  const step = (snap = false, reduced = false) => occlusion.updateCameraOcclusion(town, 1/60, snap, reduced);
+  const stats = () => occlusion.cameraOcclusionStats(town);
+  const restored = () => {
+    assert.equal(near.visible && neighbor.visible, true);
+    assert.equal(chunk.material, base);
+    assert.equal(chunk.geometry.groups, original);
+    assert.equal(chunk.geometry.drawRange.count, Infinity);
+    assert.equal(stats().materials, 0);
+    assert.equal(stats().masked, 0);
+    assert.equal(occlusion.hidesDoorMarker(town, marker), false);
+  };
+  return { town, near, neighbor, base, occlusion, marker, chunk, step, stats, restored };
 }
 async function main() {
   await test('实际批次替换、根顺序、排除资格及当前区域保持', async () => {
@@ -143,7 +231,43 @@ async function main() {
     }
     const current = await run(false); if (before) assert.deepEqual(current, await run(true)); return { states: current.length };
   });
+  await test('多零件家具按材质先并再按件实例化：外形不变，同款共用一份几何，换材质即更新，收走后释放', async () => {
+    const f = await fixture(); f.near.entries.length = 0; f.town.scene.children.length = 0;
+    const geometry = new THREE.BoxGeometry(.2, .2, .2), wood = new THREE.MeshStandardMaterial({ color: '#d2a67e' }), cloth = new THREE.MeshStandardMaterial({ color: '#ffd0de' });
+    const chair = (name, x, turn) => {
+      const record = f.rec(f.near, name, x), parts = record.obj = new THREE.Group();
+      f.town.scene.children.pop(); parts.name = name; parts.position.set(x, .05, 1); parts.rotation.y = turn; f.town.scene.add(parts);
+      for (let i = 0; i < 12; i++) { const part = new THREE.Mesh(geometry, i % 3 ? wood : cloth); part.position.set(i * .1, i * .2, -i * .05); part.rotation.z = i * .3; part.castShadow = true; parts.add(part); }
+      return parts;
+    };
+    const chairs = [chair('fine-a', 1, 0), chair('fine-b', 3, Math.PI / 2)];
+    // 顶点按世界坐标排好后逐个比较，证明合并没有挪动任何一个零件
+    const corners = (list) => list.flatMap(o => {
+      const out = [], v = new THREE.Vector3(), m = new THREE.Matrix4(), g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+      for (let k = 0; k < (o.isInstancedMesh ? o.count : 1); k++) {
+        o.isInstancedMesh ? o.getMatrixAt(k, m) : m.copy(o.matrixWorld);
+        for (let i = 0; i < g.attributes.position.count; i++) out.push(v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(m).toArray().map(n => (Math.round(n * 1e3) + 0) / 1e3).join() + o.material.uuid);
+      }
+      return out;
+    }).sort();
+    const drawn = () => { let list; f.optimizer.render(() => { list = Array.from(f.town.scene.children).filter(o => o.isInstancedMesh); }); return list; };
+    let batches = drawn();
+    assert.equal(batches.length, 2, '24 个零件只剩两种材质各画一次'); assert.ok(batches.every(b => b.count === 2 && b.castShadow));
+    assert.deepEqual(corners(batches), corners(chairs.flatMap(o => o.children)));
+    const kept = batches.map(b => b.geometry); let released = 0;
+    for (const g of kept) g.addEventListener('dispose', () => released++);
+    geometry.addEventListener('dispose', () => assert.fail('共用零件不能释放'));
+    f.optimizer.invalidateDecor(); batches = drawn();
+    assert.deepEqual(batches.map(b => b.geometry.uuid), kept.map(g => g.uuid), '重建批次沿用已合并的几何');
+    const dyed = new THREE.MeshStandardMaterial({ color: '#8fd0f5' });
+    for (const part of chairs[1].children) if (part.material === cloth) part.material = dyed;
+    f.optimizer.invalidateDecor(); batches = drawn();
+    assert.ok(batches.some(b => b.material === dyed && b.count === 1)); assert.ok(batches.some(b => b.material === cloth && b.count === 1)); assert.equal(released, 0);
+    f.near.entries.length = 0; assert.equal(drawn().length, 0); assert.equal(released, 2, '家具收走后合并几何释放');
+    return { parts: 24, draws: 2 };
+  });
   await test('显式失效重建释放旧批次，清空与dispose不释放共享几何材质', async () => {
+    await resourceOwnership();
     const f = await fixture(); capture(f); let disposed = 0, sharedDisposed = 0;
     f.records.get('chair-a').obj.geometry.addEventListener('dispose', () => sharedDisposed++);
     f.records.get('chair-a').obj.material.addEventListener('dispose', () => sharedDisposed++);
@@ -195,6 +319,81 @@ async function main() {
       return clone(out);
     }
     const current = await run(false); if (before) assert.deepEqual(current, await run(true)); return { scenarios: current.length };
+  });
+  await test('跟拍遮挡只裁合批中的目标房屋，门牌随动，切换专用视角原样还原', async () => {
+    const { town, near, neighbor, base, occlusion, marker, chunk, step, stats, restored } = await cameraFixture();
+    const ray = new THREE.Raycaster(town.camera.position.clone(), new THREE.Vector3(0,0,-1), .1, 3);
+    assert.equal(occlusion.intersectsOpaqueChunk(chunk, ray), false, '射线没伸到街区');
+    ray.far = 12;
+    assert.equal(occlusion.intersectsOpaqueChunk(chunk, ray), true, '原房屋可命中');
+    assert.equal(step(true), true);
+    assert.equal(near.visible, false);
+    assert.equal(neighbor.visible, true);
+    assert.equal(stats().masked, 1);
+    assert.equal(occlusion.hidesDoorMarker(town, marker), true);
+    assert.equal(occlusion.intersectsOpaqueChunk(chunk, ray), false, '让出的视线不再命中');
+    ray.ray.origin.x = 4;
+    assert.equal(occlusion.intersectsOpaqueChunk(chunk, ray), true, '相邻房屋不穿透');
+    const groups = chunk.geometry.groups;
+    assert.deepEqual(clone(groups.map(g => [g.start, g.count])), [[0, 36], [36, 36]]);
+    assert.equal(chunk.material[groups[0].materialIndex].visible, false);
+    assert.equal(chunk.material[groups[1].materialIndex], base);
+    const clipped = chunk.material;
+    assert.throws(() => occlusion.withUncutScene(town, () => {
+      assert.equal(chunk.material, base);
+      assert.equal(near.visible, true);
+      occlusion.withUncutScene(town, () => assert.equal(near.visible, true));
+      assert.equal(near.visible, true, '嵌套重拍保持合批可见性');
+      throw new Error('测试烘焙异常');
+    }), /测试烘焙异常/);
+    assert.equal(near.visible, false);
+    assert.equal(chunk.material, clipped, '影子烘焙不改变镜头状态');
+    const probes = stats().probes;
+    for (let i = 0; i < 60; i++) step();
+    assert.ok(stats().probes - probes <= 4, '不动时限频');
+    assert.equal(chunk.geometry.groups, groups, '驻留期间不重建批次');
+    for (const [key, value] of [['cine', () => {}], ['photoOn', true], ['camMode','decor'], ['camMode','title'], ['zone','house'], ['zone','build'], ['zone','park']]) {
+      const previous = town[key];
+      town[key] = value;
+      assert.equal(step(), false);
+      restored();
+      town[key] = previous;
+      assert.equal(step(true), true);
+    }
+    town.player.root.visible = false;
+    step(); restored();
+    return { rooms: 2, faces: chunk.geometry.attributes.position.count / 3, modes: 8 };
+  });
+  await test('跟拍遮挡过渡独立材质可反转，离开释放副本，少动效直接切换', async () => {
+    const { town, near, chunk, base, step, stats, restored } = await cameraFixture();
+    const camera = town.camera.position;
+    assert.equal(step(), true);
+    const fade = chunk.material[chunk.geometry.groups[0].materialIndex];
+    assert.notEqual(fade, base);
+    assert.ok(fade.transparent && fade.opacity < 1 && fade.opacity > 0);
+    let disposed = 0;
+    fade.addEventListener('dispose', () => disposed++);
+    for (let i = 0; i < 16; i++) step();
+    assert.equal(near.visible, false);
+    assert.equal(base.transparent, false);
+    assert.equal(base.opacity, 1);
+    camera.x = 20;
+    for (let i = 0; i < 9; i++) step();
+    assert.ok(near.visible && stats().materials > 0);
+    camera.x = 0;
+    for (let i = 0; i < 12; i++) step();
+    assert.equal(near.visible, false);
+    camera.x = 20;
+    for (let i = 0; i < 24; i++) step();
+    restored();
+    assert.equal(disposed, 1);
+    town.photoOn = true; step();
+    camera.x = 0; town.photoOn = false;
+    assert.equal(step(false, true), true);
+    assert.equal(near.visible, false);
+    assert.equal(stats().materials, 0);
+    town.photoOn = true; step(); restored();
+    return { disposed, probes: stats().probes };
   });
   await test('实际buildIsland水面：全局标记不改模型或着色器，每帧少一次Box3计算', async () => {
     const current = await loadIsland(false), old = before ? await loadIsland(true) : null;

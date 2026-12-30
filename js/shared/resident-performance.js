@@ -18,7 +18,20 @@ export const performanceThemeFor = (counts = {}) => counts.harvested || counts.w
 export function getPerformanceTheme(id) { return Object.hasOwn(THEMES, id) ? copy(THEMES[id]) : null; }
 export function createPerformanceSession(mode, theme) {
   if (!['listen', 'echo'].includes(mode) || !Object.hasOwn(THEMES, theme)) return null;
-  return { mode, theme, phase: mode, activeMs: 0, round: 0, roundMs: 0, selectedEnding: null, feedback: '' };
+  return { mode, theme, phase: mode, activeMs: 0, round: 0, roundMs: 0, patient: false, selectedEnding: null, feedback: '' };
+}
+function echoCue(state) {
+  if (state.phase !== 'echo') return '';
+  const beat = state.roundMs / THEMES[state.theme].cycleMs;
+  if (beat < PERFORMANCE_ACCEPT_LOW) return 'early';
+  return beat > PERFORMANCE_ACCEPT_HIGH ? 'late' : 'open';
+}
+function nextBeat(state, dt) {
+  const cycle = THEMES[state.theme].cycleMs;
+  // If the player just missed a phrase, let it return normally. Never rewind a late tap.
+  if (!state.patient || echoCue(state) === 'late') return (state.roundMs + dt) % cycle;
+  const middle = cycle * (PERFORMANCE_ACCEPT_LOW + PERFORMANCE_ACCEPT_HIGH) / 2;
+  return Math.min(state.roundMs + dt, Math.max(middle, state.roundMs));
 }
 export function advancePerformanceSession(state, elapsedMs, active) {
   const dt = active && Number.isFinite(elapsedMs) ? Math.max(0, Math.min(250, elapsedMs)) : 0;
@@ -27,15 +40,19 @@ export function advancePerformanceSession(state, elapsedMs, active) {
   if (state.mode === 'listen') {
     next.activeMs = Math.min(LISTEN_DURATION_MS, next.activeMs);
     if (next.activeMs >= LISTEN_DURATION_MS) next.phase = 'ready';
-  } else next.roundMs = (next.roundMs + dt) % THEMES[state.theme].cycleMs;
+  } else next.roundMs = nextBeat(state, dt);
   return next;
 }
 export function respondPerformanceSession(state, action) {
   if (!action || typeof action !== 'object') return { state, accepted: false, message: '等这句的光圈亮起来，再轻轻回应。' };
+  if (action.type === 'pace' && state.phase === 'echo' && typeof action.patient === 'boolean') {
+    const message = action.patient ? '这一遍，每句都会停下来等你。' : '这一遍，跟着光点接句。';
+    return { state: { ...state, patient: action.patient }, accepted: true, message };
+  }
   if (action.type === 'echo' && state.phase === 'echo') {
-    const progress = state.roundMs / THEMES[state.theme].cycleMs;
-    if (progress < PERFORMANCE_ACCEPT_LOW || progress > PERFORMANCE_ACCEPT_HIGH) {
-      const message = '没关系，再等这一圈；七弦会陪你重来。';
+    const cue = echoCue(state);
+    if (cue !== 'open') {
+      const message = cue === 'early' ? '稍早了一点。没关系，等「现在回应」再点。' : '刚错过了。没关系，下一圈还是这一句。';
       return { state: { ...state, feedback: message }, accepted: false, message };
     }
     const round = state.round + 1, message = round === PERFORMANCE_ROUNDS ? '三句都接住了。为今晚挑一句结尾吧。' : '七弦听到了你的回应，下一句慢慢来。';
@@ -49,7 +66,7 @@ export function respondPerformanceSession(state, action) {
 }
 export function performanceSessionView(state) {
   const theme = THEMES[state.theme];
-  return { ...state, title: theme.title, durationMs: state.mode === 'listen' ? LISTEN_DURATION_MS : null, total: PERFORMANCE_ROUNDS,
+  return { ...state, cue: echoCue(state), title: theme.title, durationMs: state.mode === 'listen' ? LISTEN_DURATION_MS : null, total: PERFORMANCE_ROUNDS,
     cycleMs: theme.cycleMs, cycleProgress: state.roundMs / theme.cycleMs, acceptLow: PERFORMANCE_ACCEPT_LOW, acceptHigh: PERFORMANCE_ACCEPT_HIGH,
     callNotes: [...(theme.notes[state.round] || [])], endings: copy(theme.endings) };
 }

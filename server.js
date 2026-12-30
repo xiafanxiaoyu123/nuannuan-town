@@ -23,6 +23,7 @@ const { handleApi } = require('./server/auth-api');
 const inside = (root, file) => file.startsWith(root + path.sep);
 const publicPath = (relative) => /^(?:js|css|assets|site|dist)\//i.test(relative)
   || /^node_modules\/three\//i.test(relative)
+  || /^vendor-src\/trtc\//i.test(relative)
   || /^[^/]+\.(?:html|mp4|apk)$/i.test(relative);
 function fail(res, status) {
   if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -33,20 +34,6 @@ http
     try {
     if (req.url.startsWith('/api/')) {
       await handleApi(req, res);
-      return;
-    }
-    // 仅在 CAPTURE=1 时启用（录宣传片用，见 tools/promo/README.md）
-    if (process.env.CAPTURE === '1' && req.method === 'POST' && req.url.startsWith('/__cap/')) {
-      const rel = decodeURIComponent(req.url.split('?')[0].slice(7)).replace(/\\/g, '/');
-      if (!rel || rel.includes('\0') || rel.split('/').some(part => !part || part === '.' || part === '..' || part.includes(':'))) return fail(res, 400);
-      const captureRoot = path.join(ROOT, '_capture'), out = path.resolve(captureRoot, rel);
-      if (!inside(captureRoot, out)) return fail(res, 403);
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      const chunks = [];
-      let bytes = 0, rejected = false;
-      req.on('data', (c) => { bytes += c.length; if (bytes > 64 * 1024 * 1024) { if (!rejected) fail(res, 413); rejected = true; chunks.length = 0; } else if (!rejected) chunks.push(c); });
-      req.on('end', () => { if (rejected) return; try { fs.writeFileSync(out, Buffer.concat(chunks)); res.writeHead(200).end('ok'); } catch { fail(res, 500); } });
-      req.on('error', () => { if (!res.writableEnded) fail(res, 400); });
       return;
     }
     if (!['GET', 'HEAD'].includes(req.method)) return fail(res, 405);

@@ -1,0 +1,98 @@
+/* 资产与升级并排。小屏先给出两项完整报价，次要去处只在各自按钮上收短说明。 */
+.home-modal {
+  --modal-paper-width: 64rem;
+  --back-header-padding: .72rem;
+  width: min(64rem, calc(100vw - 1.75rem));
+}
+.home {
+  --home-gap: clamp(6px, 1.42vh, 15px);
+  --home-rose: #9b3851;
+  --home-moss: #206a51;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--home-gap);
+  color: #53393a; text-align: left; font: 650 max(12px, .96rem)/1.34 var(--font-b);
+  font-variant-numeric: tabular-nums;
+}
+.home button { cursor: pointer; font: inherit; color: inherit; touch-action: manipulation; }
+.home button:focus-visible { outline: 3px solid #377883; outline-offset: -3px; }
+.home button:hover { filter: saturate(1.13); }
+.home-heading, .home-heading b, .home-cost, .home-cost strong { display: flex; align-items: center; }
+.home-heading { gap: .85em; padding-right: max(52px, 3.2rem); min-height: 44px; white-space: nowrap; }
+.home-modal:has(> .mback) .home-heading { padding-left: max(78px, 5.8rem); }
+.home-heading strong { font: 400 1.72em/1.14 var(--font-d); }
+.home-heading > span { color: #81514a; font-size: .96em; }
+.home-heading b, .home-cost strong { gap: .26em; color: #8d4b13; }
+.home-heading b:first-of-type { color: var(--home-rose); margin-left: auto; }
+.home svg { width: 1.36em; height: 1.36em; flex: none; }
+.home-plans { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: var(--home-gap); }
+.home .home-plan {
+  display: grid; grid-template-columns: 39% minmax(0,1fr); gap: .72em; align-items: center; text-align: left;
+  border: 1px solid #e3bb99; border-radius: 1.35em; background: radial-gradient(circle at 20% 42%, #fff9e5, transparent 45%), #fbdfcf;
+  padding: 1.1em 1.3em 1.15em .9em; box-shadow: inset 0 0 0 .24em #fff6;
+}
+.home .home-plan[data-home-plan="yard"] {
+  border-color: #b2cd9e; background: radial-gradient(circle at 20% 42%, #fffce6, transparent 45%), #e3efce;
+}
+.home-plan > img { width: 100%; height: clamp(100px, 20vh, 178px); object-fit: contain; filter: drop-shadow(0 .45em .24em #6a362925); }
+.yard-map {
+  width: 96%; aspect-ratio: 1.38; position: relative; border-radius: .88em; transform: rotate(-4deg);
+  background: repeating-linear-gradient(to right, #fff5 0 1px, transparent 1px 12%), repeating-linear-gradient(to bottom, #fff5 0 1px, transparent 1px 16%), #afd697;
+  box-shadow: 0 0 0 .24em #fff9de, 0 .32em 0 .23em #c3b38c, 0 .6em .8em #96532838;
+}
+.yard-map i { position: absolute; top: 0; left: 0; border-radius: .46em; border: 1px dashed #fff; }
+.yard-map i.on { background: #67ae8161; border: 2px solid #377c62; }
+.yard-map i.next { border: 2px dashed #a66329; background: #ffda6366; }
+.yard-map img { position: absolute; width: 52%; height: 90%; object-fit: contain; right: -3%; bottom: -4%; }
+.home-info { display: grid; gap: .35em; }
+.home-info b { font: 400 1.36em/1.26 var(--font-d); color: #53393a; }
+.home-info small { color: #75564a; font-size: max(12px, .9em); }
+.home-cost {
+  margin-top: .36em; background: #fffef5; border-radius: 1.65em; padding: .34em .4em .34em .82em;
+  justify-content: space-between; gap: .4em; box-shadow: 0 2px #76463229; white-space: nowrap;
+}
+.home-cost span {
+  border-radius: 1.42em; background: var(--home-moss); color: white;
+  padding: .38em .94em; font-weight: 850;
+}
+.home-cost[data-short="true"] span { background: #f9e5e0; color: var(--home-rose); }
+.home-max { color: var(--home-moss); }
+.home .grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--home-gap);
+  min-width: 0; padding-bottom: .22rem;
+}
+.home .bigcard {
+  display: grid; grid-template-rows: auto auto 1fr; place-items: center;
+  padding: .7em .38em; gap: .31em; border: 1px solid #ecd7c6;
+  background: #fff8eb; box-shadow: 0 2px 0 #ebd7c6; text-align: center; border-radius: 1.1em;
+}
+.home .bigcard[data-home-album], .home .bigcard[data-home-wardrobe], .home .bigcard[data-dye-cloth-entry] {
+  background: #fce9e7; border-color: #edcccb; box-shadow: 0 2px #e5c2c4;
+}
+.home .bigcard[data-home-go-farm], .home .bigcard[data-homestead-kitchen-entry], .home .bigcard[data-home-decor-studio] {
+  background: #edf5df; border-color: #d1dfc6; box-shadow: 0 2px #c8d8bb;
+}
+.home .bigcard[data-build-island-entry], .home .bigcard[data-seaside-park-entry] {
+  background: #e4f4f5; border-color: #c0dce2; box-shadow: 0 2px #bfd7de;
+}
+.home .bigcard > img { width: 100%; height: clamp(55px, 9.5vh, 84px); object-fit: contain; }
+.home .bigcard b { font: 800 max(12px, 1.05em)/1.32 var(--font-b); color: #583c3a; }
+.home .bigcard p { margin: 0; min-height: 0; align-self: start; font-size: max(12px,.84em); color: #77564c; }
+.home .bigcard.has { border-color: #c77848; }
+@media (max-height: 590px) and (orientation: landscape) {
+  .home { font-size: clamp(12px, 1.84vw, 15px); }
+  .home-heading { min-height: 38px; }
+  .home-heading strong { font-size: 1.47em; }
+  .home .home-plan { grid-template-columns: 30% minmax(0,1fr); padding: .58em .82em .66em .65em; gap: .65em; }
+  .home-plan > img { height: 6.9em; }
+  .home-info { gap: .16em; }
+  .home-info b { font-size: 1.2em; }
+  .home-cost { padding: .19em .24em .19em .54em; margin-top: .08em; }
+  .home-cost span { padding: .25em .62em; }
+  .home .bigcard { grid-template-rows: auto auto; padding: .3em .16em .4em; gap: .09em; border-radius: .85em; }
+  .home .bigcard > img { height: clamp(30px, 9.5vh, 50px); }
+  .home .bigcard b { font-size: 1em; }
+  .home .bigcard p { display: none; }
+}
+@media (max-width: 740px) and (orientation: landscape) {
+  .home-heading { gap: .54em; }
+  .home-modal:has(> .mback) .home-heading > span { display: none; }
+}

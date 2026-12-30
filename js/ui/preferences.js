@@ -1,149 +1,231 @@
+// 操作与显示、画面与性能。偏好直接读写现有设置，预览读取 HUD 已应用的实际值。
 import { S, save, bus } from '../core/state.js';
 import { h } from '../core/util.js';
 import { app } from '../core/app.js';
-import { controls, CONTROL_RANGES } from '../core/preferences.js';
+import { feel } from '../core/kernel.js';
+import { controls, CONTROL_RANGES, noticeSeconds, privateAlerts, changePrivateAlerts } from '../core/preferences.js';
 import { performanceLog } from '../core/performance-log.js';
-import { normalizeGraphicsSettings, effectiveFpsLimit } from '../core/graphics-settings.js';
+import { frameSceneName } from '../shared/frame-samples.js';
 import { isMobileDevice } from '../core/orient.js';
 import { diagnosticsPanel } from '../devtools/panel.js';
+import { click, navigateButtonGrid } from './components/actions.js';
+import { preferenceChoice, preferenceRange, preferenceDefaults } from './components/preferences-fields.js';
+import { graphicChoice, renderTelemetry } from './components/preferences-graphics.js';
 
-// 保留按钮节点与触摸焦点；避免按下后重建整组选项，读屏和键盘也可识别当前选择。
-function optionGroup(title, options, read, change, attr) {
-  const seg = h('div', { class: 'seg graphics-options' });
-  const buttons = options.map(([id, label]) => h('button', {
-    type: 'button', [attr]: String(id),
-    onclick: () => { change(id); render(); },
-  }, label));
-  const render = () => buttons.forEach((button, i) => {
-    const selected = read() === options[i][0];
-    button.classList.toggle('on', selected); button.setAttribute('aria-pressed', String(selected));
-  });
-  seg.append(...buttons); render();
-  return { row: h('fieldset', { class: 'preference-group' }, h('legend', {}, title), seg), render };
-}
+const pixels = v => v + ' px', percent = v => Math.round(v * 100) + '%';
+const fields = [
+  ['joySize', '摇杆大小', pixels], ['joyEdge', '距侧边', pixels], ['joyBottom', '距底边', pixels],
+  ['cameraSensitivity', '镜头灵敏度', v => v.toFixed(1) + '×'],
+  ['textScale', '阅读字号', percent], ['buttonScale', '按钮大小', percent],
+];
 
-export function controlsPanel(ui) {
-  const body = h('div', { class: 'settings controls-settings' }, h('h2', {}, '操作与显示'), h('p', { class: 'fine' }, '拖动滑条或轻点轨道即可调整，数值会同步变化并自动保存。摇杆在触屏操作时出现，互动按钮会移到另一侧。'));
-  const refresh = () => { ui.applyControls(); bus.emit('controlsChanged'); save(); };
-  const side = optionGroup('操作习惯', [['left', '左手移动'], ['right', '右手移动']], () => controls().moveSide,
-    id => { S.settings.moveSide = id; refresh(); }, 'data-move-side');
-  body.append(side.row);
-  const fields = [
-    ['joySize', '摇杆大小', v => v + ' px'], ['joyEdge', '距侧边', v => v + ' px'],
-    ['joyBottom', '距底边', v => v + ' px'], ['cameraSensitivity', '镜头灵敏度', v => v.toFixed(1) + '×'],
-    ['textScale', '阅读字号', v => Math.round(v * 100) + '%'], ['buttonScale', '按钮大小', v => Math.round(v * 100) + '%'],
-  ];
-  const resetRanges = [];
-  for (const [key, label, format] of fields) {
-    const [min, max, step] = CONTROL_RANGES[key];
-    const output = h('output', {}, format(controls()[key]));
-    const updateValue = () => {
-      const value = controls()[key];
-      range.value = value; output.textContent = format(value);
-      range.setAttribute('aria-valuetext', format(value));
-      range.style.setProperty('--range-fill', ((value - min) / (max - min) * 100) + '%');
-    };
-    const range = h('input', { type: 'range', id: 'control-' + key, min, max, step, value: controls()[key], 'aria-label': label, 'data-control': key,
-      oninput: e => { S.settings[key] = Number(e.target.value); updateValue(); refresh(); },
-      onchange: () => { updateValue(); refresh(); } });
-    // 轨道保持原生键盘行为；触屏只在滑条自身接管横拖，旁边空白仍可纵向滚动。
-    let drag = null;
-    const setPointerValue = e => {
-      const ratio = Math.max(0, Math.min(1, (e.clientX - drag.left) / drag.width));
-      range.value = String(Number((min + Math.round(ratio * (max - min) / step) * step).toFixed(4)));
-      range.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    range.addEventListener('pointerdown', e => {
-      if (e.button !== 0 || drag) return;
-      const box = range.getBoundingClientRect(), inset = Math.min(14, box.width / 4);
-      drag = { id: e.pointerId, left: box.left + inset, width: Math.max(1, box.width - inset * 2) };
-      range.setPointerCapture(e.pointerId); range.focus({ preventScroll: true });
-      setPointerValue(e); e.preventDefault();
-    });
-    range.addEventListener('pointermove', e => { if (drag?.id === e.pointerId) setPointerValue(e); });
-    const endDrag = e => {
-      if (drag?.id !== e.pointerId) return;
-      drag = null; if (range.hasPointerCapture(e.pointerId)) range.releasePointerCapture(e.pointerId);
-      range.dispatchEvent(new Event('change', { bubbles: true }));
-    };
-    range.addEventListener('pointerup', endDrag); range.addEventListener('pointercancel', endDrag); range.addEventListener('lostpointercapture', endDrag);
-    updateValue(); resetRanges.push(updateValue);
-    body.append(h('div', { class: 'preference-control' }, h('div', { class: 'preference-heading' }, h('label', { for: range.id }, label), output),
-      h('div', { class: 'preference-range' }, range), h('div', { class: 'preference-limits', 'aria-hidden': 'true' }, h('span', {}, format(min)), h('span', {}, format(max)))));
+function controlsPreview(ui) {
+  const frame = h('div', { class: 'pref-screen', 'aria-hidden': 'true' },
+    h('div', { class: 'pref-controller' }), h('span', { class: 'pref-action' }, '互动'));
+  const dimensions = h('p', { class: 'fine', 'data-control-actual': '' });
+  const instruction = h('small');
+  const card = h('section', { class: 'prefs-preview' }, frame, dimensions, instruction);
+  function render() {
+    const c = controls(), style = ui.root.style;
+    const px = (key, fallback) => parseFloat(style.getPropertyValue('--joy-' + key)) || fallback;
+    const size = px('size', c.joySize), edge = px('edge', c.joyEdge), bottom = px('bottom', c.joyBottom);
+    frame.dataset.side = c.moveSide;
+    frame.style.aspectRatio = innerWidth + ' / ' + innerHeight;
+    frame.style.setProperty('--pad-size', size / innerWidth * 100 + '%');
+    frame.style.setProperty('--pad-edge', edge / innerWidth * 100 + '%');
+    frame.style.setProperty('--pad-bottom', bottom / innerHeight * 100 + '%');
+    const clipped = size < c.joySize || edge < c.joyEdge || bottom < c.joyBottom;
+    dimensions.textContent = (clipped ? '已适配屏幕' : '实际尺寸') + ' · ' + Math.round(size) + ' px'
+      + ' · 侧 ' + Math.round(edge) + ' · 底 ' + Math.round(bottom);
+    instruction.textContent = c.moveSide === 'free' ? '在左侧空白处按下，摇杆会移到指尖。'
+      : (c.moveSide === 'right' ? '右手移动，左手互动。' : '左手移动，右手互动。') + '触屏时显示摇杆。';
   }
-  body.append(h('p', { class: 'fine' }, '摇杆尺寸和边距会按当前屏幕自动避让，防止挡住另一侧按钮。横屏下会随窗口大小重新适配。'),
-    h('button', { class: 'btn alt sm', 'data-reset-controls': '', style: { marginTop: '1.4rem' }, onclick: () => {
-    for (const key of ['moveSide', ...fields.map(f => f[0])]) delete S.settings[key];
-    refresh(); side.render(); resetRanges.forEach(render => render()); ui.toast('操作与显示已恢复默认');
-  } }, '恢复默认操作'));
-  return ui.modal(body, { ribbon: '按你的习惯', cls: 'live-modal preferences-modal' });
+  return { card, render };
 }
 
-export function performancePanel(ui) {
-  const mobileDevice = isMobileDevice();
-  let modal;
-  const body = h('div', { class: 'settings performance-settings' }, h('h2', {}, '画面与性能'));
-  const current = h('p', { class: 'graphics-current res-note', 'data-graphics-current': '', 'aria-live': 'polite' });
-  const aaNames = { off: '关闭', native: '系统抗锯齿', fxaa: 'FXAA', msaa2: '2× MSAA', msaa4: '4× MSAA' };
-  const renderCurrent = () => {
-    const fpsText = app.fpsCap === 0 ? '无限制（跟随屏幕刷新）' : app.fpsCap + ' 帧';
-    const liveFps = Number.isFinite(app.fpsAvg) && app.fpsAvg > 0 ? Math.round(app.fpsAvg) : '—';
-    current.textContent = `当前实时帧率：${liveFps} FPS · 渲染：${app.width && app.height ? Math.round(app.width * app.pixelRatio) + ' × ' + Math.round(app.height * app.pixelRatio) : '准备中'} 像素 · ${aaNames[app.aa?.mode] || '自动'}${app.aa?.fallback ? '（设备限制，已自动降级）' : ''}。帧率上限 ${fpsText}，${app.perf?.dynFps ? '小镇静止或打开菜单时仍降到 30 帧。' : '实际帧率取决于设备和当前画面。'}${app.autoNoShadow ? '掉帧保护已临时关闭阴影。' : ''}`;
-  };
-  const select = (key, title, options, attr) => {
-    const group = optionGroup(title, options, () => key === 'fpsLimit' ? effectiveFpsLimit(S.settings, mobileDevice) : normalizeGraphicsSettings(S.settings)[key],
-      id => { S.settings[key] = id; save(); if (key !== 'showFps') app.applyQuality(); ui?.syncFpsVisibility?.(); renderCurrent(); }, attr);
-    graphicsGroups.push(group); body.append(group.row);
-  };
-  const graphicsGroups = [];
-  const fpsOptions = [['auto', '自动'], [30, '30'], [60, '60'], [90, '90'], [120, '120']];
-  if (!mobileDevice) fpsOptions.push(['unlimited', '无限制']);
-  select('fpsLimit', '帧率上限', fpsOptions, 'data-fps-limit');
-  body.append(h('p', { class: 'fine graphics-hint' }, '默认自动：均衡 / 精致上限 60 帧，省电上限 30 帧。90 / 120 帧需手动选择，并需要高刷新率屏幕与系统支持；设置上限不保证达到该帧率。' + (!mobileDevice ? '电脑“无限制”取消游戏内限帧，仍跟随屏幕刷新和系统垂直同步。' : '') + '高帧率可能增加耗电和发热。'));
-  select('showFps', '实时帧率显示', [[true, '显示'], [false, '隐藏']], 'data-show-fps');
-  body.append(h('p', { class: 'fine graphics-hint' }, '开启后在左上角状态栏常驻显示实时帧率（FPS）与流畅度色标，也可按快捷键 F3 快速切换。'));
-  select('renderScale', '渲染清晰度', [[0.75, '75%'], [1, '100%'], [1.25, '125%'], [1.5, '150%']], 'data-render-scale');
-  body.append(h('p', { class: 'fine graphics-hint' }, '100% 沿用当前画质的默认分辨率。更高档位让 3D 画面更清晰，也增加绘制像素；不改变文字大小。'));
-  select('antiAlias', '抗锯齿', [['auto', '自动'], ['off', '关闭'], ['fxaa', 'FXAA'], ['msaa2', '2×'], ['msaa4', '4×']], 'data-anti-alias');
-  body.append(h('p', { class: 'fine graphics-hint' }, '自动保留手机默认关闭、电脑按画质选择。FXAA 较轻量，边缘可能略柔；2× / 4× MSAA 更耗显存与性能，不支持时自动降低采样或改用 FXAA。'));
-  select('adaptiveQuality', '掉帧保护', [[true, '开启'], [false, '关闭']], 'data-adaptive-quality');
-  body.append(h('p', { class: 'fine graphics-hint' }, '开启后，持续掉帧会临时降低清晰度或阴影；仅自动帧率模式可继续降低帧率上限。关闭后保留所选画面设置，不改变游戏计时。'), current);
-  body.append(h('button', { class: 'btn alt sm', 'data-reset-graphics': '', onclick: () => {
-    for (const key of ['fpsLimit', 'showFps', 'renderScale', 'antiAlias', 'adaptiveQuality']) delete S.settings[key];
-    save(); app.applyQuality(); ui?.syncFpsVisibility?.(); graphicsGroups.forEach(group => group.render()); renderCurrent(); ui.toast('画面选项已恢复默认');
-  } }, '恢复默认画面选项'));
-  const status = h('p', { class: 'res-note', 'aria-live': 'polite' }), actions = h('div', { class: 'row', style: { flexWrap: 'wrap' } });
-  const reportText = h('textarea', { readOnly: true, 'aria-label': '性能记录文本', 'data-performance-text': '',
-    style: { display: 'none', width: '100%', height: '10rem', marginTop: '1rem', resize: 'vertical', fontSize: '.8rem' } });
-  const render = () => {
-    renderCurrent();
-    const r = performanceLog.active, report = performanceLog.last;
-    status.textContent = r ? `正在记录：${Math.floor(r.visibleSeconds)} 秒有效画面，${r.samples.length} 组样本。关闭面板后正常走动、装修或打工即可。`
-      : report ? `上次记录：${report.visibleSeconds} 秒有效画面，平均 ${report.summary.averageFps} 帧/秒；可导出给开发者检查。` : '可在实际手机上记录 1 或 5 分钟，观察帧率、分辨率与资源变化。数据只留在当前页面，导出文件后可分享。';
-    if (actions.dataset.active === String(!!r)) return;
-    actions.dataset.active = String(!!r); actions.replaceChildren();
-    if (r) actions.append(h('button', { class: 'btn sm', onclick: () => { performanceLog.stop(); render(); } }, '结束记录'));
-    else for (const seconds of [60, 300]) actions.append(h('button', { class: 'btn sm', 'data-record-seconds': seconds, onclick: () => {
-      performanceLog.start(seconds); performanceLog.engine = app; render(); ui.toast('性能记录已开始，可以关闭面板继续玩');
-    } }, `记录 ${seconds / 60} 分钟`));
-    const download = h('button', { class: 'btn alt sm', disabled: !report, 'data-export-performance': '', onclick: () => {
-      if (!performanceLog.last) return;
-      const url = URL.createObjectURL(new Blob([JSON.stringify(performanceLog.last, null, 2)], { type: 'application/json' }));
-      const link = h('a', { href: url, download: '暖暖小镇-性能记录-' + Date.now() + '.json' }); document.body.append(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } }, '导出性能记录');
-    actions.append(download);
-    actions.append(h('button', { class: 'btn alt sm', disabled: !report, 'data-show-performance': '', onclick: () => {
-      reportText.value = JSON.stringify(performanceLog.last, null, 2); reportText.style.display = 'block'; reportText.focus(); reportText.select();
-    } }, '显示记录文本'));
-  };
-  body.append(h('h3', {}, '本机运行记录'), status, actions, reportText, h('p', { class: 'fine' }, '记录不会读取照片、存档内容或其他应用，也不会上传。后台停留不计入帧率，报告不测量手机温度。下载不便时，可显示记录文本并自行复制。'));
-  body.append(h('h3', { style: { marginTop: '1.25rem' } }, '排查运行问题'),
-    h('p', { class: 'fine' }, '只读查看场景、帧阶段耗时、保存与同步状态，记录问题出现的时刻并导出脱敏报告。'),
-    h('button', { class: 'btn alt sm', type: 'button', 'data-settings-open': 'diagnostics', style: { marginTop: '.7rem' }, onclick: () => {
-      modal.close(true); diagnosticsPanel(ui);
-    } }, '运行诊断（只读）'));
-  render(); const timer = setInterval(render, 1000);
-  modal = ui.modal(body, { ribbon: '运行更舒服', cls: 'live-modal preferences-modal', onClose: () => clearInterval(timer) });
+function preferencesOptions(ui, opts) {
+  if (opts.onBack || !ui._pendingModalBack) return opts;
+  const back = ui._pendingModalBack;
+  ui._pendingModalBack = null;
+  return { ...opts, ...back };
+}
+
+export function controlsPanel(ui, opts = {}) {
+  opts = preferencesOptions(ui, opts);
+  const preview = controlsPreview(ui);
+  function refresh() {
+    ui.applyControls();
+    bus.emit('controlsChanged');
+    save();
+    preview.render();
+  }
+  function apply(key, value) {
+    reset.forget();
+    S.settings[key] = value;
+    refresh();
+  }
+  const side = preferenceChoice('操作习惯', [['left', '左手移动'], ['right', '右手移动'], ['free', '自由位置']],
+    () => controls().moveSide, id => apply('moveSide', id), 'data-move-side');
+  const haptics = preferenceChoice('按键震动', [['on', '开'], ['off', '关']],
+    () => S.settings.haptics === false ? 'off' : 'on', id => apply('haptics', id === 'on'), 'data-haptics');
+  const notices = preferenceChoice('提示停留', [[0, '默认'], [5, '5 秒'], [10, '10 秒']],
+    noticeSeconds, value => apply('noticeSeconds', value), 'data-notice-seconds',
+    '延长短提示的阅读时间，不改变游戏计时。');
+  const privacy = preferenceChoice('私聊提醒 · 本机', [['preview', '预览'], ['hidden', '隐藏'], ['silent', '静默']],
+    privateAlerts, value => {
+      reset.forget();
+      const saved = changePrivateAlerts(value);
+      ui.refreshPrivateAlerts?.();
+      if (!saved) ui.toast('本机无法保存，私聊提醒设置仅本次有效。', { kind: 'warn' });
+    }, 'data-private-alerts',
+    '隐藏会收起列表和弹窗里的消息内容。静默只留未读标记。房间聊天不受影响。');
+  const aa = graphicChoice(ui, 'antiAlias', 'data-display-aa', preview.render, '与画面设置同步。恢复默认操作会保留这项。');
+  const ranges = fields.map(([key, title, format]) => preferenceRange({
+    key, title, format, bounds: CONTROL_RANGES[key], read: () => controls()[key], change: value => apply(key, value),
+    finish: el => feel.cue('ui_tick', { el, sfx: '' }),
+  }));
+  const reset = preferenceDefaults('恢复默认操作', 'data-reset-controls', ['moveSide', 'haptics', 'noticeSeconds', ...fields.map(f => f[0])], () => {
+    refresh();
+    for (const field of [side, haptics, notices, ...ranges]) field.render();
+  });
+  const body = h('div', { class: 'settings controls-settings' },
+    h('div', { class: 'prefs-head' }, h('h2', {}, '操作与显示'), h('small', {}, '滑动或按方向键调整'), reset.button),
+    h('div', { class: 'prefs-layout' },
+      h('aside', { class: 'pref-scroll pref-live' }, preview.card, side.row, haptics.row, notices.row, privacy.row,
+        h('p', { class: 'fine' }, '震动需设备支持。按键移动用 W A S D，按 E 与身边的人或物互动。')),
+      h('section', { class: 'pref-scroll pref-controls', 'aria-label': '操作数值' },
+        h('div', { class: 'pref-ranges' }, ranges.map(item => item.row)),
+        h('p', { class: 'pref-example' }, '阅读示例 · 沿着小路，去看看花园吧。'),
+        h('p', { class: 'fine' }, '阅读字号影响剧情和说明文字。按钮大小影响支持缩放的操作按钮。'), aa.row)));
+  preview.render();
+  window.addEventListener('resize', preview.render);
+  return ui.modal(body, { ribbon: '按你的习惯', cls: 'live-modal preferences-modal', onBack: opts.onBack,
+    backLabel: opts.backLabel, onClose: () => window.removeEventListener('resize', preview.render) });
+}
+
+function downloadReport() {
+  if (!performanceLog.last) return;
+  const text = JSON.stringify(performanceLog.last, null, 2);
+  const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  const link = h('a', { href: url, download: '暖暖小镇-性能记录-' + Date.now() + '.json' });
+  document.body.append(link);
+  link.click();
+  setTimeout(() => { link.remove(); URL.revokeObjectURL(url); }, 1000);
+}
+
+function sceneTimings(report) {
+  const rows = report?.summary.scenes;
+  if (!rows?.length) return null;
+  const groups = rows.map(row => {
+    const scene = frameSceneName(row.scene) + (row.context === 'menu' ? ' · 菜单' : ' · 游玩');
+    const cap = row.activeFrameLimit === 'unlimited' ? '不限帧' : '上限 ' + row.activeFrameLimit;
+    const quality = { high: '精致', mid: '均衡', low: '省电' }[row.quality];
+    return h('li', {},
+      h('strong', {}, [scene, quality, cap].filter(Boolean).join(' · ')),
+      h('span', {}, `${row.frames} 帧中 ${row.slowFrames} 帧超过 50 毫秒（${row.slowFramePct}%）`),
+      h('span', {}, `最长 ${row.longestFrameMs} 毫秒，出现在第 ${row.worstAtSeconds} 秒`));
+  });
+  return h('details', { class: 'pref-scene-timings', 'data-scene-timings': '' },
+    h('summary', {}, '分场景查看 · ' + rows.length + ' 组'),
+    h('p', { class: 'fine' }, '按最长帧排序。菜单和静止时可能限帧，建议用相同画质和路线比较。'),
+    h('ul', {}, ...groups));
+}
+
+function recordPanel(ui) {
+  const status = h('p', { class: 'fine', 'aria-live': 'polite' });
+  const scenes = h('div', { hidden: true });
+  let shownReport = null;
+  const actions = h('div', { class: 'pref-record-actions', onkeydown: navigateButtonGrid });
+  const text = h('textarea', { class: 'pref-report-text', hidden: true, readOnly: true,
+    'aria-label': '性能记录文本', 'data-performance-text': '' });
+  function start(seconds) {
+    text.hidden = true;
+    performanceLog.start(seconds);
+    render();
+    ui.toast('记录已开始，可以关闭面板继续玩。');
+  }
+  function hide() {
+    if (text.hidden) return false;
+    text.hidden = true;
+    const target = actions.querySelector('[data-show-performance]');
+    target.setAttribute('aria-expanded', 'false');
+    target.focus();
+    return true;
+  }
+  function show(e) {
+    if (hide() || !performanceLog.last) return;
+    text.value = JSON.stringify(performanceLog.last, null, 2);
+    text.hidden = false;
+    e.currentTarget.setAttribute('aria-expanded', 'true');
+    text.focus();
+    text.select();
+  }
+  function render() {
+    const active = performanceLog.active, report = performanceLog.last;
+    const summary = active ? `已记录 ${Math.floor(active.visibleSeconds)} 秒有效画面。可关闭面板继续玩。`
+      : !report ? '记录游玩时的帧率和分辨率，关闭面板后仍会继续记录。'
+      : !report.summary.frames ? '这次没有采到画面。请重新开始记录，再回到小镇走一走。'
+      : `${report.visibleSeconds} 秒，平均 ${report.summary.averageFps} 帧/秒。超过 50 毫秒的帧占 ${report.summary.slowFramePct}%。`;
+    if (status.textContent !== summary) status.textContent = summary;
+    if (actions.dataset.active === String(!!active) && shownReport === report) return;
+    shownReport = report;
+    if (!text.hidden && report) text.value = JSON.stringify(report, null, 2);
+    const detail = !active && sceneTimings(report);
+    scenes.hidden = !detail;
+    scenes.replaceChildren(...(detail ? [detail] : []));
+    const focused = actions.contains(document.activeElement);
+    actions.dataset.active = String(!!active);
+    actions.replaceChildren();
+    if (active) actions.append(h('button', { class: 'btn sm', 'data-stop-performance': '', onclick: click(() => { performanceLog.stop(); render(); }) }, '结束记录'));
+    else actions.append(...[60, 300].map(seconds => h('button', { class: 'btn sm', 'data-record-seconds': seconds,
+      onclick: click(() => start(seconds)) }, '记录 ' + seconds / 60 + ' 分钟')));
+    actions.append(
+      h('button', { class: 'btn alt sm', disabled: !report, 'data-export-performance': '', onclick: click(downloadReport) }, active && report ? '导出上次记录' : '导出性能记录'),
+      h('button', { class: 'btn alt sm', disabled: !report, 'data-show-performance': '', 'aria-expanded': String(!text.hidden),
+        onclick: click(show) }, active && report ? '显示上次文本' : '显示记录文本'));
+    if (focused) actions.querySelector('button:not(:disabled)')?.focus();
+  }
+  const card = h('section', { class: 'performance-card' }, h('h3', {}, '本机运行记录'), status, scenes, actions, text,
+    h('p', { class: 'fine' }, '仅留在本页，不自动上传。后台不计帧率，报告不含存档、照片或设备温度。'));
+  return { card, render, hide };
+}
+
+export function performancePanel(ui, opts = {}) {
+  opts = preferencesOptions(ui, opts);
+  const current = h('section', { class: 'graphics-current', 'data-graphics-current': '', 'aria-label': '当前画面' });
+  const record = recordPanel(ui);
+  const refresh = () => { renderTelemetry(current); record.render(); };
+  const change = () => { reset.forget(); refresh(); };
+  const capNote = '自动按画质限 30 或 60 帧。90 / 120 帧需要高刷新率屏幕与系统支持，耗电可能增加。'
+    + (isMobileDevice() ? '' : '无限制仍受垂直同步影响。');
+  const rows = [
+    ['fpsLimit', 'data-fps-limit', capNote],
+    ['showFps', 'data-show-fps', '在小镇左上角显示 FPS，也可按 F3 切换。'],
+    ['renderScale', 'data-render-scale', '100% 跟随当前画质。调高会增加绘制像素，不改变字号。'],
+    ['antiAlias', 'data-anti-alias', 'FXAA 更柔和，2× / 4× 让边缘清晰。设备受限时会自动调整。'],
+    ['adaptiveQuality', 'data-adaptive-quality', '持续掉帧时暂降清晰度或阴影。自动帧率还可降低上限，不影响游戏计时。'],
+  ];
+  const groups = rows.map(([key, attr, hint]) => graphicChoice(ui, key, attr, change, hint));
+  const reset = preferenceDefaults('恢复默认画面选项', 'data-reset-graphics', rows.map(row => row[0]), () => {
+    save();
+    app.applyQuality();
+    ui.syncFpsVisibility?.();
+    groups.forEach(group => group.render());
+    refresh();
+  });
+  const diagnostics = h('button', { class: 'btn alt sm pref-diag-btn', 'data-settings-open': 'diagnostics', onclick: click(() => {
+    modal.close(true);
+    diagnosticsPanel(ui, { onBack: () => performancePanel(ui, { ...opts, focusDiagnostics: true }), backLabel: '画面与性能' });
+  }) }, '运行诊断（只读）');
+  const body = h('div', { class: 'settings performance-settings' },
+    h('div', { class: 'prefs-head' }, h('h2', {}, '画面与性能'), h('small', {}, '重置保留画质档位'), reset.button),
+    h('div', { class: 'prefs-layout' },
+      h('aside', { class: 'pref-scroll pref-live' }, current, diagnostics, record.card),
+      h('section', { class: 'pref-scroll pref-advanced', 'aria-label': '画面选项' }, groups.map(group => group.row))));
+  refresh();
+  const timer = setInterval(refresh, 1000);
+  const modal = ui.modal(body, { ribbon: '画面设置', cls: 'live-modal preferences-modal', onBack: opts.onBack,
+    backLabel: opts.backLabel, onEscape: record.hide, onClose: () => clearInterval(timer) });
+  if (opts.focusDiagnostics) diagnostics.focus();
   return modal;
 }

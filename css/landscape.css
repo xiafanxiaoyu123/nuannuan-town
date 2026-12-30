@@ -8,19 +8,63 @@
   place-items: center;
   box-sizing: border-box;
   overflow: auto;
-  background: radial-gradient(ellipse at top, #fff2ed, #f7e8f1 70%);
-  color: #624455;
+  background: var(--n-paper-2, #fff3f7);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  color: var(--n-ink, #88355a);
   text-align: center;
   touch-action: manipulation;
 }
-.landscape-gate[hidden] { display: none !important; }
-.landscape-required .landscape-gate { display: grid; }
-.landscape-card { width: min(100%, 380px); padding: 28px 22px; box-sizing: border-box; border: 1px solid #e8cddd; border-radius: 24px; background: #fffcf8; box-shadow: 0 12px 40px #93637a18; }
-.landscape-device { margin: 0 auto 20px; width: 88px; height: 48px; display: grid; place-items: center; border: 3px solid #d880a6; border-radius: 12px; color: #bc5b86; font-size: 36px; line-height: 1; }
-.landscape-card h1 { margin: 0 0 14px; font-size: 24px; }
-.landscape-card p { font-size: 15px; line-height: 1.75; margin: 0 0 20px; }
-.landscape-card button { min-height: 44px; max-width: 100%; border: 0; padding: 11px 22px; border-radius: 24px; color: #fff; background: #cc7198; font: inherit; cursor: pointer; }
-.landscape-card button:focus-visible { outline: 3px solid #78465e; outline-offset: 4px; }
-.landscape-card button:disabled { opacity: .65; }
-.landscape-card .landscape-note { margin: 16px 0 0; font-size: 13px; color: #806775; }
-@media (max-aspect-ratio: 1/1) { .landscape-gate { display: grid; } }
+.landscape-gate[hidden] { display: none; }
+.landscape-required .landscape-gate:not([hidden]) { display: grid; }
+.landscape-card {
+  width: min(100%, 380px);
+  padding: 28px 22px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--n-line, #f6d8e5);
+  border-radius: 20px;
+  background: var(--n-paper, #fffdf9);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 3px 0 #f0c4d7, 0 10px 24px rgba(136, 53, 90, 0.14);
+}
+.landscape-device {
+  margin: 0 auto 20px;
+  width: 88px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--n-line, #f6d8e5);
+  border-radius: 14px;
+  background: var(--n-pink-soft, #ffeaf2);
+  box-shadow: 0 2px 0 #f0c4d7;
+  color: #d65082;
+  font-size: 34px;
+  line-height: 1;
+}
+.landscape-card h1 { margin: 0 0 14px; font-size: 24px; color: var(--n-heading-ink, #912d58); }
+.landscape-card p { font-size: 15px; line-height: 1.75; margin: 0 0 20px; color: var(--n-ink-2, #a34870); }
+.landscape-card button,
+.landscape-card button[data-landscape-enter] {
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 100%;
+  border: 1.5px solid #ef86ad;
+  padding: 11px 24px;
+  border-radius: 999px;
+  color: var(--n-pink-ink, #7a1f49);
+  font: inherit;
+  font-weight: 800;
+  background: #ffa6c4;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #e580a6;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+}
+.landscape-card button:hover:not(:disabled),
+.landscape-card button[data-landscape-enter]:hover:not(:disabled) { background: #ffb3cd; }
+.landscape-card button:active:not(:disabled),
+.landscape-card button[data-landscape-enter]:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+.landscape-card button:focus-visible,
+.landscape-card button[data-landscape-enter]:focus-visible { outline: 3px solid #7fc8f8; outline-offset: 3px; }
+.landscape-card button:disabled { opacity: 0.55; cursor: not-allowed; }
+.landscape-card .landscape-note { margin: 16px 0 0; font-size: 13px; color: var(--n-ink-2, #a34870); }

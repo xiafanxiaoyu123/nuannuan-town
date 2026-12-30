@@ -6,7 +6,7 @@ if (!vm.SourceTextModule) {
 }
 const root = path.resolve(__dirname, '../..'), clone = value => JSON.parse(JSON.stringify(value));
 const baseKey = 'nikki-block-town-save-v1', suffix = ':local-free-play-v1', checks = [];
-const out = path.resolve(process.env.LOCAL_PLAY_QA_OUT || path.join(root, 'output/local-play-isolation-20261015'));
+const out = path.resolve(process.env.LOCAL_PLAY_QA_OUT || path.join(root, 'output/local-play-isolation'));
 async function env({ url = 'http://localhost:5173/', store = new Map(), globals = {}, fetchResult } = {}) {
   const location = new URL(url), modules = new Map(), writes = [], requests = [], timers = new Set();
   const context = vm.createContext({ console, Date, TextEncoder, URLSearchParams, URL, performance, Headers,
@@ -31,8 +31,8 @@ async function check(name, fn) { try { const detail = await fn(); checks.push({ 
       ['https://localhost:5173/', {}, true], ['http://localhost:5173/?slot=qa', {}, false],
       ['http://localhost:5173/?slot=', {}, false], ['http://localhost:5173/?sandbox=0', {}, false],
       ['http://localhost:5173/?slot=qa&sandbox=1', {}, true], ['http://localhost:3000/?sandbox=1', {}, false],
-      ['https://nikkitown.eu.cc/?sandbox=1', {}, false], ['https://nikkitown.eu.cc:5173/?sandbox=1', {}, false],
-      ['http://192.168.1.2:5173/?sandbox=1', {}, false], ['app://game/index.html?sandbox=1', {}, false],
+      ['https://town.example.invalid/?sandbox=1', {}, false], ['https://town.example.invalid:5173/?sandbox=1', {}, false],
+      ['http://192.0.2.36:5173/?sandbox=1', {}, false], ['app://game/index.html?sandbox=1', {}, false],
       ['http://localhost:5173/?sandbox=1', { NikkiNative: {} }, false],
       ['http://localhost:5173/?sandbox=1', { Capacitor: { isNativePlatform: () => true } }, false],
     ];
@@ -63,7 +63,7 @@ async function check(name, fn) { try { const detail = await fn(); checks.push({ 
     assert(d.CLOTHES.every(c => s.owned.includes(c.id))); assert.equal(s.buildQuest.stage, 3); assert.equal(s.buildQuest.rewarded, true);
     assert(Object.values(s.shops).every(shop => shop.lv === d.SHOP_MAX_LV && shop.stage === d.MAX_STAGE - 1));
     const coins = s.coins; assert.equal(local.st.spend(coins + 5000), true); assert.equal(s.coins, coins);
-    assert.doesNotThrow(() => local.st.serializeState()); assert.equal(s.cheat, true);
+    assert.doesNotThrow(() => local.st.serializeState()); assert.ok(!s.cheat, '试玩存档不再打作弊标记，面板已删除');
   });
   await check('试玩刷新继续独立进度，不重新复制正常档', async () => {
     local.st.S.gday = 88; local.st.flushSave(); local.dispose(); local = await env({ store });
@@ -119,7 +119,7 @@ async function check(name, fn) { try { const detail = await fn(); checks.push({ 
     normal.dispose(); assert.equal(store.get(baseKey), originalRaw);
   });
   await check('生产网址即使 sandbox=1 也不解锁、不换存档键', async () => {
-    const prodStore = new Map([[baseKey, originalRaw]]), prod = await env({ url: 'https://nikkitown.eu.cc/?sandbox=1', store: prodStore });
+    const prodStore = new Map([[baseKey, originalRaw]]), prod = await env({ url: 'https://town.example.invalid/?sandbox=1', store: prodStore });
     assert.equal(prod.mode.LOCAL_PLAY, false); assert(prod.st.load()); assert.equal(prod.st.S.coins, 1234); assert.equal(prod.st.S.house, original.house);
     prod.st.flushSave(); assert(!prodStore.has(baseKey + suffix)); prod.dispose();
   });

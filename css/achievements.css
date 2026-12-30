@@ -1,0 +1,111 @@
+/* 两栏绒面徽章盒，分类、当前挑战与奖励在横屏内常驻。 */
+.honor-modal { --modal-paper-width:74rem; --back-header-padding:.62rem; width:min(74rem,97vw); }
+.honor {
+  --wine:#87394f; --ink:#503741; --gap:.86rem;
+  display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr);
+  height:min(76dvh,44rem); gap:var(--gap); color:var(--ink);
+  font:600 max(13px,1rem)/1.36 var(--font-b); text-align:left;
+}
+.honor button { cursor:pointer; color:inherit; font:inherit; border:0; padding:.3rem .65rem; min-height:44px; min-width:44px; background:#fffaf0; border-radius:1rem; touch-action:manipulation; }
+.honor button:disabled { cursor:default; opacity:.73; }
+.honor button:focus-visible { outline:3px solid #1697b2; outline-offset:-3px; }
+.honor button:active:not(:disabled) { translate:0 2px; }
+.honor-head { display:flex; align-items:center; gap:.8rem; padding-inline:max(64px,5rem) max(48px,3.7rem); min-height:44px; }
+.honor-head strong { font:400 max(18px,1.84rem)/1.28 var(--font-d); color:var(--wine); margin:0; }
+.honor-notice { color:#226050; background:#e1f1da; padding:.32rem .58rem; border-radius:1rem; font-size:max(12px,.92em); }
+.honor-notice:empty { display:none; }
+.honor-head b { color:#286654; font-variant-numeric:tabular-nums; }
+.honor-head button { margin-left:auto; padding-inline:1.48rem; background:#b93f58; color:#fff; border-radius:2rem; box-shadow:0 .15rem #8b3547; }
+.honor-head button:disabled { background:#ebdfd4; color:#5c4140; box-shadow:none; }
+.honor-tabs { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:.36rem; }
+.honor-tabs button { position:relative; background:#f4e7d7; padding:.46rem .12rem; }
+.honor-tabs button[aria-pressed="true"] { color:#fff; background:#27685d; box-shadow:0 .14rem #144d46; }
+.honor-tabs small { font:600 12px/1.2 var(--font-b); margin-left:.28rem; opacity:.86; }
+.honor-tabs .has-prize::after { content:""; position:absolute; right:.23rem; top:.17rem; width:9px; height:9px; background:#e74054; border:1.8px solid white; border-radius:50%; }
+.honor-shelf { min-height:0; display:grid; grid-template-columns:minmax(275px,.84fr) minmax(0,2fr); gap:var(--gap); }
+.honor-stage {
+  display:grid; justify-items:stretch; grid-template-rows:1fr auto auto; gap:.72rem; padding:1.45rem; border-radius:1.85rem;
+  background:radial-gradient(ellipse at 50% 20%,#905365,#63384f 54%,#482740); color:#fff6e7; text-align:center;
+  outline:1px dashed #ebc898a8; outline-offset:-.48rem; box-shadow:inset 0 0 0 .16rem #54253e;
+}
+.honor-showcase { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1rem; }
+.honor-showcase > div { min-width:0; }
+.honor-showcase > div > b { font:400 max(17px,1.65rem)/1.36 var(--font-d); text-wrap:balance; }
+.honor-values,.honor-prize,.honor-stage button,.honor-locked { display:flex; align-items:center; justify-content:center; gap:.44em; }
+.honor-values { font-variant-numeric:tabular-nums; color:#fff6e9; margin-top:.45rem; font-weight:700; }
+.honor-prize { color:#ffdf89; gap:.18em; }
+.honor-prize svg,.honor-stage button svg,.honor-locked svg { width:1.24em; height:1.24em; }
+.honor-info { padding:.75rem 0; border-top:1px solid #ffd8c34d; }
+.honor-info p { margin:0; text-wrap:pretty; font:inherit; }
+.honor-info b { display:block; margin-top:.36rem; color:#ffe09b; font-size:max(.93em,12px); }
+.honor-stage button { background:#ffdf88; color:#583241; font-weight:800; box-shadow:0 .21rem #bd7846; border-radius:2rem; }
+.honor-stage [data-ach-wear] { color:#144a43; background:#b8f0d6; box-shadow:0 .21rem #509077; }
+.honor-locked { color:#ffe5c5; min-height:44px; }
+.ach-list { min-height:0; overflow-y:auto; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); align-content:start; gap:.6rem; overscroll-behavior:contain; padding:.15rem .44rem .45rem .12rem; }
+.honor .ach-item {
+  display:grid; justify-items:center; align-content:center; min-height:9.5rem; padding:.75rem .24rem; gap:.31rem;
+  border:1.5px solid #e3d1b9; background:linear-gradient(165deg,#fffdf6,#f7eddb); box-shadow:0 .14rem #dbbdaa7d;
+  font-variant-numeric:tabular-nums; touch-action:pan-y;
+}
+.honor .ach-item b { font-weight:800; line-height:1.2; }
+.honor .ach-item small { font-size:max(12px,.84em); color:#86555b; line-height:1.25; }
+.honor-progress { width:72%; max-width:8rem; height:5px; border:none; border-radius:4px; overflow:hidden; background:#e1ccba; accent-color:#23715d; }
+.honor-progress::-webkit-progress-bar { background:#e1ccba; }
+.honor-progress::-webkit-progress-value { background:#23715d; border-radius:4px; }
+.honor-progress::-moz-progress-bar { background:#23715d; border-radius:4px; }
+.honor .ach-item.done { border-color:#98cab4; background:#e6f4e7; }
+.honor .ach-item.done small { color:#245648; }
+.honor .ach-item.ready { border-color:#e5b35c; background:radial-gradient(circle at 52% 30%,#fffdf1,#ffe5a1); }
+.honor .ach-item.ready small { color:#8e3d22; }
+.honor .ach-item[aria-pressed="true"] { border-color:#b74363; box-shadow:inset 0 0 0 1.8px #b74363,0 .14rem #dbbdaa7d; }
+/* 缎带、珐琅和金边。让不同大小的同一枚奖章共用一个图案。 */
+.honor-medal {
+  --light:#fff2ab; --gem:#ffc75e; --metal:#ab5d27; --velvet:#c34e4a; --glyph:#754128;
+  display:inline-grid; place-items:start center; position:relative; font-size:clamp(46px,4.65vw,74px); width:1em; height:1.12em; flex:none; isolation:isolate;
+}
+.honor-medal.mint { --gem:#7bd6ac; --light:#f0ffce; --velvet:#248073; --glyph:#18584e; }
+.honor-medal.sky { --gem:#6ac0ed; --light:#dafffc; --velvet:#577abe; --glyph:#274f86; }
+.honor-medal.pink { --gem:#ff93ae; --light:#ffeedd; --velvet:#c13e60; --glyph:#8f294b; }
+.honor-medal.lav { --gem:#bca0eb; --light:#fcdbff; --velvet:#614e9a; --glyph:#573c84; }
+.honor-medal > i { position:absolute; inset:43% 16% 0; clip-path:polygon(22% 0,78% 0,100% 100%,70% 83%,56% 100%,50% 55%,44% 100%,30% 83%,0 100%); background:linear-gradient(106deg,var(--velvet) 0 20%,#fff2bb 20% 24%,var(--velvet) 24% 50%,#52313f 50% 54%,var(--velvet) 54%); }
+.honor-medal > b {
+  display:grid; place-items:center; width:.84em; aspect-ratio:1; position:relative; border-radius:50%; color:var(--glyph);
+  background:radial-gradient(circle at 50% 40%,var(--light) 4%,var(--gem) 62%,var(--glyph) 90%);
+  border:.05em solid #ffdf8c; box-shadow:inset 0 .035em .02em #fff6bd,inset 0 -.048em .01em #5b2f503f,0 .068em var(--metal),0 .084em .06em #6c353d55;
+}
+.honor-medal > b::before { content:''; position:absolute; inset:8%; border:1px dashed #fffce3e0; border-radius:50%; }
+.honor-medal > b > svg { width:.47em; height:.47em; stroke-width:2; filter:drop-shadow(0 .02em #fffbce); }
+.honor-medal.locked { filter:grayscale(.84) saturate(.65); opacity:.63; }
+.honor-showcase .honor-medal { font-size:clamp(70px,min(14vw,21dvh),172px); }
+.honor-showcase .locked { filter:saturate(.84); opacity:1; }
+.menu-ava-ring .honor-medal { font-size:25px; position:absolute; bottom:-6px; left:-6px; }
+@media (max-width:1000px) and (orientation:landscape) {
+  .honor-shelf { grid-template-columns:minmax(232px,.85fr) minmax(0,1.75fr); }
+  .honor-tabs small { display:none; }
+  .ach-list { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-height:640px) and (orientation:landscape) {
+  .honor { --gap:.5rem; height:calc(100dvh - 62px); max-height:36rem; font-size:13px; }
+  .honor-head strong { font-size:max(16px,1.38rem); }
+  .honor-stage { padding:1rem; gap:.4rem; border-radius:1.4rem; }
+  .honor-showcase { flex-direction:row; gap:.36rem; }
+  .honor-showcase .honor-medal { font-size:clamp(46px,14dvh,73px); }
+  .honor-showcase > div > b { font-size:16px; }
+  .honor-values { gap:.36em; margin-top:.26rem; font-size:12px; }
+  .honor-info { padding:.35rem 0; }
+  .honor-info b { margin-top:.16rem; }
+  .ach-list { gap:.38rem; }
+  .honor .ach-item { min-height:94px; gap:.16rem; padding:.42rem .21rem; }
+  .honor-medal { font-size:41px; }
+}
+@media (max-height:380px) and (orientation:landscape) {
+  .honor { height:calc(100dvh - 46px); }
+  .honor-head { gap:.5rem; }
+  .honor-head button { padding-inline:.8rem; }
+  .honor-info p { line-height:1.28; }
+  .honor-stage { padding:.92rem; }
+}
+@media (hover:hover) and (pointer:fine) {
+  .honor button:hover:not(:disabled) { filter:brightness(1.04); }
+  .honor .ach-item:hover { border-color:#b74363; }
+}

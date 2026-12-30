@@ -131,7 +131,7 @@ def check_graph_paths(root, graph):
     root = Path(root).resolve()
     for name in graph['inputs']:
         local_reference(root, name)
-        if not (name.startswith('js/') or name.startswith('node_modules/three/')):
+        if not (name.startswith('js/') or name.startswith('node_modules/three/') or name.startswith('vendor-src/trtc/')):
             raise ValueError('Game imports a file outside packaged source roots: ' + name)
     return graph
 
@@ -141,7 +141,7 @@ def native_closure(root):
     page, styles, references = page_resources(root)
     graph = check_graph_paths(root, module_graph(root))
     # All modules are parsed, including newly added modules not reachable yet.
-    vendor = [root / name for name in graph['inputs'] if name.startswith('node_modules/three/')]
+    vendor = [root / name for name in graph['inputs'] if name.startswith('node_modules/three/') or name.startswith('vendor-src/trtc/')]
     return page, styles, references, graph, vendor
 
 

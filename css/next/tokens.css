@@ -1,0 +1,56 @@
+/* 花愿镇手账。暖纸和深墨承载文字，莓果色标记主要动作，青绿和湖蓝区分地点及进度。
+   默认生效（<html data-ui="next">），?ui=classic 仅本次对照旧样式。 */
+@font-face {
+  font-family: "Smiley Sans UI";
+  src: url("../../assets/fonts/SmileySans-ui.woff2") format("woff2");
+  font-display: swap;
+}
+:root[data-ui="next"] {
+  --n-paper: #fffdf7;
+  --n-paper-2: #fbf2e8;
+  --n-cream: #fff8ed;
+  --n-line: #eddacd;
+  --n-heading-ink: #5e3440;
+  --n-ink: #604044;
+  --n-ink-2: #765254;
+  --n-ink-3: #895f60;
+  --n-pink: #ffabb1;
+  --n-pink-deep: #d65d78;
+  --n-pink-soft: #ffe9e6;
+  --n-pink-ink: #71243d;
+  --n-primary: linear-gradient(170deg, #ffcec4, var(--n-pink));
+  --n-butter: #ffcf76;
+  --n-butter-soft: #fff2cf;
+  --n-butter-ink: #82472a;
+  --n-mint: #70c6a9;
+  --n-mint-soft: #e7f5e9;
+  --n-mint-ink: #226251;
+  --n-sky: #76bfda;
+  --n-sky-soft: #e9f5fa;
+  --n-sky-ink: #215f7c;
+  --n-lav: #bca4e5;
+  --n-lav-soft: #f4edfa;
+  --n-lav-ink: #684686;
+  --n-danger: #d84159;
+  --n-danger-soft: #ffebea;
+  /* 字体与五档字号 */
+  --n-display: "Smiley Sans UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
+  --n-body: "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, sans-serif;
+  --n-t-xs: max(12px, 0.72rem);
+  --n-t-s: max(12px, 0.8rem);
+  --n-t-m: max(12.5px, 0.95rem);
+  --n-t-l: 1.2rem;
+  --n-t-xl: 1.7rem;
+  /* 兼容旧样式全局引用变量，统一接入奶油马卡龙色阶 */
+  --ink: var(--n-ink); --ink2: var(--n-ink-2); --pink: var(--n-pink); --pink2: var(--n-pink-deep); --pink3: #b53e5e;
+  --blush: var(--n-pink-soft); --cream: var(--n-paper); --paper: var(--n-paper-2); --line: var(--n-line);
+  --gold: var(--n-butter); --mint: var(--n-mint); --sky: var(--n-sky); --lav: var(--n-lav);
+  --font-d: var(--n-display); --font-n: var(--n-display); --font-b: var(--n-body);
+  --shadow: var(--n-float); --shadow-s: var(--n-lip);
+  /* 间距、圆角与纸张薄边。 */
+  --n-s1: 0.25rem; --n-s2: 0.5rem; --n-s3: 0.75rem; --n-s4: 1rem; --n-s5: 1.5rem;
+  --n-r-s: 0.65rem; --n-r-m: 0.95rem; --n-r-pill: 99rem;
+  --n-lip: 0 .14rem 0 rgba(197, 137, 111, .33), inset 0 1.5px 0 #ffffff;
+  --n-float: 0 .17rem 0 rgba(197, 137, 111, .34), 0 .44rem 1.2rem rgba(153, 87, 81, .15), inset 0 1.5px 0 #ffffff;
+  --n-press: translateY(0.12rem);
+}

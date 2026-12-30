@@ -5,13 +5,18 @@ const { createHash, randomBytes, randomUUID, scryptSync, timingSafeEqual } = req
 const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
 const path = require('node:path');
-const GIFT_CATALOG = require('./gift-catalog.json');
-const GIFT_IDS = Object.fromEntries(['owned', 'seeds', 'crops', 'decor', 'pantry', 'dishes'].map((type) => [type, new Set((GIFT_CATALOG[type] || []).map((item) => item.id))]));
-const { PANTRY, parseDishKey, ensureHomestead } = require('../js/shared/homestead.js');
+const { createMailAndGiftModule } = require('./mail-gift-routes');
 const createBilling = require('./billing');
 const createAdminWorkbench = require('./admin-workbench');
-const { validateCloudSave } = require('./save-contract');
+const { createSupportModule } = require('./support-records');
+const { createRedeemModule } = require('./redeem-codes');
+const { createDyeRooms } = require('./dye-rooms');
+const { createShopRooms } = require('./shop-rooms');
+const { createDyeResults } = require('./dye-results');
+const { createFriendsModule } = require('./friends');
+const { validateCloudSave, readStoredSave } = require('./save-contract');
 const { createRequestSecurity, createLoginFailureLimiter, sessionToken } = require('./request-security');
+const { genUserSig } = require('./rtc-usersig');
 const requestSecurity = createRequestSecurity(process.env);
 const loginFailures = createLoginFailureLimiter();
 const { clientIp, originHeaders } = requestSecurity;
@@ -71,6 +76,7 @@ const db = (() => {
       last_seen INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS sessions_token_idx ON sessions(token_hash);
+    CREATE INDEX IF NOT EXISTS sessions_user_expiry_idx ON sessions(user_id, expires_at);
     CREATE TABLE IF NOT EXISTS entitlements (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -138,7 +144,8 @@ const db = (() => {
       free_entitlements INTEGER NOT NULL CHECK (free_entitlements IN (0,1)),
       checkout_paused INTEGER NOT NULL DEFAULT 1 CHECK (checkout_paused IN (0,1)),
       revision INTEGER NOT NULL,
-      updated_at INTEGER NOT NULL
+      updated_at INTEGER NOT NULL,
+      free_since INTEGER
     );
     CREATE TABLE IF NOT EXISTS gift_grants (
       id TEXT PRIMARY KEY,
@@ -228,6 +235,11 @@ const db = (() => {
   const mailColumns = new Set(value.prepare('PRAGMA table_info(mail_messages)').all().map((row) => row.name));
   if (!mailColumns.has('revoked_at')) value.exec('ALTER TABLE mail_messages ADD COLUMN revoked_at INTEGER');
   if (!mailColumns.has('revoke_reason')) value.exec("ALTER TABLE mail_messages ADD COLUMN revoke_reason TEXT NOT NULL DEFAULT ''");
+  const serviceColumns = new Set(value.prepare('PRAGMA table_info(service_settings)').all().map((row) => row.name));
+  if (!serviceColumns.has('free_since')) {
+    value.exec('ALTER TABLE service_settings ADD COLUMN free_since INTEGER');
+    value.exec('UPDATE service_settings SET free_since=updated_at WHERE free_entitlements=1 AND free_since IS NULL');
+  }
   value.exec(`CREATE INDEX IF NOT EXISTS sessions_user_activity_idx ON sessions(user_id,last_seen);
     CREATE INDEX IF NOT EXISTS users_last_seen_idx ON users(last_seen);
     CREATE INDEX IF NOT EXISTS admin_audit_target_idx ON admin_audit(target_user_id, created_at DESC);
@@ -384,6 +396,7 @@ function adminSaveSummary(row) {
   try { data = JSON.parse(row.payload); } catch { /* 已由保存接口校验过，损坏时仍返回元数据 */ }
   const sum = (value) => value && typeof value === 'object' && !Array.isArray(value)
     ? Object.values(value).reduce((n, v) => n + (Number.isFinite(Number(v)) ? Number(v) : 0), 0) : 0;
+  const shopStars = (s) => s?.stars && typeof s.stars === 'object' ? sum(s.stars) : (Number.isFinite(Number(s?.stars)) ? Number(s.stars) : 0);
   return {
     revision: row.revision,
     checksum: row.checksum,
@@ -403,13 +416,23 @@ function adminSaveSummary(row) {
     house: Number(data?.house || 1),
     yardLv: Number(data?.yardLv || 1),
     gday: Number(data?.gday || 0),
+    shopsUnlocked: data?.shops && typeof data.shops === 'object' ? Object.values(data.shops).filter((s) => s && (Number(s.stage) > 1 || shopStars(s) > 0 || Number(s.endlessBest ?? s.endBest) > 0 || Number(s.plays) > 0)).length : 0,
+    shopStarsTotal: data?.shops && typeof data.shops === 'object' ? Object.values(data.shops).reduce((n, s) => n + shopStars(s), 0) : 0,
+    craftMatsTotal: sum(data?.craftMats),
+    craftEggsCount: Array.isArray(data?.craftEggs) ? data.craftEggs.length : (data?.craftEggs && typeof data.craftEggs === 'object' ? Object.keys(data.craftEggs).filter((k) => data.craftEggs[k]).length : 0),
+    booksReadCount: Array.isArray(data?.bookshelf?.read) ? data.bookshelf.read.length : (data?.bookshelf && typeof data.bookshelf === 'object' ? Object.keys(data.bookshelf).length : new Set(Object.keys(data?.live?.story || {}).filter((k) => /^book_(?:done|pg)_\d+$/.test(k) && Number(data.live.story[k]) > 0).map((k) => k.replace(/^book_(?:done|pg)_/, ''))).size),
   };
 }
 
+const { effectiveEntitlements, deferredValidUntil, materializeFreeDeferral } = require('./member-entitlements');
 function adminEntitlements(userId, now = Date.now()) {
+  const service = serviceSettings();
   return db.prepare(`SELECT feature, valid_from, valid_until, source, created_at, updated_at
     FROM entitlements WHERE user_id=? ORDER BY valid_until IS NULL DESC, valid_until DESC, feature ASC`).all(userId)
-    .map((row) => ({ feature: row.feature, validFrom: row.valid_from, validUntil: row.valid_until, source: row.source, createdAt: row.created_at, updatedAt: row.updated_at, active: row.valid_from <= now && (row.valid_until === null || row.valid_until > now) }));
+    .map((row) => {
+      const validUntil = deferredValidUntil(row, service, now);
+      return { feature: row.feature, validFrom: row.valid_from, validUntil, source: row.source, createdAt: row.created_at, updatedAt: row.updated_at, active: row.valid_from <= now && (validUntil === null || validUntil > now) };
+    });
 }
 
 function adminUserView(row, saveRow, now = Date.now()) {
@@ -434,201 +457,76 @@ function recordAdminAudit(action, targetUserId, detail, req) {
 }
 
 function serviceSettings() {
-  const row = db.prepare('SELECT free_entitlements,checkout_paused,revision,updated_at FROM service_settings WHERE id=1').get();
-  return row ? { freeEntitlements: !!row.free_entitlements, checkoutPaused: !!row.checkout_paused, revision: row.revision, updatedAt: row.updated_at, source: 'workbench' }
-    : { freeEntitlements: DEFAULT_FREE_ENTITLEMENTS, checkoutPaused: false, revision: 0, updatedAt: null, source: 'environment' };
+  const row = db.prepare('SELECT free_entitlements,checkout_paused,revision,updated_at,free_since FROM service_settings WHERE id=1').get();
+  return row ? {
+    freeEntitlements: !!row.free_entitlements,
+    checkoutPaused: !!row.checkout_paused,
+    revision: row.revision,
+    updatedAt: row.updated_at,
+    freeSince: row.free_entitlements ? (Number.isFinite(row.free_since) ? row.free_since : row.updated_at) : null,
+    source: 'workbench',
+  } : {
+    freeEntitlements: DEFAULT_FREE_ENTITLEMENTS,
+    checkoutPaused: false,
+    revision: 0,
+    updatedAt: null,
+    freeSince: DEFAULT_FREE_ENTITLEMENTS ? 0 : null,
+    source: 'environment',
+  };
 }
 
 function updateServiceSettings(body, req) {
   if (typeof body?.freeEntitlements !== 'boolean' || !Number.isSafeInteger(body?.baseRevision) || body.baseRevision < 0) {
     throw Object.assign(new Error('请提供限免状态和当前设置版本'), { status: 400, code: 'SERVICE_SETTINGS_INVALID' });
   }
+  if (body?.checkoutPaused !== undefined && typeof body.checkoutPaused !== 'boolean') {
+    throw Object.assign(new Error('收款暂停状态无效'), { status: 400, code: 'SERVICE_SETTINGS_INVALID' });
+  }
   db.exec('BEGIN IMMEDIATE');
   try {
     const before = serviceSettings();
     if (body.baseRevision !== before.revision) throw Object.assign(new Error('服务设置已被其他页面修改，请刷新后重试'), { status: 409, code: 'SERVICE_SETTINGS_CONFLICT' });
-    if (before.freeEntitlements !== body.freeEntitlements || !before.checkoutPaused || before.source !== 'workbench') {
+    const nextPaused = typeof body.checkoutPaused === 'boolean'
+      ? body.checkoutPaused
+      : (before.source === 'workbench' ? before.checkoutPaused : true);
+    if (before.freeEntitlements !== body.freeEntitlements || before.checkoutPaused !== nextPaused || before.source !== 'workbench') {
       const revision = before.revision + 1, now = Date.now();
-      db.prepare(`INSERT INTO service_settings(id,free_entitlements,checkout_paused,revision,updated_at) VALUES (1,?,1,?,?)
-        ON CONFLICT(id) DO UPDATE SET free_entitlements=excluded.free_entitlements,checkout_paused=1,revision=excluded.revision,updated_at=excluded.updated_at`)
-        .run(body.freeEntitlements ? 1 : 0, revision, now);
-      recordAdminAudit('service.free_access.update', null, { before: { freeEntitlements: before.freeEntitlements, checkoutPaused: before.checkoutPaused, revision: before.revision }, after: { freeEntitlements: body.freeEntitlements, checkoutPaused: true, revision } }, req);
+      let deferredCount = 0;
+      if (before.freeEntitlements && !body.freeEntitlements) {
+        deferredCount = materializeFreeDeferral(db, before.freeSince ?? 0, now);
+      }
+      const nextFreeSince = body.freeEntitlements
+        ? (before.freeEntitlements ? (before.freeSince ?? now) : now)
+        : null;
+      db.prepare(`INSERT INTO service_settings(id,free_entitlements,checkout_paused,revision,updated_at,free_since) VALUES (1,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET free_entitlements=excluded.free_entitlements,checkout_paused=excluded.checkout_paused,revision=excluded.revision,updated_at=excluded.updated_at,free_since=excluded.free_since`)
+        .run(body.freeEntitlements ? 1 : 0, nextPaused ? 1 : 0, revision, now, nextFreeSince);
+      recordAdminAudit('service.free_access.update', null, {
+        before: { freeEntitlements: before.freeEntitlements, checkoutPaused: before.checkoutPaused, revision: before.revision },
+        after: { freeEntitlements: body.freeEntitlements, checkoutPaused: nextPaused, revision, deferredCount },
+      }, req);
     }
     db.exec('COMMIT');
     return serviceSettings();
   } catch (error) { try { db.exec('ROLLBACK'); } catch { /* preserve original error */ } throw error; }
 }
 
-function safeId(value) {
-  return typeof value === 'string' && value.length >= 1 && value.length <= 80 && /^[A-Za-z0-9_.-]+$/.test(value);
-}
-
-function giftOps(body) {
-  if (!Array.isArray(body?.ops) || body.ops.length < 1 || body.ops.length > 20) {
-    throw Object.assign(new Error('礼包至少包含 1 项，最多 20 项'), { status: 400 });
-  }
-  return body.ops.map((op) => {
-    const type = String(op?.type || '');
-    if (type === 'coins') {
-      const mode = op.mode === 'set' ? 'set' : 'add';
-      const amount = Number(op.amount);
-      if (!Number.isSafeInteger(amount) || Math.abs(amount) > 1_000_000_000) throw Object.assign(new Error('噗灵数量必须是 ±10 亿以内的整数'), { status: 400 });
-      return { type, mode, amount };
-    }
-    if (type === 'owned') {
-      const ids = [...new Set(Array.isArray(op.ids) ? op.ids.map(String).filter(safeId) : [])];
-      if (!ids.length || ids.length > 100 || ids.length !== (Array.isArray(op.ids) ? new Set(op.ids).size : 0)) throw Object.assign(new Error('服饰礼包包含无效或重复的物品 ID'), { status: 400 });
-      return { type, ids };
-    }
-    if (['crops', 'seeds', 'decor', 'pantry', 'dishes'].includes(type)) {
-      if (!op.items || typeof op.items !== 'object' || Array.isArray(op.items)) throw Object.assign(new Error(`${type} 礼包格式不正确`), { status: 400 });
-      const items = {};
-      for (const [id, value] of Object.entries(op.items)) {
-        const amount = Number(value);
-        const validId = type === 'dishes'
-          ? /^[a-z][a-z0-9_]{0,79}:(normal|tasty|fine):(plain|milky)$/.test(id) && !!parseDishKey(id)
-          : safeId(id) && (type !== 'pantry' || Object.hasOwn(PANTRY, id));
-        if (!validId || !Number.isSafeInteger(amount) || amount < 1 || amount > (['pantry', 'dishes'].includes(type) ? 999999 : 1_000_000)) throw Object.assign(new Error(`${type} 礼包包含无效数量或 ID`), { status: 400 });
-        items[id] = amount;
-      }
-      if (!Object.keys(items).length || Object.keys(items).length > 100) throw Object.assign(new Error(`${type} 礼包数量不正确`), { status: 400 });
-      return { type, items };
-    }
-    throw Object.assign(new Error(`不支持的礼包类型：${type || '空'}`), { status: 400 });
-  });
-}
-
-function mailGiftOps(ops) {
-  const normalized = giftOps({ ops });
-  if (normalized.some((op) => op.type === 'coins' && (op.mode !== 'add' || op.amount < 1))) {
-    throw Object.assign(new Error('邮件礼包只能增加资源，不能覆盖或扣减余额'), { status: 400 });
-  }
-  for (const op of normalized) {
-    if (op.type === 'coins') continue;
-    const ids = op.type === 'owned' ? op.ids : Object.keys(op.items);
-    if (ids.some((id) => !GIFT_IDS[op.type].has(id))) throw Object.assign(new Error('礼包包含不存在的资源，请从资源目录选择有效 ID'), { status: 400 });
-  }
-  return normalized;
-}
-
-function textField(value, max, label, required = true) {
-  const text = String(value ?? '').trim();
-  if ((required && !text) || text.length > max) throw Object.assign(new Error(`${label}不能为空且不能超过 ${max} 字`), { status: 400 });
-  return text;
-}
-
-function templateInput(body) {
-  const name = textField(body?.name, 40, '礼包名称');
-  const description = textField(body?.description, 160, '礼包说明', false);
-  const ops = mailGiftOps(body?.ops);
-  return { name, description, ops };
-}
-
-function normalizedGiftOps(ops) {
-  return ops.map((op) => {
-    if (op.type === 'coins') return { type: 'coins', mode: op.mode || 'add', amount: op.amount };
-    if (op.type === 'owned') return { type: 'owned', ids: [...op.ids].sort() };
-    return { type: op.type, items: Object.fromEntries(Object.entries(op.items).sort(([a], [b]) => a.localeCompare(b))) };
-  }).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
-}
-
-function mailInput(body, replay = false) {
-  const kind = body?.kind === 'gift' ? 'gift' : body?.kind === 'announcement' ? 'announcement' : '';
-  if (!kind) throw Object.assign(new Error('邮件类型只能是 announcement 或 gift'), { status: 400 });
-  const title = textField(body?.title, 80, '邮件标题');
-  const content = textField(body?.body, 10000, '邮件正文');
-  const audience = body?.audience === 'user' ? 'user' : body?.audience === 'all' ? 'all' : '';
-  if (!audience) throw Object.assign(new Error('邮件范围只能是 all 或 user'), { status: 400 });
-  const targetUserId = audience === 'user' ? String(body?.targetUserId || '') : null;
-  if (audience === 'user' && (!safeId(targetUserId) || (!replay && !db.prepare('SELECT id FROM users WHERE id=? AND disabled=0').get(targetUserId)))) throw Object.assign(new Error('目标账号不存在或已停用'), { status: 400 });
-  const ops = kind === 'gift' ? mailGiftOps(body?.ops) : [];
-  if (kind === 'announcement' && Array.isArray(body?.ops) && body.ops.length) throw Object.assign(new Error('公告邮件不能带礼包附件'), { status: 400 });
-  const expiresAt = body?.expiresAt === null || body?.expiresAt === undefined || body?.expiresAt === '' ? null : Number(body.expiresAt);
-  if (expiresAt !== null && (!Number.isSafeInteger(expiresAt) || expiresAt < 1 || (!replay && (expiresAt <= Date.now() || expiresAt > Date.now() + 366 * 86400000)))) throw Object.assign(new Error('过期时间必须在现在到一年内'), { status: 400 });
-  const idempotencyKey = String(body?.idempotencyKey || '').trim();
-  if (!/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey)) throw Object.assign(new Error('邮件请求缺少有效的幂等键'), { status: 400 });
-  return { kind, title, body: content, audience, targetUserId, ops, expiresAt, idempotencyKey };
-}
-
-function applyGiftOpsToSave(data, ops) {
-  data = validateSave(data).data;
-  const addQuantity = (current, amount, maximum = Number.MAX_SAFE_INTEGER) => {
-    const next = current + amount;
-    if (!Number.isSafeInteger(next) || next < current || next > maximum) throw Object.assign(new Error('这份礼包超过当前存档的数量容量，未发放任何物品'), { status: 409, code: 'SAVE_CAPACITY_EXCEEDED' });
-    return next;
-  };
-  data.owned = [...new Set(data.owned)];
-  for (const op of ops) {
-    if (op.type === 'coins') data.coins = addQuantity(data.coins, op.amount);
-    if (op.type === 'owned') data.owned = [...new Set([...data.owned, ...op.ids])];
-    if (['crops', 'seeds', 'decor'].includes(op.type)) {
-      data[op.type] = data[op.type] || {};
-      for (const [key, amount] of Object.entries(op.items)) data[op.type][key] = addQuantity(data[op.type][key] || 0, amount);
-    }
-    if (['pantry', 'dishes'].includes(op.type)) {
-      const inventory = ensureHomestead(data)[op.type];
-      for (const [key, amount] of Object.entries(op.items)) inventory[key] = addQuantity(inventory[key] || 0, amount, 999999);
-    }
-  }
-  data.savedAt = Date.now();
-  return data;
-}
-
-// All mailbox counters describe currently available deliveries, independently
-// of a page/filter. Pending is a union: an unread, unclaimed gift counts once.
-const AVAILABLE_MAIL_SQL = "d.user_id=? AND m.status='published' AND m.published_at<=? AND (m.expires_at IS NULL OR m.expires_at>?)";
-function mailSummary(userId, now = Date.now()) {
-  const row = db.prepare(`SELECT COUNT(*) AS total,
-    COALESCE(SUM(d.read_at IS NULL),0) AS unread,
-    COALESCE(SUM(m.kind='gift' AND d.claimed_at IS NULL),0) AS unclaimed,
-    COALESCE(SUM(d.read_at IS NULL OR (m.kind='gift' AND d.claimed_at IS NULL)),0) AS pending
-    FROM mail_deliveries d JOIN mail_messages m ON m.id=d.message_id
-    WHERE ${AVAILABLE_MAIL_SQL}`).get(userId, now, now);
-  const latest = db.prepare(`SELECT m.id,m.published_at FROM mail_deliveries d JOIN mail_messages m ON m.id=d.message_id
-    WHERE ${AVAILABLE_MAIL_SQL} ORDER BY m.published_at DESC,m.id DESC LIMIT 1`).get(userId, now, now);
-  // UUID lexical order is not arrival order. Include every effective delivery
-  // at the newest timestamp so a later, smaller UUID in the same millisecond
-  // still changes the notification marker. Avoid non-persistent SQLite rowid.
-  const latestIds = latest ? db.prepare(`SELECT m.id FROM mail_deliveries d JOIN mail_messages m ON m.id=d.message_id
-    WHERE ${AVAILABLE_MAIL_SQL} AND m.published_at=? ORDER BY m.id DESC`).all(userId, now, now, latest.published_at).map((mail) => mail.id) : [];
-  return { unread: Number(row.unread), unclaimed: Number(row.unclaimed), pending: Number(row.pending),
-    total: Number(row.total), latest: latest ? { id: latest.id, publishedAt: latest.published_at, ids: latestIds } : null };
-}
-
-function mailPageCursor(value, filter) {
-  if (!value) return null;
-  try {
-    if (value.length > 512 || !/^[A-Za-z0-9_-]+$/.test(value)) throw new Error('format');
-    const cursor = JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
-    if (cursor.v !== 1 || cursor.filter !== filter || !Number.isSafeInteger(cursor.publishedAt) || cursor.publishedAt < 0 || !safeId(cursor.id)) throw new Error('fields');
-    return cursor;
-  } catch {
-    throw Object.assign(new Error('邮件分页位置无效，请刷新列表'), { status: 400, code: 'MAIL_CURSOR_INVALID' });
-  }
-}
-
-function nextMailCursor(row, filter) {
-  return Buffer.from(JSON.stringify({ v: 1, publishedAt: row.published_at, id: row.id, filter })).toString('base64url');
-}
-
-function mailMessageView(row) {
-  return { id: row.id, kind: row.kind, title: row.title, body: row.body, ops: JSON.parse(row.ops_json),
-    createdAt: row.created_at, publishedAt: row.published_at, expiresAt: row.expires_at, readAt: row.read_at, claimedAt: row.claimed_at };
-}
-
 function entitlementView(userId, now = Date.now()) {
-  const freeEntitlements = serviceSettings().freeEntitlements;
-  const rows = db.prepare(`SELECT feature, valid_from, valid_until, source
+  const service = serviceSettings();
+  const freeEntitlements = service.freeEntitlements;
+  const rows = db.prepare(`SELECT feature, valid_from, valid_until, source, created_at, updated_at
     FROM entitlements
-    WHERE user_id=? AND valid_from<=? AND (valid_until IS NULL OR valid_until>?)
-    ORDER BY feature ASC, valid_until DESC`).all(userId, now, now);
+    WHERE user_id=? AND valid_from<=?
+    ORDER BY feature ASC, valid_until DESC`).all(userId, now)
+    .map((row) => ({ ...row, valid_until: deferredValidUntil(row, service, now) }))
+    .filter((row) => row.valid_until === null || row.valid_until > now);
   const byFeature = new Map();
   if (freeEntitlements) {
     for (const feature of TEST_FEATURES) {
       byFeature.set(feature, { feature, valid_from: 0, valid_until: null, source: 'free_public' });
     }
   }
-  for (const row of rows) {
+  for (const row of effectiveEntitlements(rows)) {
     if (!byFeature.has(row.feature)) byFeature.set(row.feature, row);
   }
   const entries = [...byFeature.values()].map((row) => ({
@@ -641,21 +539,27 @@ function entitlementView(userId, now = Date.now()) {
   const paid = entries.some((entry) => entry.source === 'payment');
   const expiry = entries.map((entry) => entry.validUntil).filter(Number.isFinite);
   return {
-    plan: freeEntitlements ? 'free-public' : (paid ? 'portal-member' : (features.length ? 'test-premium' : 'free')),
+    plan: freeEntitlements ? 'free-public' : (paid || features.includes('portal_member') ? 'portal-member' : (features.length ? 'test-premium' : 'free')),
     freeEntitlements,
     features,
     entitlements: entries,
-    expiresAt: expiry.length ? Math.max(...expiry) : null,
+    expiresAt: entries.some(e => e.validUntil === null) ? null : expiry.length ? Math.max(...expiry) : null,
     checkedAt: now,
   };
 }
 
 function hasEntitlement(userId, feature, now = Date.now()) {
   if (serviceSettings().freeEntitlements && TEST_FEATURES.has(String(feature))) return true;
-  return !!db.prepare(`SELECT 1 FROM entitlements
-    WHERE user_id=? AND feature=? AND valid_from<=? AND (valid_until IS NULL OR valid_until>?) LIMIT 1`)
-    .get(userId, feature, now, now);
+  return entitlementView(userId, now).features.includes(String(feature));
 }
+
+// 远程联机权限（房主付费制）：限免期间全员可开远程房间；限免关闭后只有房主需要有效的 portal_member，加入方一直免费。
+// 局域网联机（配对码直连）不经服务器，始终免费。客户端同口径见 js/core/account.js canHostRemote、文案 js/shared/member-copy.js。
+function canHostRemote(userId) {
+  return serviceSettings().freeEntitlements || entitlementView(userId).features.includes('portal_member');
+}
+
+const MEMBER_REQUIRED_MESSAGE = '远程联机需要房主开通会员（只需房主开通，双方都能远程联机）。经费不足、服务器比较小，完全免费会让所有人都很卡，非常抱歉。免费玩家可以连同一个 WiFi 或开手机热点，用局域网联机。';
 
 const billing = createBilling({ db, entitlementView, userView, serviceSettings });
 
@@ -710,17 +614,17 @@ function authUser(req) {
 function validLogin(value) {
   return typeof value === 'string' && value.length >= 3 && value.length <= 32 && /^[A-Za-z0-9_\u4e00-\u9fff.-]+$/.test(value);
 }
-function readRawBody(req) {
+function readRawBody(req, maximum = MAX_SAVE_BYTES + 32 * 1024) {
   return new Promise((resolve, reject) => {
     let total = 0; const chunks = [];
-    req.on('data', (chunk) => { total += chunk.length; if (total > MAX_SAVE_BYTES + 32 * 1024) { reject(Object.assign(new Error('请求太大'), { status: 413 })); req.destroy(); return; } chunks.push(chunk); });
+    req.on('data', (chunk) => { total += chunk.length; if (total > maximum) { reject(Object.assign(new Error('请求太大'), { status: 413 })); req.destroy(); return; } chunks.push(chunk); });
     req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
 }
 
-async function readBody(req) {
-  const raw = await readRawBody(req);
+async function readBody(req, maximum) {
+  const raw = await readRawBody(req, maximum);
   let body;
   try { body = JSON.parse(raw.toString('utf8') || '{}'); }
   catch { throw Object.assign(new Error('请求不是有效 JSON'), { status: 400 }); }
@@ -751,19 +655,53 @@ function requireUser(req, res, headers) {
   return user;
 }
 
+// 邮件与礼盒路由模块（支持单人 targetUserId、多目标批量定向投递 targetUserIds 及全服群发）
+const mailGift = createMailAndGiftModule({ db, send, requireAdmin, requireUser, readBody, limited, clientIp, recordAdminAudit, adminUserView, adminSaveSummary, validateSave, hasEntitlement, originHeaders });
+const { applyGiftOpsToSave, mailGiftOps, safeId, giftOps, textField, mailSummary } = mailGift;
 const handleAdminWorkbench = createAdminWorkbench({ db, send, requireAdmin, readBody, limited, clientIp, recordAdminAudit, adminUserView, adminSaveSummary, serviceSettings });
+const handleSupport = createSupportModule({ db, send, requireUser, requireAdmin, readBody, recordAdminAudit, clientIp, limited, authUser });
+const handleRedeem = createRedeemModule({ db, send, requireUser, requireAdmin, readBody, recordAdminAudit, clientIp, limited, applyGiftOpsToSave, validateSave, mailGiftOps });
+const dyeResults = createDyeResults(db);
+const handleDyeRooms = createDyeRooms({ send, requireUser, readBody, limited, results: dyeResults, canHostRemote, memberRequiredMessage: MEMBER_REQUIRED_MESSAGE });
+const handleShopRooms = createShopRooms({ send, requireUser, readBody, limited, canHostRemote, memberRequiredMessage: MEMBER_REQUIRED_MESSAGE });
+const friendsModule = createFriendsModule({ db, send, readBody, requireUser, limited, hasEntitlement, validateSave });
 
 async function handleApi(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (!url.pathname.startsWith('/api/')) return false;
   const headers = originHeaders(req);
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, { ...headers, 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Test-Admin-Token, X-Admin-Token, X-Nikki-Account-Id', 'Access-Control-Allow-Methods': 'DELETE,GET,POST,PUT,OPTIONS', 'Access-Control-Max-Age': '600' }).end();
+    res.writeHead(204, { ...headers, 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Test-Admin-Token, X-Admin-Token, X-Nikki-Account-Id, X-Feedback-Token', 'Access-Control-Allow-Methods': 'DELETE,GET,POST,PUT,OPTIONS', 'Access-Control-Max-Age': '600' }).end();
     return true;
   }
   if (!requestSecurity.isOriginAllowed(req)) { send(res, 403, { error: '来源不被允许' }); return true; }
   try {
     if (await handleAdminWorkbench(req, res, url, headers)) return true;
+    if (await handleSupport(req, res, url, headers)) return true;
+    if (await handleRedeem(req, res, url, headers)) return true;
+    if (await friendsModule.handle(req, res, url, headers)) return true;
+    if (url.pathname === '/api/dye/results/claim' && req.method === 'POST') {
+      const user = requireUser(req, res, headers); if (!user) return true;
+      if (limited(`dye-claim:${user.id}`, 30, 60000)) { send(res, 429, { error: '领取太频繁，请稍后再试' }, headers); return true; }
+      if (!hasEntitlement(user.id, 'cloud_sync')) { send(res, 403, { error: '请先启用云同步，比赛记录仍会保留', code: 'CLOUD_SYNC_REQUIRED' }, headers); return true; }
+      if (!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type'] || ''))) { send(res, 415, { error: '领取需要JSON请求' }, headers); return true; }
+      const body = await readBody(req, 4096);
+      if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !['round', 'baseRevision'].includes(k))) {
+        send(res, 400, { error: '领取参数不正确', code: 'DYE_CLAIM_INVALID' }, headers); return true;
+      }
+      send(res, 200, dyeResults.claim(user.id, body.round, body.baseRevision, validateSave), headers); return true;
+    }
+    if (url.pathname === '/api/dye/results' && req.method === 'GET') {
+      const user = requireUser(req, res, headers); if (!user) return true;
+      if (limited(`dye-results:${user.id}`, 30, 60000)) { send(res, 429, { error: '读取记录太频繁，请稍后再试' }, headers); return true; }
+      if ([...url.searchParams.keys()].some(k => k !== 'after') ||
+          (url.searchParams.has('after') && !/^(0|[1-9]\d{0,15})$/.test(url.searchParams.get('after')))) {
+        send(res, 400, { error: '对局记录参数不正确', code: 'DYE_RESULT_CURSOR' }, headers); return true;
+      }
+      send(res, 200, dyeResults.list(user.id, Number(url.searchParams.get('after') || 0)), headers); return true;
+    }
+    if (await handleDyeRooms(req, res, url, headers)) return true;
+    if (await handleShopRooms(req, res, url, headers)) return true;
     if (url.pathname === '/api/admin/launch' && req.method === 'POST') {
       if (!ADMIN_API_TOKEN || !adminAuth(req)) { send(res, 401, { error: '需要管理员令牌', code: 'ADMIN_AUTH_REQUIRED' }, headers); return true; }
       if (limited(`admin-launch:${clientIp(req)}`, 12, 60000)) { send(res, 429, { error: '管理台启动请求太频繁，请稍后再试' }, headers); return true; }
@@ -799,248 +737,24 @@ async function handleApi(req, res) {
         if (limited(`admin-settings:${clientIp(req)}`, 20, 60000)) { send(res, 429, { error: '设置操作太频繁，请稍后再试' }, headers); return true; }
         updateServiceSettings(await readBody(req), req);
       }
-      send(res, 200, { settings: serviceSettings(), billing: billing.status() }, headers); return true;
+      const paidStats = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(amount_fen), 0) AS totalFen FROM billing_orders WHERE status='PAID'").get() || {};
+      const pendingCount = Number(db.prepare("SELECT COUNT(*) AS n FROM billing_orders WHERE status='PENDING'").get()?.n || 0);
+      const refundReviewCount = Number(db.prepare("SELECT COUNT(*) AS n FROM billing_orders WHERE status='REFUND_REVIEW'").get()?.n || 0);
+      const recentOrders = db.prepare("SELECT o.id,o.user_id,u.username,o.out_trade_no,o.sku,o.description,o.amount_fen,o.plan_days,o.channel,o.status,o.created_at,o.paid_at,o.refunded_at,o.last_error FROM billing_orders o LEFT JOIN users u ON u.id=o.user_id ORDER BY CASE WHEN o.status='REFUND_REVIEW' THEN 0 ELSE 1 END, o.created_at DESC, o.id DESC LIMIT 12").all().map((o) => ({
+        id: o.id, userId: o.user_id, username: o.username || '', outTradeNo: o.out_trade_no, sku: o.sku, description: o.description,
+        amountFen: o.amount_fen, planDays: o.plan_days, channel: o.channel, status: o.status,
+        createdAt: o.created_at, paidAt: o.paid_at || null, refundedAt: o.refunded_at || null, lastError: o.last_error || '',
+      }));
+      const fStats = typeof friendsModule.stats === 'function' ? friendsModule.stats() : { onlineUsers: 0, activeRoomsInPresence: 0, acceptedFriendships: 0 };
+      const dStats = typeof handleDyeRooms.stats === 'function' ? handleDyeRooms.stats() : { activeRooms: 0, activePlayers: 0 };
+      const sStats = typeof handleShopRooms.stats === 'function' ? handleShopRooms.stats() : { activeRooms: 0, activePlayers: 0 };
+      const liveops = {
+        orders: { paidCount: Number(paidStats.n || 0), paidTotalFen: Number(paidStats.totalFen || 0), pendingCount, refundReviewCount, recentOrders },
+        realtime: { onlineUsers: fStats.onlineUsers, activeRoomsInPresence: fStats.activeRoomsInPresence, acceptedFriendships: fStats.acceptedFriendships, dyeRooms: dStats.activeRooms, dyePlayers: dStats.activePlayers, shopRooms: sStats.activeRooms, shopPlayers: sStats.activePlayers },
+      };
+      send(res, 200, { settings: serviceSettings(), billing: billing.status(), liveops }, headers); return true;
     }
-    if (url.pathname === '/api/admin/gift-catalog' && req.method === 'GET') {
-      if (!requireAdmin(req, res, headers)) return true;
-      send(res, 200, GIFT_CATALOG, headers); return true;
-    }
-    const templateRoute = url.pathname.match(/^\/api\/admin\/gift-templates\/([^/]+)$/);
-    if (templateRoute && ['PUT', 'DELETE'].includes(req.method)) {
-      if (!requireAdmin(req, res, headers)) return true;
-      const id = decodeURIComponent(templateRoute[1]);
-      const old = db.prepare('SELECT id FROM gift_templates WHERE id=? AND active=1').get(id);
-      if (!old) { send(res, 404, { error: '礼包模板不存在' }, headers); return true; }
-      if (req.method === 'DELETE') {
-        db.prepare('UPDATE gift_templates SET active=0,updated_at=? WHERE id=?').run(Date.now(), id);
-        recordAdminAudit('gift_template.archive', null, { templateId: id }, req);
-        send(res, 200, { ok: true }, headers); return true;
-      }
-      const input = templateInput(await readBody(req));
-      db.prepare('UPDATE gift_templates SET name=?,description=?,ops_json=?,updated_at=? WHERE id=?').run(input.name, input.description, JSON.stringify(input.ops), Date.now(), id);
-      recordAdminAudit('gift_template.update', null, { templateId: id, name: input.name, ops: input.ops }, req);
-      send(res, 200, { ok: true, template: { id, ...input } }, headers); return true;
-    }
-    if (url.pathname === '/api/admin/gift-templates' && req.method === 'POST') {
-      if (!requireAdmin(req, res, headers)) return true;
-      const input = templateInput(await readBody(req));
-      const now = Date.now(); const id = randomUUID();
-      db.prepare('INSERT INTO gift_templates (id,name,description,ops_json,active,created_at,updated_at) VALUES (?,?,?,?,1,?,?)').run(id, input.name, input.description, JSON.stringify(input.ops), now, now);
-      recordAdminAudit('gift_template.create', null, { templateId: id, name: input.name, ops: input.ops }, req);
-      send(res, 201, { ok: true, template: { id, ...input, createdAt: now, updatedAt: now } }, headers); return true;
-    }
-    if (url.pathname === '/api/admin/mail' && req.method === 'POST') {
-      if (!requireAdmin(req, res, headers)) return true;
-      if (limited(`admin-mail:${clientIp(req)}`, 20, 60000)) { send(res, 429, { error: '发信操作太频繁，请稍后再试' }, headers); return true; }
-      const body = await readBody(req);
-      const input = mailInput(body, true);
-      const previous = db.prepare('SELECT id,kind,title,body,ops_json,audience,target_user_id,expires_at,created_at FROM mail_messages WHERE idempotency_key=?').get(input.idempotencyKey);
-      if (previous) {
-        const matches = previous.kind === input.kind && previous.title === input.title && previous.body === input.body && previous.audience === input.audience
-          && previous.target_user_id === input.targetUserId && previous.expires_at === input.expiresAt
-          && JSON.stringify(normalizedGiftOps(JSON.parse(previous.ops_json))) === JSON.stringify(normalizedGiftOps(input.ops));
-        if (!matches) { send(res, 409, { error: '这个请求编号已用于不同内容或收件人的邮件，请勿重复使用', code: 'IDEMPOTENCY_CONFLICT' }, headers); return true; }
-        const recipientCount = Number(db.prepare('SELECT COUNT(*) AS n FROM mail_deliveries WHERE message_id=?').get(previous.id).n);
-        send(res, 200, { ok: true, idempotent: true, message: { id: previous.id, ...input, createdAt: previous.created_at, recipientCount } }, headers); return true;
-      }
-      mailInput(body);
-      const now = Date.now(); const id = randomUUID();
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        db.prepare('INSERT INTO mail_messages (id,kind,title,body,ops_json,audience,target_user_id,status,idempotency_key,created_by,created_at,published_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-          .run(id, input.kind, input.title, input.body, JSON.stringify(input.ops), input.audience, input.targetUserId, 'published', input.idempotencyKey, 'admin', now, now, input.expiresAt);
-        if (input.audience === 'all') db.prepare('INSERT INTO mail_deliveries (message_id,user_id,created_at) SELECT ?,id,? FROM users WHERE disabled=0').run(id, now);
-        else db.prepare('INSERT INTO mail_deliveries (message_id,user_id,created_at) VALUES (?,?,?)').run(id, input.targetUserId, now);
-        recordAdminAudit('mail.publish', input.targetUserId, { messageId: id, kind: input.kind, title: input.title, audience: input.audience, ops: input.ops, expiresAt: input.expiresAt }, req);
-        db.exec('COMMIT');
-      } catch (error) { try { db.exec('ROLLBACK'); } catch { /* preserve original error */ } throw error; }
-      send(res, 201, { ok: true, message: { id, ...input, createdAt: now, recipientCount: Number(db.prepare('SELECT COUNT(*) AS n FROM mail_deliveries WHERE message_id=?').get(id).n) } }, headers); return true;
-    }
-    const giftAccount = url.pathname.match(/^\/api\/admin\/accounts\/([^/]+)\/gift$/);
-    if (giftAccount && req.method === 'POST') {
-      if (!requireAdmin(req, res, headers)) return true;
-      if (limited(`admin-gift:${clientIp(req)}`, 30, 60000)) { send(res, 429, { error: '礼包操作太频繁，请稍后再试' }, headers); return true; }
-      const id = decodeURIComponent(giftAccount[1]);
-      const row = db.prepare('SELECT id,username,created_at,disabled FROM users WHERE id=?').get(id);
-      if (!row) { send(res, 404, { error: '账号不存在' }, headers); return true; }
-      const body = await readBody(req);
-      const ops = mailGiftOps(body.ops);
-      const idempotencyKey = String(body.idempotencyKey || '').trim();
-      if (!/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey)) { send(res, 400, { error: '礼包请求缺少有效的幂等键', code: 'IDEMPOTENCY_KEY_REQUIRED' }, headers); return true; }
-      const previousGift = db.prepare('SELECT id,user_id,items_json,before_revision,after_revision,status,created_at FROM gift_grants WHERE idempotency_key=?').get(idempotencyKey);
-      if (previousGift) {
-        if (previousGift.user_id !== id || JSON.stringify(normalizedGiftOps(JSON.parse(previousGift.items_json))) !== JSON.stringify(normalizedGiftOps(ops))) { send(res, 409, { error: '这个请求编号已用于不同账号或礼包，请勿重复使用', code: 'IDEMPOTENCY_CONFLICT' }, headers); return true; }
-        send(res, 200, { ok: true, idempotent: true, gift: { id: previousGift.id, ops: JSON.parse(previousGift.items_json), beforeRevision: previousGift.before_revision, revision: previousGift.after_revision, status: previousGift.status, issuedAt: previousGift.created_at } }, headers); return true;
-      }
-      if (row.disabled) { send(res, 409, { error: '账号已停用，请恢复账号后再发放礼包', code: 'ACCOUNT_DISABLED' }, headers); return true; }
-      const old = db.prepare('SELECT revision,payload,payload_bytes,checksum,client_updated_at,server_updated_at FROM saves WHERE user_id=?').get(id);
-      if (!old) { send(res, 404, { error: '该账号还没有云存档，无法发放礼包', code: 'SAVE_NOT_FOUND' }, headers); return true; }
-      if (!Number.isSafeInteger(body.baseRevision) || body.baseRevision < 0) { send(res, 400, { error: '发放前需要有效的存档版本，请刷新详情', code: 'SAVE_REVISION_REQUIRED' }, headers); return true; }
-      if (body.baseRevision !== old.revision) { send(res, 409, { error: '存档在查看后发生了变化，请刷新详情后再发放', code: 'SAVE_REVISION_CONFLICT', currentRevision: old.revision }, headers); return true; }
-      let parsedOld;
-      try { parsedOld = JSON.parse(old.payload); }
-      catch { send(res, 409, { error: '该账号云存档已经损坏，无法直接改写', code: 'SAVE_CORRUPTED' }, headers); return true; }
-      const data = applyGiftOpsToSave(parsedOld, ops);
-      const checked = validateSave(data);
-      const now = Date.now();
-      const giftId = randomUUID();
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const current = db.prepare('SELECT revision FROM saves WHERE user_id=?').get(id);
-        if (!current || current.revision !== old.revision) {
-          db.exec('ROLLBACK');
-          send(res, 409, { error: '存档在查看后发生了变化，请刷新详情后再发放', code: 'SAVE_REVISION_CONFLICT', currentRevision: current?.revision || 0 }, headers); return true;
-        }
-        db.prepare('UPDATE saves SET revision=?,payload=?,payload_bytes=?,checksum=?,client_updated_at=?,server_updated_at=? WHERE user_id=?')
-          .run(old.revision + 1, checked.text, checked.bytes, checked.checksum, now, now, id);
-        db.prepare('INSERT INTO gift_grants (id,user_id,idempotency_key,items_json,operator,before_revision,after_revision,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-          .run(giftId, id, idempotencyKey, JSON.stringify(ops), 'admin-token', old.revision, old.revision + 1, 'applied', now);
-        recordAdminAudit('gift.issue', id, { username: row.username, baseRevision: old.revision, revision: old.revision + 1, ops }, req);
-        db.exec('COMMIT');
-      } catch (error) {
-        try { db.exec('ROLLBACK'); } catch { /* 保持原始错误 */ }
-        throw error;
-      }
-      const updated = db.prepare('SELECT revision,payload,payload_bytes,checksum,client_updated_at,server_updated_at FROM saves WHERE user_id=?').get(id);
-      send(res, 200, { ok: true, account: adminUserView(row, updated), gift: { id: giftId, revision: updated.revision, ops, issuedAt: now }, save: adminSaveSummary(updated) }, headers); return true;
-    }
-    if (url.pathname === '/api/mail' && req.method === 'GET') {
-      const user = requireUser(req, res, headers); if (!user) return true;
-      if (limited(`mail-list:${user.id}`, 60, 60000)) { send(res, 429, { error: '邮件请求太频繁，请稍后再试' }, headers); return true; }
-      const now = Date.now(); const limit = Math.max(1, Math.min(50, Math.trunc(Number(url.searchParams.get('limit') || 30) || 30)));
-      const filter = url.searchParams.get('filter') || 'all';
-      if (!['all', 'unclaimed'].includes(filter)) { send(res, 400, { error: '不支持的邮件筛选', code: 'MAIL_FILTER_INVALID' }, headers); return true; }
-      const cursor = mailPageCursor(url.searchParams.get('cursor'), filter);
-      const params = [user.id, now, now];
-      if (cursor) params.push(cursor.publishedAt, cursor.publishedAt, cursor.id);
-      params.push(limit + 1);
-      const rows = db.prepare(`SELECT m.id,m.kind,m.title,m.body,m.ops_json,m.created_at,m.published_at,m.expires_at,d.read_at,d.claimed_at
-        FROM mail_deliveries d JOIN mail_messages m ON m.id=d.message_id
-        WHERE ${AVAILABLE_MAIL_SQL}
-        ${filter === 'unclaimed' ? "AND m.kind='gift' AND d.claimed_at IS NULL" : ''}
-        ${cursor ? 'AND (m.published_at<? OR (m.published_at=? AND m.id<?))' : ''}
-        ORDER BY m.published_at DESC,m.id DESC LIMIT ?`).all(...params);
-      const hasMore = rows.length > limit; const page = rows.slice(0, limit);
-      send(res, 200, { ...mailSummary(user.id, now), messages: page.map(mailMessageView),
-        nextCursor: hasMore ? nextMailCursor(page[page.length - 1], filter) : null }, headers); return true;
-    }
-    if (['/api/mail/summary', '/api/mail/unread-count'].includes(url.pathname) && req.method === 'GET') {
-      const user = requireUser(req, res, headers); if (!user) return true;
-      send(res, 200, mailSummary(user.id), headers); return true;
-    }
-    if (url.pathname === '/api/mail/claim-all' && req.method === 'POST') {
-      const user = requireUser(req, res, headers); if (!user) return true;
-      const body = await readBody(req); const idempotencyKey = String(body?.idempotencyKey || '').trim();
-      if (!/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey)) { send(res, 400, { error: '领取请求缺少有效的幂等键' }, headers); return true; }
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        // Replay precedes entitlement, revision and mail availability checks.
-        // A completed (including empty) batch is immutable, even after revoke.
-        const previous = db.prepare('SELECT result_json FROM mail_claim_batches WHERE user_id=? AND idempotency_key=?').get(user.id, idempotencyKey);
-        if (previous) { db.exec('COMMIT'); send(res, 200, { ...JSON.parse(previous.result_json), idempotent: true }, headers); return true; }
-        if (db.prepare('SELECT 1 FROM mail_deliveries WHERE user_id=? AND claim_idempotency_key=?').get(user.id, idempotencyKey)) {
-          throw Object.assign(new Error('这个请求编号已用于单封邮件'), { status: 409, code: 'IDEMPOTENCY_CONFLICT' });
-        }
-        if (!Number.isSafeInteger(body.baseRevision) || body.baseRevision < 0) {
-          throw Object.assign(new Error('领取前请先同步存档并提供有效版本'), { status: 400, code: 'MAIL_REVISION_REQUIRED' });
-        }
-        if (!hasEntitlement(user.id, 'cloud_sync')) throw Object.assign(new Error('领取邮件礼包需要云存档权益'), { status: 403, code: 'CLOUD_SYNC_REQUIRED' });
-        const old = db.prepare('SELECT revision,payload,checksum FROM saves WHERE user_id=?').get(user.id);
-        if (!old) throw Object.assign(new Error('请先完成一次云存档同步，再领取邮件礼包'), { status: 409, code: 'SAVE_NOT_FOUND' });
-        if (body.baseRevision !== old.revision) throw Object.assign(new Error('领取前存档发生了变化，请重新同步后再试'), { status: 409, code: 'MAIL_REVISION_CONFLICT', currentRevision: old.revision });
-        let data;
-        try {
-          data = JSON.parse(old.payload); validateSave(data);
-          if (createHash('sha256').update(old.payload).digest('hex') !== old.checksum) throw new Error('checksum');
-        } catch { throw Object.assign(new Error('当前云存档损坏，无法发放礼包，请联系管理员'), { status: 409, code: 'SAVE_CORRUPTED' }); }
-        const now = Date.now();
-        const available = db.prepare(`SELECT m.id,m.ops_json FROM mail_deliveries d JOIN mail_messages m ON m.id=d.message_id
-          WHERE ${AVAILABLE_MAIL_SQL} AND m.kind='gift' AND d.claimed_at IS NULL
-          ORDER BY m.published_at DESC,m.id DESC LIMIT 101`).all(user.id, now, now);
-        const messages = available.slice(0, 100).map((row) => ({ id: row.id, ops: mailGiftOps(JSON.parse(row.ops_json)) }));
-        for (const message of messages) data = applyGiftOpsToSave(data, message.ops);
-        const revision = old.revision + (messages.length ? 1 : 0);
-        if (messages.length) {
-          const checked = validateSave(data);
-          const changed = db.prepare('UPDATE saves SET revision=?,payload=?,payload_bytes=?,checksum=?,client_updated_at=?,server_updated_at=? WHERE user_id=? AND revision=?')
-            .run(revision, checked.text, checked.bytes, checked.checksum, now, now, user.id, old.revision);
-          if (Number(changed.changes) !== 1) throw Object.assign(new Error('领取前存档发生了变化，请重新同步后再试'), { status: 409, code: 'MAIL_REVISION_CONFLICT' });
-          const save = adminSaveSummary({ revision, payload: checked.text, payload_bytes: checked.bytes, checksum: checked.checksum, client_updated_at: now, server_updated_at: now });
-          for (const message of messages) {
-            db.prepare('INSERT INTO gift_grants (id,user_id,idempotency_key,items_json,operator,before_revision,after_revision,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-              .run(randomUUID(), user.id, `mail:${message.id}:${user.id}`, JSON.stringify(message.ops), 'mail', old.revision, revision, 'applied', now);
-            // Individual retry remains compatible with old clients. The colon
-            // namespace cannot collide with valid client-supplied claim keys.
-            const receipt = { ok: true, claim: { messageId: message.id, revision, ops: message.ops, claimedAt: now }, save };
-            const updated = db.prepare('UPDATE mail_deliveries SET read_at=COALESCE(read_at,?),claimed_at=?,claim_idempotency_key=?,claim_result_json=? WHERE message_id=? AND user_id=? AND claimed_at IS NULL')
-              .run(now, now, `batch:${idempotencyKey}:${message.id}`, JSON.stringify(receipt), message.id, user.id);
-            if (Number(updated.changes) !== 1) throw Object.assign(new Error('邮件领取状态发生变化，请刷新后重试'), { status: 409, code: 'MAIL_CLAIM_CONFLICT' });
-          }
-          recordAdminAudit('mail.claim-all', user.id, { messageIds: messages.map((message) => message.id), beforeRevision: old.revision, revision }, req);
-        }
-        const result = { ok: true, count: messages.length, messageIds: messages.map((message) => message.id), claimedAt: now, revision, hasMore: available.length > 100 };
-        db.prepare('INSERT INTO mail_claim_batches(user_id,idempotency_key,result_json,created_at) VALUES (?,?,?,?)').run(user.id, idempotencyKey, JSON.stringify(result), now);
-        db.exec('COMMIT'); send(res, 200, result, headers); return true;
-      } catch (error) { try { db.exec('ROLLBACK'); } catch { /* preserve original error */ } throw error; }
-    }
-    const mailRoute = url.pathname.match(/^\/api\/mail\/([^/]+)\/(read|claim)$/);
-    if (mailRoute && req.method === 'POST') {
-      const user = requireUser(req, res, headers); if (!user) return true;
-      const messageId = decodeURIComponent(mailRoute[1]); const action = mailRoute[2]; const now = Date.now();
-      const row = db.prepare(`SELECT m.id,m.kind,m.title,m.body,m.ops_json,m.status,m.published_at,m.expires_at,d.read_at,d.claimed_at,d.claim_result_json
-        FROM mail_messages m JOIN mail_deliveries d ON d.message_id=m.id AND d.user_id=? WHERE m.id=?`).get(user.id, messageId);
-      if (!row || row.published_at > now) { send(res, 404, { error: '邮件不存在' }, headers); return true; }
-      // 已领取的重试返回原回执，即使邮件后来到期或撤回；不会再修改存档。
-      if (action === 'claim' && row.claimed_at && row.claim_result_json) {
-        const body = await readBody(req); const key = String(body?.idempotencyKey || '').trim();
-        if (!/^[A-Za-z0-9_-]{12,120}$/.test(key)) { send(res, 400, { error: '领取请求缺少有效的幂等键' }, headers); return true; }
-        if (db.prepare('SELECT 1 FROM mail_claim_batches WHERE user_id=? AND idempotency_key=?').get(user.id, key)) { send(res, 409, { error: '这个请求编号已用于批量领取', code: 'IDEMPOTENCY_CONFLICT' }, headers); return true; }
-        const used = db.prepare('SELECT message_id FROM mail_deliveries WHERE user_id=? AND claim_idempotency_key=?').get(user.id, key);
-        if (used && used.message_id !== messageId) { send(res, 409, { error: '这个请求编号已用于另一封邮件', code: 'IDEMPOTENCY_CONFLICT' }, headers); return true; }
-        send(res, 200, { ...JSON.parse(row.claim_result_json), idempotent: true }, headers); return true;
-      }
-      if (row.status !== 'published') { send(res, row.status === 'revoked' ? 410 : 404, { error: row.status === 'revoked' ? '邮件已被撤回' : '邮件不存在', ...(row.status === 'revoked' ? { code: 'MAIL_REVOKED' } : {}) }, headers); return true; }
-      if (row.expires_at !== null && row.expires_at <= now) { send(res, 410, { error: '邮件已过期', code: 'MAIL_EXPIRED' }, headers); return true; }
-      if (action === 'read') {
-        db.prepare('UPDATE mail_deliveries SET read_at=COALESCE(read_at,?) WHERE message_id=? AND user_id=?').run(now, messageId, user.id);
-        send(res, 200, { ok: true, readAt: row.read_at || now }, headers); return true;
-      }
-      if (row.kind !== 'gift') { send(res, 400, { error: '公告邮件没有礼包可领取', code: 'MAIL_NOT_GIFT' }, headers); return true; }
-      if (!hasEntitlement(user.id, 'cloud_sync')) { send(res, 403, { error: '领取邮件礼包需要云存档权益', code: 'CLOUD_SYNC_REQUIRED' }, headers); return true; }
-      const body = await readBody(req); const idempotencyKey = String(body?.idempotencyKey || '').trim();
-      if (!/^[A-Za-z0-9_-]{12,120}$/.test(idempotencyKey)) { send(res, 400, { error: '领取请求缺少有效的幂等键' }, headers); return true; }
-      if (db.prepare('SELECT 1 FROM mail_claim_batches WHERE user_id=? AND idempotency_key=?').get(user.id, idempotencyKey)) { send(res, 409, { error: '这个请求编号已用于批量领取', code: 'IDEMPOTENCY_CONFLICT' }, headers); return true; }
-      const usedClaimKey = db.prepare('SELECT message_id FROM mail_deliveries WHERE user_id=? AND claim_idempotency_key=?').get(user.id, idempotencyKey);
-      if (usedClaimKey && usedClaimKey.message_id !== messageId) { send(res, 409, { error: '这个请求编号已用于另一封邮件', code: 'IDEMPOTENCY_CONFLICT' }, headers); return true; }
-      const ops = mailGiftOps(JSON.parse(row.ops_json)); const giftGrantId = randomUUID();
-      db.exec('BEGIN IMMEDIATE');
-      try {
-        const fresh = db.prepare('SELECT claimed_at,claim_result_json FROM mail_deliveries WHERE message_id=? AND user_id=?').get(messageId, user.id);
-        if (fresh?.claimed_at && fresh.claim_result_json) { db.exec('COMMIT'); send(res, 200, { ...JSON.parse(fresh.claim_result_json), idempotent: true }, headers); return true; }
-        const available = db.prepare("SELECT 1 FROM mail_messages WHERE id=? AND status='published' AND published_at<=? AND (expires_at IS NULL OR expires_at>?)").get(messageId, Date.now(), Date.now());
-        if (!available) { db.exec('ROLLBACK'); send(res, 410, { error: '邮件已到期或被撤回，请刷新邮件列表', code: 'MAIL_UNAVAILABLE' }, headers); return true; }
-        const old = db.prepare('SELECT revision,payload,payload_bytes,checksum,client_updated_at,server_updated_at FROM saves WHERE user_id=?').get(user.id);
-        if (!old) { db.exec('ROLLBACK'); send(res, 409, { error: '请先完成一次云存档同步，再领取邮件礼包', code: 'SAVE_NOT_FOUND' }, headers); return true; }
-        const latest = db.prepare('SELECT revision,payload FROM saves WHERE user_id=?').get(user.id);
-        if (!Number.isSafeInteger(body.baseRevision) || body.baseRevision < 0) {
-          db.exec('ROLLBACK');
-          send(res, 400, { error: '领取前需要有效的存档版本，请重新同步', code: 'SAVE_REVISION_REQUIRED' }, headers); return true;
-        }
-        if (body.baseRevision !== latest.revision) {
-          db.exec('ROLLBACK');
-          send(res, 409, { error: '领取前存档发生了变化，请重新同步后再试', code: 'MAIL_REVISION_CONFLICT', currentRevision: latest.revision }, headers);
-          return true;
-        }
-        const latestData = applyGiftOpsToSave(JSON.parse(latest.payload), ops); const latestChecked = validateSave(latestData); const revision = latest.revision + 1;
-        db.prepare('UPDATE saves SET revision=?,payload=?,payload_bytes=?,checksum=?,client_updated_at=?,server_updated_at=? WHERE user_id=?').run(revision, latestChecked.text, latestChecked.bytes, latestChecked.checksum, now, now, user.id);
-        db.prepare('INSERT INTO gift_grants (id,user_id,idempotency_key,items_json,operator,before_revision,after_revision,status,created_at) VALUES (?,?,?,?,?,?,?,?,?)').run(giftGrantId, user.id, `mail:${messageId}:${user.id}`, JSON.stringify(ops), 'mail', latest.revision, revision, 'applied', now);
-        const result = { ok: true, claim: { messageId, revision, ops, claimedAt: now }, save: adminSaveSummary({ revision, payload: latestChecked.text, payload_bytes: latestChecked.bytes, checksum: latestChecked.checksum, client_updated_at: now, server_updated_at: now }) };
-        db.prepare('UPDATE mail_deliveries SET read_at=COALESCE(read_at,?),claimed_at=?,claim_idempotency_key=?,claim_result_json=? WHERE message_id=? AND user_id=? AND claimed_at IS NULL').run(now, now, idempotencyKey, JSON.stringify(result), messageId, user.id);
-        recordAdminAudit('mail.claim', user.id, { messageId, revision, ops }, req);
-        db.exec('COMMIT');
-        send(res, 200, result, headers); return true;
-      } catch (error) { try { db.exec('ROLLBACK'); } catch { /* preserve original error */ } throw error; }
-    }
+    if (await mailGift.handleRoute(req, res, url.pathname, url, headers)) return true;
     if (url.pathname === '/api/healthz' && req.method === 'GET') { send(res, 200, { ok: true, service: 'nikki-town-api', time: Date.now() }, headers); return true; }
     if (url.pathname === '/api/auth/register' && req.method === 'POST') {
       if (limited(`register:${clientIp(req)}`, 5, 60000)) { send(res, 429, { error: '操作太频繁，请稍后再试' }, headers); return true; }
@@ -1069,11 +783,30 @@ async function handleApi(req, res) {
       const token = newSession(row.id); send(res, 200, { user: userView(row) }, { ...headers, 'Set-Cookie': sessionCookie(token) }); return true;
     }
     if (url.pathname === '/api/auth/logout' && req.method === 'POST') {
+      // 旧页面或离线设备补发退出时，不得注销随后登录的其他账号。
+      if (req.headers['x-nikki-account-id'] !== undefined && !requireUser(req, res, headers)) return true;
       const token = sessionToken(req, parseCookies(req)); if (token) db.prepare('DELETE FROM sessions WHERE token_hash=?').run(tokenHash(token));
       send(res, 200, { ok: true }, { ...headers, 'Set-Cookie': clearSessionCookie() }); return true;
     }
     if (url.pathname === '/api/auth/me' && req.method === 'GET') {
       const user = requireUser(req, res, headers); if (user) send(res, 200, { user: userView(user) }, headers); return true;
+    }
+    // 联机做客：给已登录玩家签发 TRTC 进房票据。只在开局牵线时调用一次，
+    // 实时数据全程走 TRTC 云/P2P，不经过本服务。userSig 与 SecretKey 不落日志。
+    if (url.pathname === '/api/rtc-token' && req.method === 'GET') {
+      const user = requireUser(req, res, headers); if (!user) return true;
+      // 房主付费制：只有建房方需要会员；做客方（guest）免费。缺省 role 视为 guest，兼容旧客户端。
+      const role = new URL(req.url, 'http://localhost').searchParams.get('role') === 'host' ? 'host' : 'guest';
+      if (role === 'host' && !canHostRemote(user.id)) { send(res, 403, { error: MEMBER_REQUIRED_MESSAGE, code: 'MEMBER_REQUIRED' }, headers); return true; }
+      if (limited(`rtc:${user.id}`, 10, 60000) || limited(`rtc-ip:${clientIp(req)}`, 30, 60000)) { send(res, 429, { error: '签名请求太频繁，请稍后再试' }, headers); return true; }
+      const sdkAppId = Number(process.env.TRTC_SDKAPPID), secretKey = process.env.TRTC_SECRET;
+      if (!Number.isInteger(sdkAppId) || sdkAppId <= 0 || !secretKey) { send(res, 503, { error: '联机服务暂未开放' }, headers); return true; }
+      const userId = 'u' + String(user.id).replace(/-/g, '').slice(0, 24);
+      try {
+        const userSig = genUserSig({ sdkAppId, secretKey, userId, expire: 3600 });
+        send(res, 200, { sdkAppId, userId, userSig, expire: 3600 }, headers);
+      } catch (error) { send(res, 500, { error: '联机票据生成失败' }, headers); }
+      return true;
     }
     if (url.pathname === '/api/account/entitlements' && req.method === 'GET') {
       const user = requireUser(req, res, headers); if (!user) return true;
@@ -1157,8 +890,8 @@ async function handleApi(req, res) {
       const user = requireUser(req, res, headers); if (!user) return true;
       if (!hasEntitlement(user.id, 'cloud_sync')) { sendCloudSyncRequired(res, headers, user.id); return true; }
       const row = db.prepare('SELECT revision,payload,checksum,client_updated_at,server_updated_at FROM saves WHERE user_id=?').get(user.id);
-      if (!row) send(res, 404, { error: '还没有云存档' }, headers);
-      else send(res, 200, { revision: row.revision, data: JSON.parse(row.payload), checksum: row.checksum, clientUpdatedAt: row.client_updated_at, serverUpdatedAt: row.server_updated_at }, headers);
+      if (!row) send(res, 404, { code: 'SAVE_NOT_FOUND', error: '还没有云存档' }, headers);
+      else send(res, 200, { revision: row.revision, data: readStoredSave(row), checksum: row.checksum, clientUpdatedAt: row.client_updated_at, serverUpdatedAt: row.server_updated_at }, headers);
       return true;
     }
     if (url.pathname === '/api/save' && req.method === 'PUT') {
@@ -1169,6 +902,7 @@ async function handleApi(req, res) {
       db.exec('BEGIN IMMEDIATE');
       try {
       const old = db.prepare('SELECT revision,payload,checksum,client_updated_at,server_updated_at FROM saves WHERE user_id=?').get(user.id);
+      const previousData = old && readStoredSave(old);
       // A response may be lost after COMMIT. An identical validated retry has
       // already succeeded, even if its original baseRevision is now stale.
       if (old && old.checksum === checked.checksum && old.payload === checked.text) {
@@ -1177,7 +911,7 @@ async function handleApi(req, res) {
       }
       if (!Number.isSafeInteger(base) || base < 0) { db.exec('ROLLBACK'); send(res, 400, { error: '同步需要有效的存档版本，请重新同步', code: 'SAVE_REVISION_REQUIRED' }, headers); return true; }
       if (!old && base !== 0) { db.exec('ROLLBACK'); send(res, 409, { error: '云存档已变化，请重新确认本地进度', code: 'SAVE_REVISION_CONFLICT', currentRevision: 0, conflict: null }, headers); return true; }
-      if (old && old.revision !== base) { db.exec('ROLLBACK'); send(res, 409, { error: '云端已有更新', conflict: { revision: old.revision, data: JSON.parse(old.payload), checksum: old.checksum, clientUpdatedAt: old.client_updated_at, serverUpdatedAt: old.server_updated_at } }, headers); return true; }
+      if (old && old.revision !== base) { db.exec('ROLLBACK'); send(res, 409, { error: '云端已有更新', conflict: { revision: old.revision, data: previousData, checksum: old.checksum, clientUpdatedAt: old.client_updated_at, serverUpdatedAt: old.server_updated_at } }, headers); return true; }
       if (old) db.prepare('UPDATE saves SET revision=?,payload=?,payload_bytes=?,checksum=?,client_updated_at=?,server_updated_at=? WHERE user_id=?').run(old.revision + 1, checked.text, checked.bytes, checked.checksum, Number.isFinite(body.clientUpdatedAt) ? body.clientUpdatedAt : null, now, user.id);
       else db.prepare('INSERT INTO saves (user_id,revision,payload,payload_bytes,checksum,client_updated_at,server_updated_at) VALUES (?,?,?,?,?,?,?)').run(user.id, 1, checked.text, checked.bytes, checked.checksum, Number.isFinite(body.clientUpdatedAt) ? body.clientUpdatedAt : null, now);
       const revision = old ? old.revision + 1 : 1;

@@ -1,14 +1,21 @@
 // 账号、云冲突与邮件面板；保留原会话归属检查和关闭清理。
 // 由 ui.js 的具名方法使用 .apply(this, arguments) 调用；不安装原型、不创建单例。
+import { panelArt } from './components/panel-art.js';
 import { h, fmt } from '../core/util.js';
-import { S } from '../core/state.js';
+import { townDayNumber } from '../shared/calendar.js';
+import { S, comparisonInventory } from '../core/state.js';
+import { comparisonTable, inventoryRows } from './components/preferences-save.js';
+import { audio } from '../core/audio.js';
 import { isBuildRoof } from '../world/yard-building.js';
 import { MAX_BUILD_FLOOR } from '../world/build-constants.js';
 import { live } from '../live/api.js';
+import { openMailInbox } from './mail-inbox.js';
 import { saveTransferPanel } from './save-transfer.js';
-import { account, accountSummary as currentAccountSummary } from '../core/account.js';
+import { account, accountSummary as currentAccountSummary, cloudProgressLabel } from '../core/account.js';
 import { LOCAL_PLAY } from '../core/local-play-mode.js';
 import { click } from './components/actions.js';
+import { memberShopPanel } from './member-shop-panel.js';
+import { memberNote } from './member-note.js';
 import { PANTRY, RECIPE, parseDishKey } from '../shared/homestead.js';
 
 export function mailAttachmentText(item) {
@@ -27,6 +34,9 @@ export function mailAttachmentText(item) {
 }
 
 export function refreshAccountUi() {
+  this._accountConflict?.checkOwner();
+  const progress = this.root?.querySelector('[data-cloud-progress]');
+  if (progress) progress.textContent = cloudProgressLabel();
   if (this.accountStatus) this.accountStatus.textContent = currentAccountSummary();
   if (this.accountEntry) this.accountEntry.textContent = currentAccountSummary();
 }
@@ -60,18 +70,43 @@ export async function refreshMailBadge(summary) {
   const pending = Math.max(0, Number(summary?.pending) || 0);
   const unclaimed = Math.max(0, Number(summary?.unclaimed) || 0);
   if (!pending) { this._mailNotice?.remove(); this._mailNotice = null; }
-  if (label) label.textContent = pending ? `邮件 · ${pending}` : '邮件';
-  this.mailBtn.classList.toggle('has-mail', pending > 0);
-  this.mailBtn.classList.toggle('has', pending > 0);
-  this.mailBtn.setAttribute('aria-label', pending ? `邮件，${pending} 封待处理，${unclaimed} 份礼包待领取` : '邮件');
+  const checking = !!owner && account.mailNeedsCheck;
+  const hint = pending ? `邮件，${pending} 封待处理，${unclaimed} 份礼包待领取` : '邮件';
+  if (label) label.textContent = checking ? '邮件 · 核对' : pending ? `邮件 · ${pending}` : '邮件';
+  this.mailBtn.classList.toggle('has-mail', pending > 0 || checking);
+  this.mailBtn.classList.toggle('has', pending > 0 || checking);
+  this.mailBtn.setAttribute('aria-label', checking ? hint + '，上次领取待核对' : hint);
+  this.refreshMenuBadges?.();
   this._mailPanelSummary?.(summary || {});
 }
 
-export function accountSessionPanel(kind) {
+function offlineAccountPanel(ui, kind, opts) {
+  const manage = () => {
+    modal.close(true);
+    saveTransferPanel(ui, { onBack: () => ui.accountSessionPanel(kind, opts), backLabel: '本机存档' });
+  };
+  const modal = ui.modal(h('div', { class: 'account-session', 'data-offline-save': '' },
+    h('h2', {}, '本机存档'),
+    h('p', { class: 'bento-stat-bar' }, '离线版会在本机保存小镇进度。账号、邮件和云同步需要使用联网版。'),
+    h('p', { class: 'fine' }, '换设备、移动游戏文件或清理浏览器数据前，请先导出存档。导入时可以先比较两份进度。'),
+    h('button', { type: 'button', class: 'btn', 'data-offline-transfer': '', onclick: click(manage) }, '存档导出 / 导入')),
+  { ribbon: '离线版', onBack: opts.onBack, backLabel: opts.backLabel });
+  return modal;
+}
+
+export function accountSessionPanel(kind, opts = {}) {
+  if (!opts.onBack && this._pendingModalBack) {
+    opts = { ...this._pendingModalBack, ...opts };
+    this._pendingModalBack = null;
+  }
   if (this._accountAccessModal && !this._accountAccessModal.veil._closed) return this._accountAccessModal;
+  if (account.serviceMissing) {
+    this._accountAccessModal = offlineAccountPanel(this, kind, opts);
+    return this._accountAccessModal;
+  }
   let modal, verifying = false;
-  const status = h('p', { class: 'fine', 'aria-live': 'polite' }, '正在确认登录状态…');
-  const retry = h('button', { class: 'btn', hidden: true, onclick: click(() => verify()) }, '重新连接');
+  const status = h('p', { class: 'fine bento-stat-bar', 'aria-live': 'polite' }, '正在确认登录状态…');
+  const retry = h('button', { type: 'button', class: 'btn', hidden: true, onclick: click(() => verify()) }, '重新连接');
   const verify = async () => {
     if (verifying || modal.veil._closed) return;
     verifying = true;
@@ -81,135 +116,24 @@ export function accountSessionPanel(kind) {
       const user = await account.ensureSession();
       if (modal.veil._closed) return;
       modal.close(true);
-      this._accountAccessModal = kind === 'mail' && user ? this.showMailPanel() : this.showAccountPanel();
+      this._accountAccessModal = kind === 'mail'
+        ? (user ? this.showMailPanel(opts) : this.showAccountPanel({ ...opts, onBack: () => this.mailPanel(opts), backLabel: '邮件中心' }))
+        : this.showAccountPanel(opts);
     } catch (error) {
       if (modal.veil._closed) return;
       status.textContent = `暂时无法连接账号服务，已有账号和本机进度会保留。${error.message || '请检查网络后重试。'}`;
-      retry.hidden = false;
+      retry.hidden = false; requestAnimationFrame(() => retry.focus({ preventScroll: true }));
     } finally { verifying = false; retry.disabled = false; }
   };
-  modal = this.modal(h('div', { class: 'account-session' }, h('h2', {}, kind === 'mail' ? '邮件中心' : '账号与云存档'), status, retry), { ribbon: kind === 'mail' ? 'MAIL' : 'ACCOUNT' });
+  modal = this.modal(h('div', { class: 'account-session' }, h('h2', {}, kind === 'mail' ? '邮件中心' : '账号与云存档'), status, retry), { ribbon: kind === 'mail' ? '邮件中心' : '账号中心', onBack: opts.onBack, backLabel: opts.backLabel });
   this._accountAccessModal = modal;
   verify();
   return modal;
 }
 
-export function mailPanel() { return this.accountSessionPanel('mail'); }
+export function mailPanel(opts = {}) { return this.accountSessionPanel('mail', opts); }
 
-export function showMailPanel() {
-  if (this._mailPanel && !this._mailPanel.veil._closed) return this._mailPanel;
-  const owner = account.profile?.id;
-  if (!owner) return this.accountPanel();
-  let modal, busy = false, messages = [], nextCursor = null, summary = {};
-  const list = h('div', { class: 'mail-list' }, h('div', { class: 'mail-loading' }, '正在收取邮件…'));
-  const counts = h('p', { class: 'mail-counts', 'aria-live': 'polite' }, '正在确认邮件状态…');
-  const status = h('p', { class: 'mail-status', role: 'status', 'aria-live': 'polite' });
-  const active = () => !!modal && !modal.veil._closed && account.profile?.id === owner;
-  const attachmentText = mailAttachmentText;
-  const refresh = h('button', { class: 'btn alt sm', type: 'button', 'data-mail-action': 'refresh', onclick: click(() => load(false)) }, '刷新');
-  const claimAll = h('button', { class: 'btn sm', type: 'button', 'data-mail-action': 'claim-all', onclick: click(() => mutate('all')) }, '一键领取');
-  const more = h('button', { class: 'btn alt sm', type: 'button', hidden: true, 'data-mail-action': 'more', onclick: click(() => load(true)) }, '加载更多');
-  const setStatus = (text, warning = false) => { status.textContent = text; status.setAttribute('role', warning ? 'alert' : 'status'); };
-  const updateButtons = () => {
-    if (!modal) return;
-    modal.box.querySelectorAll('.mailbox button').forEach(button => { button.disabled = busy; });
-    claimAll.disabled = busy || !(Number(summary.unclaimed) > 0);
-    more.hidden = !nextCursor;
-    list.setAttribute('aria-busy', String(busy));
-  };
-  const applySummary = value => {
-    if (!active()) return;
-    summary = value;
-    counts.textContent = `未读 ${Number(value.unread) || 0} 封 · 待领取 ${Number(value.unclaimed) || 0} 份 · 共 ${Number(value.total) || 0} 封`;
-    updateButtons();
-  };
-  const render = () => {
-    const cards = messages.length ? messages.map((item) => {
-      return h('article', { class: `mail-item${item.readAt ? '' : ' unread'}`, 'data-mail-id': item.id },
-        h('div', { class: 'mail-meta' }, h('b', {}, item.kind === 'gift' ? '礼包邮件' : '公告'), h('small', {}, new Date(item.createdAt).toLocaleString('zh-CN'))),
-        h('h3', {}, item.title),
-        h('div', { class: 'mail-tags' }, h('span', { class: `mail-tag ${item.readAt ? 'is-read' : 'is-unread'}` }, item.readAt ? '已读' : '未读'),
-          item.kind === 'gift' && h('span', { class: `mail-tag ${item.claimedAt ? 'is-claimed' : 'is-pending'}` }, item.claimedAt ? '已领取' : '待领取')),
-        h('p', {}, item.body),
-        item.kind === 'gift' && h('div', { class: 'mail-attachment' }, `附件：${attachmentText(item)}`),
-        h('div', { class: 'mail-actions' },
-          !item.readAt && h('button', { class: 'btn alt sm', type: 'button', 'data-mail-action': 'read', onclick: click(() => mutate('read', item)) }, '标为已读'),
-          item.kind === 'gift' && !item.claimedAt && h('button', { class: 'btn sm', type: 'button', 'data-mail-action': 'claim', onclick: click(() => mutate('claim', item)) }, '领取礼包'),
-          item.claimedAt && h('span', { class: 'mail-claimed' }, '已领取')));
-    }) : [h('div', { class: 'mail-empty' }, '暂时没有新邮件')];
-    list.replaceChildren(...cards);
-    updateButtons();
-  };
-  const fetchPage = async append => {
-    const result = await account.mailList({ limit: 20, ...(append && nextCursor ? { cursor: nextCursor } : {}) });
-    if (!active()) return;
-    const incoming = result.messages || [];
-    messages = append ? [...new Map([...messages, ...incoming].map(item => [item.id, item])).values()] : incoming;
-    nextCursor = result.nextCursor || null;
-    this.refreshMailBadge(result);
-    render();
-  };
-  const load = async append => {
-    if (!active() || busy || (append && !nextCursor)) return;
-    busy = true; updateButtons(); setStatus(append ? '正在加载更多…' : '正在刷新邮件…');
-    try { await fetchPage(append); if (active()) setStatus(`已显示 ${messages.length} 封${nextCursor ? '，下方可继续加载' : ''}`); }
-    catch (error) {
-      if (!active()) return;
-      setStatus(`${error.message || '邮件暂时无法加载'}，请稍后点击刷新。`, true);
-      if (!messages.length) list.replaceChildren(h('div', { class: 'mail-empty' }, '暂时无法收取邮件，本机进度已保留。'));
-    } finally { if (active()) { busy = false; updateButtons(); } }
-  };
-  const mutate = async (action, item) => {
-    if (!active() || busy) return;
-    busy = true; updateButtons(); setStatus(action === 'read' ? '正在标记已读…' : '正在领取，请稍候…');
-    try {
-      const result = action === 'all' ? await account.mailClaimAll() : action === 'read' ? await account.mailRead(item.id) : await account.mailClaim(item.id);
-      if (!active()) return;
-      const success = action === 'read' ? '已标为已读，未领取的礼包会继续提醒。' : action === 'all' ? `已领取 ${Number(result.count) || 0} 份礼包并同步到云存档。` : '礼包已领取并同步到云存档。';
-      if (action === 'all') {
-        const claimed = new Set(result.messageIds || []);
-        for (const row of messages) if (claimed.has(row.id)) row.readAt = row.claimedAt = result.claimedAt || Date.now();
-      } else {
-        item.readAt = result.readAt || result.claim?.claimedAt || Date.now();
-        if (action === 'claim') item.claimedAt = result.claim?.claimedAt || Date.now();
-      }
-      render();
-      try {
-        if (action === 'all') await fetchPage(false);
-        // 已读和领奖均从服务端重新确认摘要；已读礼包仍应保留待领取红点。
-        else { const value = await account.mailSummary(); if (active()) this.refreshMailBadge(value); }
-      } catch {
-        if (active()) setStatus(`${success} 邮件状态暂时未能刷新，稍后点击刷新即可。`, true);
-        return; // 领取已成功，摘要网络失败不能被表述为领取失败。
-      }
-      if (!active()) return;
-      setStatus(success);
-    } catch (error) {
-      if (!active()) return;
-      // 一键领取可能已有部分成功；重新获取服务端结果，绝不把整批假定为未领取。
-      let refreshed = false;
-      try { await fetchPage(false); refreshed = true; } catch { /* 保留已显示列表，允许之后手动刷新。 */ }
-      const partial = Number(error.claimedCount) > 0 ? `已确认领取 ${Number(error.claimedCount)} 份礼包，已领取内容不会重复发放。` : '';
-      if (active()) setStatus(`${partial}${error.message || '操作暂时未完成'}。${refreshed ? `已刷新邮件状态，可重试${action === 'read' ? '标记已读' : '剩余礼包'}。` : '邮件状态暂时未能刷新，请稍后点击刷新确认。'}`, true);
-    } finally { if (active()) { busy = false; updateButtons(); } }
-  };
-  const onAccount = () => { if (account.profile?.id !== owner) modal.close(true); };
-  modal = this.modal(h('div', { class: 'mailbox' }, h('h2', {}, '邮件中心'),
-    h('p', { class: 'fine' }, '礼包领取后写入云存档，不能重复领取。看过的礼包在领取前仍会提醒。'), counts,
-    h('div', { class: 'mail-toolbar' }, refresh, claimAll), status, list,
-    h('div', { class: 'mail-more' }, more)), {
-    ribbon: 'MAIL', cls: 'mail-modal',
-    onClose: () => {
-      globalThis.removeEventListener?.('nuannuan:account', onAccount);
-      if (this._mailPanel === modal) { this._mailPanel = null; this._mailPanelSummary = null; }
-    }
-  });
-  this._mailPanel = modal;
-  this._mailPanelSummary = applySummary;
-  globalThis.addEventListener?.('nuannuan:account', onAccount);
-  load(false);
-  return modal;
-}
+export function showMailPanel(opts = {}) { return openMailInbox(this, opts, mailAttachmentText); }
 
 export function accountSummary(data) {
   if (!data) return '暂无';
@@ -217,24 +141,136 @@ export function accountSummary(data) {
   const pieces = d.buildPlaced || [], levels = pieces.reduce((max, e) => Math.max(max, isBuildRoof(e.id) ? Math.min(MAX_BUILD_FLOOR + 1, e.level || 0) : Math.min(MAX_BUILD_FLOOR + 1, (e.level || 0) + 1)), 0);
   const island = d.buildQuest?.stage === 3 && d.buildQuest?.rewarded ? '已开放' : ['未接邀请', '准备便当', '等待首航'][d.buildQuest?.stage || 0] || '未开放';
   const plans = (d.decorLayouts?.build || []).filter(Boolean).length;
-  return `噗灵 ${fmt(d.coins || 0)} · 第 ${d.gday || 0} 天 · 房屋 Lv.${d.house || 1} · 海风岛${island} · ${pieces.length} 件摆放 / 最高 ${levels} 楼 / ${plans} 套方案`;
+  return `噗灵 ${fmt(d.coins || 0)} · 第 ${townDayNumber(d.gday)} 天 · 房屋 Lv.${d.house || 1} · 海风岛${island} · ${pieces.length} 件摆放 / 最高 ${levels} 楼 / ${plans} 套方案`;
+}
+
+function comparisonFacts(snapshot) {
+  const data = snapshot?.data || snapshot;
+  if (!data) return '';
+  const values = [];
+  if (Number.isSafeInteger(snapshot?.revision)) values.push('版本 ' + snapshot.revision);
+  const time = new Date(snapshot?.updatedAt || data.savedAt || 0);
+  if (time.getTime() > 0) {
+    const two = value => String(value).padStart(2, '0');
+    values.push(`${time.getFullYear()}/${two(time.getMonth() + 1)}/${two(time.getDate())} ${two(time.getHours())}:${two(time.getMinutes())}`);
+  }
+  if (Array.isArray(data.owned)) values.push(`衣橱 ${new Set(data.owned).size} 件`);
+  return values.join(' · ');
+}
+
+function inventoryDifferences(local, cloud) {
+  if (!local || !cloud?.data) return [];
+  const rows = inventoryRows(comparisonInventory(local), comparisonInventory(cloud.data));
+  return rows.filter(([, before, after]) => before !== after);
+}
+
+function compareProgress(ui, result, local, cloud, more) {
+  const changes = inventoryDifferences(result.local, result.cloud);
+  const show = (node, snapshot, column) => {
+    const facts = comparisonFacts(snapshot);
+    node.replaceChildren(...(facts ? [h('strong', {}, facts), h('br')] : []), ui.accountSummary(snapshot));
+    for (const row of changes.slice(0, 2)) node.append(h('br'), h('strong', {}, row[0] + ' ' + row[column]));
+  };
+  show(local, result.local, 1);
+  show(cloud, result.cloud, 2);
+  more.open = false;
+  more.hidden = changes.length <= 2;
+  more.replaceChildren();
+  if (more.hidden) return;
+  const rows = changes.slice(2);
+  more.append(h('summary', {}, '还有 ' + rows.length + ' 项冰箱和染坊差异'),
+    comparisonTable(rows, '冰箱和染坊的其他差异', ['项目', '本机', '云端']));
+}
+
+function confirmProgress(ui, choice, result, signal, review) {
+  const local = choice === 'local';
+  const picked = local ? result.local : result.cloud;
+  const detail = comparisonFacts(picked);
+  if (local && !result.cloud) {
+    const who = account.profile?.username || '当前账号';
+    const origin = account.differentSaveOwner ? '这份本机进度此前同步到其他账号或服务器。' : '';
+    return ui.confirm('上传到「' + who + '」？',
+      origin + '确认后会在当前账号创建云存档，后续进度跟随当前账号。原云档保持不变。',
+      '确认创建云档', { focusCancel: true, signal });
+  }
+  const what = local ? '将用本机进度替换云端进度，其他设备同步后也会使用这份进度。'
+    : '将替换本机进度并重新载入。替换前会在此设备保留一份备份。';
+  if (review.token && local) {
+    const warning = '云端可能已有' + review.label + '记录。已领取的物品不能重领。'
+      + (review.dish ? '已送达的食盒不会撤回。' : '');
+    return ui.confirm('确定要替换云端进度？',
+      warning + '两份进度不会合并。原云端进度会保存在「存档迁移」的' + review.label + '冲突副本中，每类只留最近一次。',
+      '保留副本并上传', { focusCancel: true, signal });
+  }
+  return ui.confirm(local ? '上传本机进度？' : '载入云端进度？',
+    [detail, ui.accountSummary(picked), what].filter(Boolean).join('。'),
+    local ? '确认上传' : '确认载入', { focusCancel: true, signal });
 }
 
 export function accountConflictPanel(result) {
+  this._accountConflict?.checkOwner();
   if (this._accountConflict && !this._accountConflict.modal.veil._closed) {
     this._accountConflict.update(result);
     return this._accountConflict.modal;
   }
   let m;
-  const entry = { busy: false, resolved: false, modal: null };
+  const owner = account.profile?.id;
+  const entry = { busy: false, resolved: false, modal: null, confirmation: null };
+  entry.checkOwner = () => {
+    if (owner === account.profile?.id) return true;
+    entry.resolved = true;
+    entry.busy = false;
+    entry.confirmation?.abort();
+    m.close(true);
+    return false;
+  };
+  const title = h('span');
+  const note = h('p', { class: 'fine' });
+  const localButton = h('button', { type: 'button', class: 'btn alt', onclick: click(() => closeAnd('local')) });
+  const cloudButton = h('button', { type: 'button', class: 'btn', onclick: click(() => closeAnd('cloud')) }, '使用云端进度');
+  const actions = h('div', { class: 'account-actions', onkeydown: (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const btns = [...e.currentTarget.querySelectorAll('button:not(:disabled)')];
+    const idx = btns.indexOf(e.target?.closest?.('button'));
+    if (idx < 0 || btns.length < 2) return;
+    e.preventDefault();
+    audio.sfx('tab');
+    btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]?.focus({ preventScroll: true });
+  } });
   const localSummary = h('span');
   const cloudSummary = h('span');
-  const status = h('p', { class: 'fine', 'aria-live': 'polite' });
+  const moreInventory = h('details', { class: 'account-inventory' });
+  const status = h('p', { class: 'fine bento-stat-bar', 'aria-live': 'polite' });
+  function readReview(cloud) {
+    try { return account.rewardReview(cloud); }
+    catch (error) { status.textContent = error.message; return null; }
+  }
   entry.update = (next) => {
+    const previous = entry.result;
+    entry.confirmation?.abort();
     entry.result = next;
-    localSummary.textContent = this.accountSummary(next.local);
-    cloudSummary.textContent = this.accountSummary(next.cloud);
-    status.textContent = '同步已暂停，请选择要保留的进度，也可以稍后再处理。';
+    compareProgress(this, next, localSummary, cloudSummary, moreInventory);
+    if (!next.cloud) {
+      title.textContent = '确认本机进度归属';
+      cloudSummary.textContent = '当前账号还没有云存档';
+      localButton.textContent = '为当前账号创建云档';
+      actions.replaceChildren(localButton);
+      status.textContent = '同步已暂停。稍后处理不会上传。';
+      note.textContent = account.differentSaveOwner
+        ? '本机进度曾与其他账号或服务器同步。请先核对当前账号，原云档保持不变。'
+        : '请先核对当前账号和本机进度，再决定是否创建云档。';
+      return;
+    }
+    title.textContent = '发现两份进度';
+    localButton.textContent = '保留本机并上传';
+    actions.replaceChildren(localButton, cloudButton);
+    note.textContent = account.differentSaveOwner
+      ? '本机进度曾与其他账号或服务器同步。两份进度无法合并，请先核对归属。'
+      : '两份进度无法合并。选云端会在此设备备份本机进度，选本机会替换云端进度。';
+    const review = readReview(next.cloud);
+    if (!review) return;
+    status.textContent = review.token ? review.label + '待核对。选择后可到「存档迁移」对比副本。'
+      : previous ? '进度有变化，已更新对比。请重新核对再选择。' : '同步已暂停。稍后处理会保留两份进度。';
   };
   entry.update(result);
   const setBusy = (busy) => {
@@ -242,11 +278,20 @@ export function accountConflictPanel(result) {
     m?.box.querySelectorAll('button').forEach((button) => { button.disabled = busy; });
   };
   const closeAnd = async (choice) => {
-    if (entry.busy || m.veil._closed) return;
+    if (entry.busy || entry.confirmation || m.veil._closed || !entry.checkOwner()) return;
+    const preview = entry.result;
+    const review = readReview(preview.cloud);
+    if (!review) return;
+    entry.confirmation = new AbortController();
+    try {
+      const agreed = await confirmProgress(this, choice, preview, entry.confirmation.signal, review);
+      if (!agreed || preview !== entry.result || m.veil._closed || !entry.checkOwner()) return;
+    } finally { entry.confirmation = null; }
     setBusy(true);
     status.textContent = '正在同步，请稍候…';
     try {
-      const r = await account.resolveSync(choice);
+      const r = await account.resolveSync(choice, review.token);
+      if (!entry.checkOwner() || m.veil._closed) return;
       if (r.kind === 'conflict') { entry.update(r); return r; }
       if (r.kind !== choice) {
         status.textContent = '这次同步尚未完成，进度已保留，请稍后重试。';
@@ -259,34 +304,34 @@ export function accountConflictPanel(result) {
       if (r.kind === 'cloud') {
         this.toast('已使用云端进度，正在重新载入');
         setTimeout(() => location.reload(), 220);
-      } else if (r.kind === 'local') this.toast('已将本机进度上传到云端');
+      } else if (r.kind === 'local') this.toast(review.token ? '已上传本机进度。原云端进度可在「存档迁移」查看。' : '已将本机进度上传到云端');
       return r;
     } catch (error) {
+      if (!entry.checkOwner() || m.veil._closed) return;
       if (error.status === 409 && error.body?.conflict) entry.update({ kind: 'conflict', cloud: error.body.conflict, local: entry.result.local });
       else status.textContent = error.message || '同步失败，进度已保留，请稍后重试。';
       this.toast(error.message || '同步失败，请稍后重试', { kind: 'warn', life: 4200 });
     } finally { setBusy(false); }
   };
   m = this.modal(h('div', { class: 'account conflict' },
-    h('h2', {}, '发现两份进度'),
-    h('p', {}, '本机和云端都有存档。为了避免金币、任务或家具被悄悄覆盖，请选择要保留的版本。'),
+    h('h2', {}, title, account.profile?.username && h('small', {}, ' · ' + account.profile.username)),
     h('div', { class: 'account-compare' },
-      h('div', {}, h('b', {}, '本机进度'), localSummary),
-      h('div', {}, h('b', {}, '云端进度'), cloudSummary)),
-    status,
-    h('div', { class: 'row account-actions' },
-      h('button', { class: 'btn alt', onclick: click(() => closeAnd('local')) }, '保留本机并上传'),
-      h('button', { class: 'btn', onclick: click(() => closeAnd('cloud')) }, '使用云端进度')),
-    h('button', { class: 'btn alt sm', onclick: click(() => m.close(true)) }, '稍后处理'),
-    h('p', { class: 'fine' }, '选择云端时，本机版本会在此设备保留一份“登录前备份”；选择本机时，云端会生成新版本。稍后处理会暂停同步，不会退出账号。')), {
-      ribbon: '云存档冲突', beforeClose: () => !entry.busy,
+      h('div', { class: 'bento-row-card account-compare-card' }, h('b', {}, '💻 本机进度'), localSummary),
+      h('div', { class: 'bento-row-card account-compare-card is-cloud' }, h('b', {}, '☁️ 云端进度'), cloudSummary)),
+    moreInventory, actions,
+    h('div', { class: 'account-postpone' }, status,
+      h('button', { type: 'button', class: 'btn alt sm', onclick: click(() => m.close(true)) }, '稍后处理')),
+    note), {
+      ribbon: '核对进度', beforeClose: () => !entry.busy,
       onClose: () => {
+        entry.confirmation?.abort();
         if (this._accountConflict === entry) this._accountConflict = null;
-        if (!entry.resolved) Promise.resolve(account.resolveSync('cancel')).catch((error) => this.toast(error.message || '暂停同步失败，请稍后重试', { kind: 'warn' }));
+        if (!entry.resolved && owner === account.profile?.id) Promise.resolve(account.resolveSync('cancel')).catch((error) => this.toast(error.message || '暂停同步失败，请稍后重试', { kind: 'warn' }));
       },
     });
   entry.modal = m;
   this._accountConflict = entry;
+  if (!result.cloud) m.box.querySelector('.account-postpone button')?.focus({ preventScroll: true });
   return m;
 }
 
@@ -310,43 +355,76 @@ export function handleSyncResult(result) {
   } else if (result.kind === 'uploaded-local') this.toast('本机进度已上传到云端');
 }
 
-export function accountPanel() { return LOCAL_PLAY ? this.localPlayPanel() : this.accountSessionPanel('account'); }
+export function accountPanel(opts = {}) {
+  if (!opts.onBack && this._pendingModalBack) {
+    opts = { ...this._pendingModalBack, ...opts };
+    this._pendingModalBack = null;
+  }
+  return LOCAL_PLAY ? this.localPlayPanel(opts) : this.accountSessionPanel('account', opts);
+}
 
-export function localPlayPanel() {
+export function localPlayPanel(opts = {}) {
   if (!LOCAL_PLAY || this.game.busy) return;
   let modal;
   const go = (zone) => { modal.close(true); this.game.localPlayTravel(zone); };
   modal = this.modal(h('div', { class: 'local-play-panel' },
     h('h2', {}, '本地自由试玩'),
-    h('p', {}, '建造岛已开放，家具不限量，购买和建造免费。全部服饰、店铺关卡、房屋扩建和拍照工具均已解锁。'),
-    h('div', { class: 'row', style: { flexWrap: 'wrap', gap: '.6rem' } },
-      h('button', { class: 'btn', 'data-local-travel': 'build', onclick: () => go('build') }, '直达建造岛'),
-      h('button', { class: 'btn alt', 'data-local-travel': 'house', onclick: () => go('house') }, '进入小屋'),
-      h('button', { class: 'btn alt', 'data-local-travel': 'home', onclick: () => go('home') }, '前往后院'),
-      h('button', { class: 'btn alt', 'data-local-travel': 'town', onclick: () => go('town') }, '返回小镇')),
-    h('p', { class: 'fine' }, '试玩自动保存到本机独立存档。建筑保留五格承重、拆除保护及室内外摆放规则。'),
-    h('button', { class: 'btn alt sm', onclick: () => { modal.close(true); this.cheatPanel(); } }, '作物催熟 / 切换昼夜')),
-    { ribbon: '自由试玩' });
+    h('p', { class: 'bento-stat-bar' }, '建造岛已开放，家具不限量，购买和建造免费。全部服饰、店铺关卡、房屋扩建和拍照工具均已解锁。'),
+    h('div', { class: 'row bento-row-card', style: { flexWrap: 'wrap', gap: '.6rem' }, onkeydown: (e) => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const btns = [...e.currentTarget.querySelectorAll('button:not(:disabled)')];
+      const idx = btns.indexOf(e.target?.closest?.('button'));
+      if (idx < 0 || btns.length < 2) return;
+      e.preventDefault();
+      audio.sfx('tab');
+      btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]?.focus({ preventScroll: true });
+    } },
+      h('button', { type: 'button', class: 'btn', 'data-local-travel': 'build', onclick: click(() => go('build')) }, '直达建造岛'),
+      h('button', { type: 'button', class: 'btn alt', 'data-local-travel': 'house', onclick: click(() => go('house')) }, '进入小屋'),
+      h('button', { type: 'button', class: 'btn alt', 'data-local-travel': 'home', onclick: click(() => go('home')) }, '前往后院'),
+      h('button', { type: 'button', class: 'btn alt', 'data-local-travel': 'town', onclick: click(() => go('town')) }, '返回小镇')),
+    h('p', { class: 'fine' }, '试玩自动保存到本机独立存档。建筑保留五格承重、拆除保护及室内外摆放规则。')),
+    { ribbon: '自由试玩', onBack: opts.onBack, backLabel: opts.backLabel });
   return modal;
 }
 
-export function showAccountPanel() {
+function logoutAccount(ui, modal) {
+  const result = account.logout();
+  modal.close(true);
+  ui.refreshTitle();
+  result.then(state => {
+    if (account.profile) return;
+    if (!state.pending) return ui.toast('已退出账号');
+    ui.toast(state.persisted ? '本机已退出，联网后将重试退出服务。' : '服务器退出未确认，本机也未能记住退出。请联网后确认，暂勿共用设备。', { kind: 'warn' });
+  });
+}
+
+export function showAccountPanel(opts = {}) {
   let m;
+  const navAccountActions = (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const btns = [...e.currentTarget.querySelectorAll('button:not(:disabled)')];
+    const idx = btns.indexOf(e.target?.closest?.('button'));
+    if (idx < 0 || btns.length < 2) return;
+    e.preventDefault();
+    audio.sfx('tab');
+    btns[(idx + (e.key === 'ArrowRight' ? 1 : -1) + btns.length) % btns.length]?.focus({ preventScroll: true });
+  };
   if (account.profile) {
     const status = h('p', { class: 'fine account-service-status', 'aria-live': 'polite' }, '正在获取云同步状态…');
     const refresh = async () => {
       refreshBtn.disabled = true;
       try {
         const access = await account.refreshEntitlements();
-        status.textContent = (access.freeEntitlements ? '当前限免开放，所有账号统一使用，无需付费。' : '')
-          + (access.cloudSync ? '云存档已启用。' : '云同步当前未开放，本机进度已保留。')
+        status.textContent = (access.freeEntitlements ? '当前限免开放，所有账号可使用远程联机、云存档和自动更新，且限免期间不会扣除付费会员天数、到期时间自然顺延。' : '')
+          + (access.cloudSync ? '云存档服务已开通。' : '云同步当前未开放，本机进度已保留。')
           + (access.autoUpdate ? '客户端更新服务已启用。' : '可通过官网手动下载更新。');
       } catch (error) {
         status.textContent = '暂时无法刷新服务状态，本机进度已保留。' + (error.message || '请稍后重试。');
       } finally { refreshBtn.disabled = false; }
     };
-    const refreshBtn = h('button', { class: 'btn alt sm', onclick: click(refresh) }, '刷新状态');
-    const syncBtn = h('button', { class: 'btn', onclick: click(async () => {
+    const refreshBtn = h('button', { type: 'button', class: 'btn alt sm', onclick: click(refresh) }, '刷新状态');
+    const syncBtn = h('button', { type: 'button', class: 'btn', 'data-account-action': 'sync', onclick: click(async () => {
       if (syncBtn.disabled) return;
       syncBtn.disabled = true;
       try { const r = await account.prepareSync(); m.close(true); this.handleSyncResult({ ...r, interactive: true }); }
@@ -355,23 +433,34 @@ export function showAccountPanel() {
     }) }, '立即同步');
     const body = h('div', { class: 'account' },
       h('h2', {}, '账号与云存档'),
-      h('p', {}, `当前账号：${account.profile.username}`),
-      status, refreshBtn,
-      h('div', { class: 'row account-actions' },
+      h('div', { class: 'bento-stat-bar bento-row-card account-overview-card' },
+        h('div', { class: 'account-overview-main' },
+          h('div', { class: 'account-user-row' },
+            h('span', { class: 'account-user-badge' }, '👤 已登录'),
+            h('b', {}, `当前账号：${account.profile.username}`)),
+          h('p', { class: 'fine account-local-summary' }, `本机摘要：${this.accountSummary(S)}`),
+          h('p', { class: 'fine', 'data-cloud-progress': '', role: 'status' }, cloudProgressLabel()),
+          status),
+        refreshBtn),
+      h('div', { class: 'row account-actions bento-row-card', onkeydown: navAccountActions },
         syncBtn,
-        h('button', { class: 'btn alt', onclick: click(() => { m.close(true); saveTransferPanel(this); }) }, '导出 / 导入存档'),
-        h('button', { class: 'btn alt', onclick: click(async () => { await account.logout(); m.close(true); this.refreshTitle(); this.toast('已退出账号'); }) }, '退出账号')),
-      h('p', { class: 'fine' }, '多台设备登录同一账号即可同步进度。有不同存档时会先让你选择，不会悄悄覆盖。本机导出 / 导入仍可用于手动备份，请使用不重复的密码。'));
-    m = this.modal(body, { ribbon: 'ACCOUNT' });
+        h('button', { type: 'button', class: 'btn alt', 'data-account-friends': '', 'data-account-action': 'friends', onclick: click(() => { m.close(true); this.friendsPanel?.({ onBack: () => this.accountPanel({ ...opts, focusAccountBtn: '[data-account-friends]' }), backLabel: '账号与云存档' }); }) }, '👥 我的好友'),
+        h('button', { type: 'button', class: 'btn alt', 'data-account-action': 'member', onclick: click(() => { m.close(true); this.withBack(() => this.accountPanel({ ...opts, focusAccountBtn: '[data-account-action="member"]' }), '账号与云存档', () => memberShopPanel(this)); }) }, '会员商城'),
+        h('button', { type: 'button', class: 'btn alt', 'data-account-action': 'transfer', onclick: click(() => { m.close(true); saveTransferPanel(this, { onBack: () => this.accountPanel({ ...opts, focusAccountBtn: '[data-account-action="transfer"]' }), backLabel: '账号与云存档' }); }) }, '导出 / 导入存档'),
+        h('button', { type: 'button', class: 'btn alt', 'data-account-action': 'logout', onclick: click(() => logoutAccount(this, m)) }, '退出账号')),
+      h('p', { class: 'fine' }, '多台设备登录同一账号即可同步进度。有不同存档时会先让你选择，不会悄悄覆盖。本机导出 / 导入仍可用于手动备份，请使用不重复的密码。'),
+      memberNote({ compact: true }));
+    m = this.modal(body, { ribbon: '账号中心', onBack: opts.onBack, backLabel: opts.backLabel });
+    if (opts.focusAccountBtn) body.querySelector(opts.focusAccountBtn)?.focus({ preventScroll: true });
     refresh();
     return m;
   }
-  const username = h('input', { class: 'account-input', type: 'text', autocomplete: 'username', placeholder: '用户名（3-32位）', maxlength: '32' });
-  const password = h('input', { class: 'account-input', type: 'password', autocomplete: 'current-password', placeholder: '密码（至少8位）', maxlength: '128' });
-  const tip = h('p', { class: 'fine account-tip' }, '未登录时进度保存在本机，登录后获取最新的云同步状态。');
-  const policy = h('p', { class: 'fine account-policy', 'aria-live': 'polite' }, '正在获取服务状态…');
+  const username = h('input', { class: 'account-input', type: 'text', autocomplete: 'username', placeholder: '用户名（3-32位）', maxlength: '32', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); password.focus(); } else if (e.key === 'Escape' && e.currentTarget.value) { e.preventDefault(); e.stopPropagation(); audio.sfx('tab'); e.currentTarget.value = ''; } } });
+  const password = h('input', { class: 'account-input', type: 'password', autocomplete: 'current-password', placeholder: '密码（至少8位）', maxlength: '128', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); submit('login'); } else if (e.key === 'Escape' && e.currentTarget.value) { e.preventDefault(); e.stopPropagation(); audio.sfx('tab'); e.currentTarget.value = ''; } } });
+  const tip = h('p', { class: 'fine account-tip bento-row-card' }, '未登录时进度保存在本机，登录后获取最新的云同步状态。');
+  const policy = h('p', { class: 'fine account-policy bento-stat-bar', 'aria-live': 'polite' }, '正在获取服务状态…');
   account.accessPolicy().then((value) => {
-    policy.textContent = value.freeEntitlements ? '当前限免开放：所有账号统一使用云存档和客户端更新，无需付费。' : '账号服务状态以登录后的显示为准。';
+    policy.textContent = value.freeEntitlements ? '当前限免开放：所有账号统一使用远程联机、云存档和客户端更新，限免期间不扣除付费会员天数、到期自然顺延。' : '账号服务状态以登录后的显示为准；后续限免期间不扣除付费会员天数，到期自然顺延。';
   }).catch(() => { policy.textContent = '暂时无法获取服务状态，你仍可继续本机游玩。'; });
   let submitting = false;
   const submit = async (mode) => {
@@ -384,20 +473,22 @@ export function showAccountPanel() {
       const r = mode === 'register' ? await account.register(u, p) : await account.login(u, p);
       m.close(true); this.refreshTitle(); this.handleSyncResult(r);
       if (r.kind !== 'premium-required' && r.kind !== 'conflict' && r.kind !== 'downloaded-cloud' && r.kind !== 'sync-error') this.toast(mode === 'register' ? '账号已创建，云存档已准备好' : '登录成功');
+      if (r.kind !== 'conflict' && r.kind !== 'downloaded-cloud' && typeof opts.onBack === 'function' && opts.backLabel && opts.backLabel !== '设置') opts.onBack();
     } catch (error) {
       username.disabled = password.disabled = false;
       tip.textContent = error.message || '操作失败，请稍后重试';
+      (!username.value.trim() ? username : password).focus({ preventScroll: true });
     } finally { submitting = false; }
   };
-  m = this.modal(h('div', { class: 'account' },
-    h('h2', {}, '账号与云存档'),
+  m = this.modal(h('div', { class: 'account account-login' },
+    panelArt('account', 'panel-hero'), h('h2', {}, '账号与云存档'),
     h('p', {}, '登录同一账号，在手机、电脑和网页版继续你的小镇进度。'),
     policy,
     username, password,
-    h('div', { class: 'row account-actions' },
-      h('button', { class: 'btn', onclick: click(() => submit('login')) }, '登录'),
-      h('button', { class: 'btn alt', onclick: click(() => submit('register')) }, '注册账号')),
+    h('div', { class: 'row account-actions bento-row-card', onkeydown: navAccountActions },
+      h('button', { type: 'button', class: 'btn', onclick: click(() => submit('login')) }, '登录'),
+      h('button', { type: 'button', class: 'btn alt', onclick: click(() => submit('register')) }, '注册账号')),
     tip,
-    h('p', { class: 'fine' }, '不登录也能离线游玩，设置中的导出 / 导入存档继续保留。请勿使用与其他网站相同的密码。')), { ribbon: 'ACCOUNT' });
+    h('p', { class: 'fine' }, '不登录也能离线游玩，设置中的导出 / 导入存档继续保留。请勿使用与其他网站相同的密码。')), { ribbon: '账号中心', onBack: opts.onBack, backLabel: opts.backLabel });
   return m;
 }

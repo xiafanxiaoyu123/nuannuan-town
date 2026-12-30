@@ -1,0 +1,306 @@
+/* 左下聊天入口与小镇好友。收件人、草稿和发送按钮在同一视区。 */
+/* 屏幕最左下角局内对话圆形图标按钮（去文字，来消息亮红点） */
+.ig-chat-pill {
+  position: absolute;
+  left: max(12px, calc(env(safe-area-inset-left, 0px) + 10px));
+  bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 10px));
+  width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; border: 2px solid rgba(223, 170, 185, 0.88);
+  background: #fdf2f6; color: #88355a;
+  box-shadow: 0 3px 0 #dfaab9, 0 8px 18px rgba(120, 62, 84, 0.2);
+  cursor: pointer; z-index: 9; pointer-events: auto;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+.ig-chat-pill .ig-chat-ico {
+  width: 22px; height: 22px;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.ig-chat-pill .ig-chat-ico svg { width: 22px; height: 22px; }
+.ig-chat-pill:hover,
+.ig-chat-pill.open {
+  transform: translateY(-2px) scale(1.04);
+  border-color: #d48ea3;
+  background: #f9e3ea;
+}
+.ig-chat-pill:active { transform: translateY(1px) scale(0.95); }
+.ig-chat-pill .ig-chat-badge {
+  position: absolute; top: -2px; right: -2px;
+  width: 12px; height: 12px; min-width: 12px; padding: 0;
+  border-radius: 50%; border: 2px solid #fff;
+  background: #ff3b5c; box-shadow: 0 2px 6px rgba(255, 59, 92, 0.45);
+  pointer-events: none;
+}
+.ig-chat-pill.has-unread .ig-chat-badge { animation: igChatDotPulse 1.5s ease-in-out infinite; }
+@keyframes igChatDotPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.22); }
+}
+#ui#ui .ig-chat-pill .ig-chat-badge.hide,
+.ig-chat-pill .ig-chat-badge.hide { display: none; }
+/* 对话按钮固定在屏幕最左下角；种子栏展开或进入装修模式时隐藏避免遮挡 */
+#ui.controls-touch .hud:has(.tray.on.open) .ig-chat-pill {
+  visibility: hidden;
+  pointer-events: none;
+}
+#ui#ui .hud:has(~ .decorbar.on) .ig-chat-pill,
+.hud:has(~ .decorbar.on) .ig-chat-pill {
+  display: none;
+  pointer-events: none;
+}
+
+#ui > .ig-chat-drawer {
+  --ig-left: max(10px, env(safe-area-inset-left, 0px));
+  --ig-bottom: max(64px, calc(env(safe-area-inset-bottom, 0px) + 60px));
+  position: fixed; left: var(--ig-left); bottom: var(--ig-bottom); z-index: 49;
+  width: min(720px, calc(100vw - var(--ig-left) - max(10px, env(safe-area-inset-right, 0px))));
+  height: min(470px, calc(100dvh - var(--ig-bottom) - max(10px, env(safe-area-inset-top, 0px))));
+  display: grid; grid-template-columns: clamp(152px, 23vw, 202px) minmax(0, 1fr);
+  border-radius: 21px; border: 2px solid #fff; overflow: hidden;
+  background: #fffcf5; box-shadow: 0 4px 0 #d8b59f, 0 14px 42px #5430324a;
+  touch-action: manipulation; pointer-events: auto !important;
+}
+#ui .ig-chat-drawer * { pointer-events: auto; }
+#ui > .ig-chat-drawer.hide { display: none; }
+
+#ui .veil > .modal.friends-modal {
+  --modal-paper-width: 910px; width: min(910px, calc(100vw - 1.6rem));
+}
+#ui .modal.friends-modal > .friends-panel {
+  display: flex; flex-direction: column; flex: 0 1 auto; min-width: 0;
+  height: min(530px, calc(100dvh - 5.4rem)); overflow: hidden;
+  padding: .55rem 0 0; gap: .6rem;
+}
+#ui :is(.friends-panel, .ig-chat-drawer, .ig-dish-picker) {
+  --ig-ink: #563c3d; --ig-muted: #755953; --ig-mint: #226251; --ig-berry: #8f3650;
+  font-size: clamp(13px, .91rem, 16px); font-weight: 650; line-height: 1.4;
+  text-align: left; color: var(--ig-ink);
+}
+#ui :is(.friends-panel, .ig-chat-drawer, .ig-dish-picker) button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .3rem;
+  flex: 0 0 auto; min-height: 44px; min-width: 44px; padding: .35rem .75rem;
+  color: var(--ig-ink); border-radius: .9rem; border: 1px solid #e9d5c2;
+  background: #fffdf8; box-shadow: 0 2px 0 #ddc4ae;
+  font: inherit; text-align: center; white-space: nowrap; cursor: pointer;
+  transition: transform .14s ease, box-shadow .14s ease, background-color .14s ease;
+}
+#ui :is(.friends-panel, .ig-chat-drawer, .ig-dish-picker) svg {
+  width: 1.2rem; height: 1.2rem; flex: none; stroke-width: 1.9;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) button.ig-icon-btn {
+  width: 44px; height: 44px; border: 0; box-shadow: none;
+  padding: 0; background: transparent; color: var(--ig-muted);
+}
+#ui :is(.friends-panel, .ig-chat-drawer) button.ig-icon-btn svg { width: 20px; height: 20px; }
+#ui :is(.friends-panel, .ig-chat-drawer) :is(.friend-action.primary, .ig-chat-send, .ig-gift-claim) {
+  background: linear-gradient(160deg, #ffcdc1, #ffacb1);
+  color: #71243d; border-color: #f3a499; box-shadow: 0 2px 0 #d48185;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) :is(.friend-action.accent, .ig-msg-invite-btn, .ig-quick-chip.ig-send-dish) {
+  background: #daf2e5; color: var(--ig-mint); border-color: #b4d9c6; box-shadow: 0 2px 0 #96c2af;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) .friend-action.muted {
+  color: var(--ig-muted); border-color: transparent; background: none; box-shadow: none;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) button:disabled {
+  opacity: 1; background: #f1e8dd; color: #816c63; border-color: #e6d9ca;
+  box-shadow: none; cursor: default;
+}
+#ui :is(.friends-panel, .ig-chat-drawer, .ig-dish-picker) button:enabled:active {
+  box-shadow: none; transform: translateY(2px);
+}
+#ui :is(.friends-panel, .ig-chat-drawer, .ig-dish-picker) :is(button,input,[role="log"]):focus-visible {
+  outline: 2px solid #338984; outline-offset: -3px;
+}
+@media (hover: hover) {
+  #ui :is(.friends-panel, .ig-chat-drawer, .ig-dish-picker) button:enabled:hover:not(:active) {
+    transform: translateY(-1px); border-color: #c18a75; filter: brightness(1.025);
+  }
+}
+
+/* 名录、自助查找与未登录时可用的几条路。 */
+.friends-top, .friends-tabs, .friend-card-acts, .friend-name-row, .ig-chat-tabs,
+.ig-chat-head, .ig-side-actions, .ig-chat-form, .friends-search-bar {
+  display: flex; align-items: center; min-width: 0; gap: .42rem;
+}
+.friends-top { padding: 0 3.15rem 0 .12rem; }
+.friends-tabs { margin-right: auto; }
+.friends-status { color: var(--ig-mint); text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.ig-unread-count {
+  flex: 0 0 auto; display: grid; place-items: center; height: 19px; min-width: 19px;
+  border-radius: 10px; padding: 0 .28rem; color: #fff; font-size: 11px; font-style: normal; background: #aa3d5c;
+}
+#ui .friends-panel .friends-tab.on, #ui .ig-chat-drawer .ig-chat-tab.on {
+  color: #fafffb; background: #347560; box-shadow: 0 2px 0 #205642; border-color: #347560;
+}
+.friends-body, .friends-chat-roster, .ig-chat-log, .ig-chat-quicks, .ig-dish-options, .friend-welcome {
+  min-height: 0; min-width: 0; overscroll-behavior: contain; scrollbar-width: thin;
+  scrollbar-color: #dcbca9 transparent; -webkit-overflow-scrolling: touch;
+}
+.friends-body {
+  flex: 1; display: grid; align-content: start; overflow: hidden auto;
+  grid-template-columns: minmax(0, 1fr); padding: .28rem .2rem .45rem; gap: .65rem;
+}
+.friends-list { grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); }
+.friend-card {
+  min-width: 0; background: linear-gradient(145deg, #fffcf3, #fcf1e3);
+  border-radius: 1rem; border: 1px solid #ecd8c3; padding: .75rem;
+}
+.friend-card-main { display: flex; align-items: center; min-width: 0; gap: .65rem; }
+.friend-info, .ig-roster-info, .ig-chat-recipient {
+  min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: .07rem; flex: 1;
+}
+.friend-name-row b, .friend-info > span, .ig-roster-info > *, .ig-chat-recipient > * {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; min-width: 0;
+}
+.friend-name-row b, .ig-chat-recipient > b { font-size: clamp(15px, 1.04rem, 19px); }
+.friend-info > span, .ig-roster-info > span, .ig-chat-recipient > span, .ig-msg-meta {
+  font-size: clamp(12px, .77rem, 14px); font-weight: 600; color: var(--ig-muted);
+}
+.friend-card-acts { margin-top: .65rem; flex-wrap: wrap; }
+.friends-search-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(234px, 1fr)); gap: .65rem; }
+.friends-list-empty, .ig-blank-stage, .ig-scope-card, .ig-chat-empty {
+  display: grid; place-content: center; justify-items: center; text-align: center;
+  color: var(--ig-muted); min-height: 0; min-width: 0; padding: .4rem; gap: .55rem;
+}
+#ui .friends-list-empty svg, #ui .ig-chat-drawer .ig-scope-card > svg,
+#ui .ig-chat-drawer .ig-blank-stage > svg, #ui .friend-welcome section > svg {
+  width: clamp(30px, 3rem, 52px); height: clamp(30px, 3rem, 52px); color: var(--ig-mint);
+}
+#ui .modal.friends-modal > .friends-panel:has(.friend-welcome) { height: auto; }
+.friends-neighbor {
+  display: block; width: clamp(54px, 4.6rem, 82px); aspect-ratio: 1; border-radius: 45%;
+  background: #fff9e7; border: 3px solid #fff; box-shadow: 0 3px 0 #4c7c6d27;
+}
+.friend-welcome {
+  flex: 0 1 auto; display: grid; grid-template-columns: 1.15fr 1fr; gap: .65rem; overflow: hidden auto;
+  padding: .85rem .1rem .12rem;
+}
+.friend-welcome section {
+  display: flex; min-width: 0; flex-direction: column; align-items: start;
+  justify-content: center; gap: .85rem; padding: clamp(.85rem, 2.2vw, 2rem); border-radius: 1.05rem;
+}
+.friend-welcome-hero { background: radial-gradient(circle at 88% 4%, #fffcde 0 11%, transparent 11.4%), linear-gradient(140deg, #eef9e5, #d9f1e5); border: 1px solid #b9d7bd; }
+.friend-welcome-online { background: linear-gradient(155deg, #fff1df, #fbe8e3); border: 1px solid #f2d6bf; }
+#ui .friend-welcome .friend-welcome-online > svg { color: var(--ig-berry); }
+#ui :is(.friend-welcome, .friends-list-empty, .friends-inbox, .ig-blank-stage, .ig-dish-picker) :is(h2, h3, p) {
+  margin: 0; color: inherit; line-height: 1.52;
+}
+#ui .friend-welcome section p { margin-top: .5rem; color: var(--ig-muted); font-size: clamp(13px, 1rem, 17px); }
+#ui .friends-inbox h3 { overflow-wrap: anywhere; }
+
+/* 抽屉和好友私聊共用同一个会话区域。 */
+.friends-chat-split {
+  flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(150px, 22vw, 210px) minmax(0, 1fr);
+  border: 1px solid #dfd7c4; border-radius: 1rem; overflow: hidden; background: #fffcf6;
+}
+.ig-chat-sidebar {
+  min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  background: linear-gradient(175deg, #eef8ee, #dceee4);
+  border-right: 1px solid #ccdecf; padding: .65rem .42rem; gap: .3rem;
+}
+.ig-chat-tabs, .ig-side-actions { justify-content: center; }
+#ui .ig-chat-sidebar .ig-chat-tab, #ui .ig-side-actions .friend-action { flex: 1; padding: .3rem; }
+.ig-scope-card { color: var(--ig-mint); }
+.ig-scope-card span { font-size: clamp(12px, .8rem, 14px); }
+.ig-blank-stage { position: relative; padding: 1rem 2.8rem; }
+.ig-blank-stage .ig-chat-close { position: absolute; right: 4px; top: 4px; }
+.friends-chat-roster {
+  overflow: hidden auto; padding: .45rem .2rem; background: #e6f2e9; display: flex; flex-direction: column; gap: .42rem;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) .friends-roster-item {
+  padding: .38rem .4rem; width: 100%; min-height: 54px; border-color: transparent;
+  background: #f5faf5; text-align: left; gap: .5rem; box-shadow: none;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) .friends-roster-item.on {
+  border-color: #89b8a0; background: #fffef8; box-shadow: 0 2px 0 #b4d2bf;
+}
+.friend-avatar { flex: none; position: relative; display: grid; place-items: center; }
+.friend-avatar i {
+  position: absolute; right: -1px; bottom: 0; width: 12px; height: 12px;
+  border-radius: 50%; border: 2px solid #fff; background: #339c75;
+}
+.friend-initial, .friend-ava {
+  width: 38px; height: 38px; display: inline-grid; place-items: center;
+  flex: none; border-radius: 50%; background: #f9e6d2; color: #794b3c;
+}
+.friend-card-main :is(.friend-initial, .friend-ava) { width: 48px; height: 48px; }
+.ig-stage {
+  min-width: 0; min-height: 0; display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  padding: .42rem .78rem .7rem; gap: .38rem;
+}
+.ig-chat-head { min-height: 44px; gap: .32rem; }
+.ig-chat-recipient > span { color: var(--ig-mint); }
+.ig-chat-log {
+  display: flex; flex-direction: column; gap: .65rem; overflow: hidden auto;
+  background: #f8f1e7; border: 1px solid #f0e3ce; border-radius: .85rem; padding: .65rem;
+}
+.ig-chat-empty { margin: auto; max-width: 28rem; line-height: 1.6; }
+.ig-msg { display: flex; align-items: flex-start; gap: .4rem; min-width: 0; }
+.ig-msg.self { flex-direction: row-reverse; }
+.ig-msg-col { display: grid; justify-items: start; gap: .1rem; min-width: 0; max-width: 82%; }
+.ig-msg.self .ig-msg-col { justify-items: end; }
+.ig-msg-bubble {
+  padding: .5rem .72rem; background: #fffefa; border-radius: .3rem .9rem .9rem .9rem;
+  max-width: 100%; min-width: 0; width: fit-content; overflow-wrap: anywhere; line-height: 1.46;
+}
+.ig-msg.self .ig-msg-bubble { border-radius: .9rem .3rem .9rem .9rem; background: #d6efe3; color: #244d41; }
+.ig-sticker-card, .ig-dish-gift-card, .ig-gift-history { display: grid; gap: .32rem; }
+.ig-gift-history, .ig-dish-gift-card > span { color: var(--ig-muted); font-size: clamp(12px, .81rem, 16px); }
+.ig-dish-gift-card > b { min-width: 0; color: #75432e; }
+.ig-dish-gift-card:has(.ig-gift-claim) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: .65rem; }
+.ig-dish-gift-card .ig-gift-claim { grid-row: 1 / span 2; grid-column: 2; }
+.ig-sticker-ico { font-size: 1.45rem; }
+.ig-msg-invite-btn { margin-top: .4rem; }
+.ig-chat-quicks {
+  display: flex; gap: .36rem; overflow: auto hidden; padding: .15rem .1rem .3rem;
+  scroll-snap-type: x proximity; touch-action: pan-x;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) .ig-quick-chip { scroll-snap-align: start; padding: .3rem .7rem; border-radius: 1.5rem; }
+.ig-input-wrap { position: relative; display: flex; min-width: 0; flex: 1; }
+#ui :is(.friends-panel, .ig-chat-drawer) input {
+  min-height: 44px; width: 100%; min-width: 0; flex: 1; padding: .45rem .68rem;
+  border-radius: .75rem; background: #fffefb; color: var(--ig-ink); border: 1px solid #dabdb1;
+  font: inherit; box-shadow: inset 0 1px 3px #63403512;
+}
+#ui :is(.friends-panel, .ig-chat-drawer) .ig-chat-input { padding-right: 4.2rem; }
+.ig-count { position: absolute; right: .58rem; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--ig-muted); }
+.ig-chat-notice:not(:empty) {
+  position: absolute; bottom: calc(100% + .18rem); left: 0; max-width: 100%; border-radius: .55rem;
+  padding: .36rem .66rem; font-size: 12px; color: #802c3e; background: #ffe2d9;
+}
+.ig-chat-send { min-width: 68px; }
+#ui .modal.ig-dish-modal { width: min(410px, 80vw); }
+.ig-dish-picker { padding: .9rem 0 .15rem; }
+#ui .ig-dish-picker > p { padding-right: 48px; }
+.ig-dish-options { display: grid; gap: .5rem; margin-top: .65rem; max-height: min(50dvh, 320px); overflow: auto; padding: .15rem .1rem .38rem; }
+#ui .ig-dish-picker button.ig-dish-option { justify-content: space-between; white-space: normal; }
+.ig-dish-option span { flex: none; color: var(--ig-mint); }
+
+@media (max-height: 485px), (max-width: 740px) {
+  #ui .modal.friends-modal > .friends-panel { gap: .36rem; padding-top: .45rem; height: calc(100dvh - 4.1rem); }
+  .friends-top { padding: .12rem 3.35rem .15rem 2.65rem; }
+  .friends-tabs, .friend-card-acts, .friends-search-bar { gap: .32rem; }
+  #ui :is(.friends-panel, .ig-chat-drawer) button { padding: .27rem .6rem; border-radius: .82rem; }
+  .friends-status { display: none; }
+  .friends-body, .ig-chat-log { gap: .4rem; }
+  .friends-list { grid-template-columns: minmax(0, 1fr); }
+  .friend-card { display: flex; align-items: center; gap: .4rem; padding: .44rem .6rem .54rem; }
+  .friend-card-main { flex: 1; }
+  .friend-card-main :is(.friend-initial, .friend-ava) { width: 38px; height: 38px; }
+  .friend-card-acts { flex-wrap: nowrap; margin-top: 0; }
+  .friend-welcome section { padding: .85rem; gap: .6rem; }
+  .friend-welcome .friend-card-acts { flex-wrap: wrap; }
+  .ig-stage { padding: .28rem .52rem .55rem; gap: .26rem; }
+  .ig-chat-log { padding: .38rem; }
+  .ig-msg-bubble { padding: .38rem .6rem; }
+  .ig-msg .friend-initial, .ig-msg .friend-ava { width: 30px; height: 30px; }
+  .ig-chat-quicks { padding: 0 .1rem .32rem; scrollbar-width: none; }
+  .ig-chat-empty { line-height: 1.32; padding: .22rem; }
+  .friends-chat-roster { padding: .3rem .12rem; }
+  .ig-roster-info > span { font-size: 11.5px; }
+}
+@media (max-height: 390px) {
+  #ui > .ig-chat-drawer { --ig-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+}

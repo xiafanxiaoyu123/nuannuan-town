@@ -33,7 +33,7 @@ async function main() {
     return { body, close() { body.isConnected = false; options.onClose?.(); } };
   } };
   const substitute = new Map([
-    ['js/core/kit.js', { THREE, cbox() {}, box() {}, cyl() {}, frustum() {}, group() {}, mat() {}, glow() {} }],
+    ['js/core/kit.js', { THREE, cbox() {}, box() {}, cyl() {}, frustum() {}, group() {}, mat() {}, glow() {}, torus() {}, mergeStatic(root) { return root; } }],
     ['js/models/character.js', { Character: class {}, Momo: class {}, outfitToLook: value => ({ ...value }) }],
     ['js/core/app.js', { app }], ['js/core/audio.js', { audio: { sfx() {} } }],
     ['js/core/fx.js', { fx: { confetti() {}, sparkle() {} } }],
@@ -153,7 +153,7 @@ async function main() {
         for (const cat of data.CATS) { const item = data.CLOTH[state.S.outfit[cat.id]]; assert.equal(item.cat, cat.id); assert.equal(item.style, mainStyle); }
         const score = rules.scoreStyleContest(state.S, wardrobe.preview); assert.equal(score.rank, 'S'); assert.equal(score.reward, 120);
         assert.ok(modal.body.textContent.includes(`S 级（${score.pts} 分）`));
-        const claim = button(modal, '登台走秀'); claim.props.onclick();
+        const claim = button(modal, '按此搭配领奖'); claim.props.onclick();
         assert.equal(state.S.coins, previousCoins + 120); assert.equal(state.S.live.fun.used.styleContest, 1);
         const current = JSON.stringify(state.S); claim.props.onclick(); assert.equal(JSON.stringify(state.S), current);
         stable(); const reopened = open(); const got = button(reopened.modal, '今日已领奖'); assert.equal(got.props.disabled, true);
@@ -163,7 +163,7 @@ async function main() {
         fresh(day); const before = clone(state.S), { modal } = open();
         button(modal, '一键按主题').props.onclick(); equal(state.S.owned, before.owned);
         assert.equal(state.S.coins, before.coins); const score = rules.scoreStyleContest(state.S); assert.ok(['S', 'A', 'B'].includes(score.rank));
-        button(modal, '登台走秀').props.onclick(); assert.equal(state.S.coins, before.coins + score.reward);
+        button(modal, '按此搭配领奖').props.onclick(); assert.equal(state.S.coins, before.coins + score.reward);
         equal(state.S.owned, before.owned); stable();
       });
     }
@@ -186,28 +186,28 @@ async function main() {
       for (const mark of [undefined, 0, false]) {
         fresh(4); state.S.live.fun = { day: daily.dailyFunKey(state.S), used: {}, capsule: 0 }; if (mark !== undefined) state.S.live.fun.used.styleContest = mark;
         const { modal } = open(), coins = state.S.coins, reward = rules.scoreStyleContest(state.S).reward;
-        button(modal, '登台走秀').props.onclick(); assert.equal(state.S.coins, coins + reward); stable();
+        button(modal, '按此搭配领奖').props.onclick(); assert.equal(state.S.coins, coins + reward); stable();
         assert.equal(rules.claimStyleContest(state.S, state.S.outfit, daily.dailyFunKey(state.S)).ok, false);
       }
     });
     await test('跨镇日旧模态无法自动配装或领奖；重新打开的次日主题仍能正常领一次', () => {
       fresh(0); const { modal } = open(), coins = state.S.coins, outfit = clone(state.S.outfit);
-      const auto = button(modal, '一键按主题'), claim = button(modal, '登台走秀'); state.S.gday = 1;
+      const auto = button(modal, '一键按主题'), claim = button(modal, '按此搭配领奖'); state.S.gday = 1;
       auto.props.onclick(); claim.props.onclick(); equal(state.S.outfit, outfit); assert.equal(state.S.coins, coins); assert.equal(state.S.live.fun?.used?.styleContest, undefined);
       const next = open(); assert.equal(next.modal.body.props['data-style-contest-theme'], 'forest');
-      const score = rules.scoreStyleContest(state.S); button(next.modal, '登台走秀').props.onclick(); assert.equal(state.S.coins, coins + score.reward); stable();
+      const score = rules.scoreStyleContest(state.S); button(next.modal, '按此搭配领奖').props.onclick(); assert.equal(state.S.coins, coins + score.reward); stable();
     });
     await test('上一日已领标记不挡新镇日；领奖只刷新每日账本，保留非每日扩展与其他玩法', () => {
       fresh(0); state.S.live.fun = { day: daily.dailyFunKey(state.S), used: { styleContest: 1, momoPet: 1, fortuneLv: '大吉' }, capsule: 3, extension: 29 };
       const coins = state.S.coins; state.S.gday = 1;
       const snapshot = JSON.stringify(state.S); assert.equal(rules.hasStyleContestReward(state.S), false); open(); assert.equal(JSON.stringify(state.S), snapshot);
-      const { modal } = open(); button(modal, '登台走秀').props.onclick();
+      const { modal } = open(); button(modal, '按此搭配领奖').props.onclick();
       assert.equal(state.S.live.fun.day, daily.dailyFunKey(state.S)); equal(state.S.live.fun.used, { styleContest: 1 });
       assert.equal(state.S.live.fun.extension, 29); assert.equal(state.S.live.fun.capsule, 0); assert.equal(state.S.coins, coins + 55); stable();
     });
     await test('已关闭/已替换模态、离开衣橱、换存档、后台会话均阻止陈旧按钮写入', () => {
       for (const mode of ['closed', 'superseded', 'inactive', 'replaced-save', 'wrong-view', 'disconnected']) {
-        fresh(2); const { wardrobe, modal } = open(), auto = button(modal, '一键按主题'), claim = button(modal, '登台走秀');
+        fresh(2); const { wardrobe, modal } = open(), auto = button(modal, '一键按主题'), claim = button(modal, '按此搭配领奖');
         if (mode === 'closed') modal.close();
         if (mode === 'superseded') wardrobe.contestPanel();
         if (mode === 'inactive') wardrobe.active = false;
@@ -220,7 +220,7 @@ async function main() {
     });
     await test('领奖点击时实时评审实际衣服，不使用之前渲染时的旧分数', () => {
       fresh(0); state.S.owned = data.CLOTHES.map(item => item.id);
-      const { wardrobe, modal } = open(), claim = button(modal, '登台走秀'), coins = state.S.coins;
+      const { wardrobe, modal } = open(), claim = button(modal, '按此搭配领奖'), coins = state.S.coins;
       wardrobe.preview = { ...rules.autoStyleContestOutfit(state.S) }; const current = rules.scoreStyleContest(state.S, wardrobe.preview);
       assert.equal(current.rank, 'S'); claim.props.onclick(); assert.equal(state.S.coins, coins + 120);
     });
@@ -231,7 +231,7 @@ async function main() {
       sample.live.market = { week: '2026-W42', orders: [{ id: 'mk_work', stat: 'plays', base: 10, need: 5, coins: 120, claimed: true }] };
       sample.live.welcome = { date: '2026-10-17', claimed: true, coins: 80, seedId: 'wheat' }; sample.futureExtension = { preserved: true };
       state.replaceSaveData(sample); const before = clone(state.serializeState()), reward = rules.scoreStyleContest(state.S).reward;
-      const { modal } = open(); button(modal, '登台走秀').props.onclick(); const after = stable();
+      const { modal } = open(); button(modal, '按此搭配领奖').props.onclick(); const after = stable();
       assert.equal(after.coins, before.coins + reward); assert.equal(after.live.fun.used.styleContest, 1);
       delete after.live.fun.used.styleContest; after.coins = before.coins;
       // addCoins intentionally updates earned statistics as before, without touching gameplay counters.

@@ -15,6 +15,29 @@ function node(name, x = 0, y = 0, z = 0) {
 }
 function material() { return new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .86, metalness: 0 }); }
 
+// 牧场陈设用的倒角木料：每块 44 个三角，倒角上的法线从一面过渡到另一面，看上去和其他家具的圆角一致，又不超单件面数预算。
+function boardGeometry(w, h, d) {
+  const half = [w / 2, h / 2, d / 2], cut = Math.min(.03, Math.min(w, h, d) * .32), position = [], normal = [];
+  const vertex = (sign, axis) => ({ p: half.map((v, i) => sign[i] * (i === axis ? v : v - cut)), n: sign.map((v, i) => i === axis ? v : 0) });
+  const triangle = (a, b, c) => {
+    const u = b.p.map((v, i) => v - a.p[i]), v = c.p.map((x, i) => x - a.p[i]);
+    const facing = [0, 1, 2].reduce((sum, i) => sum + (u[(i + 1) % 3] * v[(i + 2) % 3] - u[(i + 2) % 3] * v[(i + 1) % 3]) * (a.n[i] + b.n[i] + c.n[i]), 0);
+    for (const q of facing > 0 ? [a, b, c] : [a, c, b]) { position.push(...q.p); normal.push(...q.n); }
+  };
+  const quad = (a, b, c, e) => { triangle(a, b, c); triangle(a, c, e); };
+  const signs = [-1, 1];
+  for (let axis = 0; axis < 3; axis++) {
+    const u = (axis + 1) % 3, v = (axis + 2) % 3;
+    const corner = (s, a, b) => { const sign = []; sign[axis] = s; sign[u] = a; sign[v] = b; return sign; };
+    for (const s of signs) quad(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => vertex(corner(s, a, b), axis)));
+    for (const a of signs) for (const b of signs) quad(vertex(corner(-1, a, b), u), vertex(corner(1, a, b), u), vertex(corner(1, a, b), v), vertex(corner(-1, a, b), v));
+  }
+  for (const x of signs) for (const y of signs) for (const z of signs) triangle(...[0, 1, 2].map((axis) => vertex([x, y, z], axis)));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  return geometry;
+}
+
 // 不保留临时小零件，每个可动部位压成一个多色网格；无贴图/字体/DOM 依赖。
 class Parts {
   constructor() { this.items = []; }
@@ -26,6 +49,7 @@ class Parts {
     this.items.push({ g, color: new THREE.Color(color) }); return this;
   }
   box(w, h, d, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { return this.add(new THREE.BoxGeometry(w, h, d), color, x, y, z, 1, 1, 1, rx, ry, rz); }
+  board(w, h, d, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) { return this.add(Math.min(w, h, d) < .02 ? new THREE.BoxGeometry(w, h, d) : boardGeometry(w, h, d), color, x, y, z, 1, 1, 1, rx, ry, rz); }
   ball(rx, ry, rz, color, x = 0, y = 0, z = 0, rotation = 0, segments = 10) { return this.add(new THREE.SphereGeometry(1, segments, segments <= 8 ? 4 : 6), color, x, y, z, rx, ry, rz, 0, 0, rotation); }
   cyl(rt, rb, h, color, x = 0, y = 0, z = 0, segments = 16, rx = 0, ry = 0, rz = 0) { return this.add(new THREE.CylinderGeometry(rt, rb, h, segments), color, x, y, z, 1, 1, 1, rx, ry, rz); }
   ring(r, tube, color, x = 0, y = 0, z = 0, rx = Math.PI / 2, ry = 0, rz = 0, arc = TAU) { return this.add(new THREE.TorusGeometry(r, tube, 4, 16, arc), color, x, y, z, 1, 1, 1, rx, ry, rz); }
@@ -33,14 +57,20 @@ class Parts {
     const geo = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 10, steps: 1 });
     geo.rotateX(-Math.PI / 2); return this.add(geo, color, x, y, z, 1, 1, 1, 0, ry, 0);
   }
-  mesh(name, mat = material()) {
+  mesh(name, mat = material(), shade = false) {
     const count = this.items.reduce((n, p) => n + p.g.attributes.position.count, 0);
     const pos = new Float32Array(count * 3), normal = new Float32Array(count * 3), colors = new Float32Array(count * 3);
-    let offset = 0;
+    let offset = 0, itemNo = 1;
     for (const { g, color } of this.items) {
       const p = g.attributes.position, n = g.attributes.normal;
       pos.set(p.array, offset * 3); normal.set(n.array, offset * 3);
-      for (let i = 0; i < p.count; i++) { colors[(offset + i) * 3] = color.r; colors[(offset + i) * 3 + 1] = color.g; colors[(offset + i) * 3 + 2] = color.b; }
+      // shade：牧场陈设专用的顶点色明暗——近地面略暗（接触阴影感）、每块木板亮度微差（木纹感）。不改几何。
+      const jitter = shade ? 1 + (((itemNo++ * 2654435761) >>> 8) % 1000 / 1000 - .5) * .09 : 1;
+      for (let i = 0; i < p.count; i++) {
+        let k = jitter;
+        if (shade) { const y = Math.max(0, p.getY(i)), t = Math.min(1, y / .55); k *= .80 + .20 * t * t * (3 - 2 * t); }
+        colors[(offset + i) * 3] = Math.min(1, color.r * k); colors[(offset + i) * 3 + 1] = Math.min(1, color.g * k); colors[(offset + i) * 3 + 2] = Math.min(1, color.b * k);
+      }
       offset += p.count; g.dispose();
     }
     this.items.length = 0;
@@ -146,9 +176,18 @@ const DISH_BUILD = {
     cherry(p, -.09, .181, -.125, .035);
   },
   egg_custard(p, state) {
-    p.cyl(.216, .216, .016, state < .5 ? '#e7bc5e' : '#f6df8e', 0, .149, 0, 24);
-    if (state < .25) { p.ball(.073, .025, .073, '#e9a543', .025, .167, 0, 0, 12); }
-    else for (const [x, z, r] of [[-.05, -.02, .5], [.044, .05, -.6], [.018, -.067, -.3]]) p.box(.046, .008, .012, '#8cae68', x, .164, z, 0, r, 0);
+    p.cyl(.216, .216, .016, state < .5 ? '#e7bc5e' : '#f9d77b', 0, .149, 0, 32);
+    if (state < .25) { p.ball(.073, .025, .073, '#e9a543', .025, .167, 0, 0, 12); return; }
+    p.ring(.199, .005, '#fdedb1', 0, .156, 0);
+    for (const [x, z] of [[-.105, .044], [-.07, -.09], [.08, .08], [.097, -.052], [-.044, .103]]) {
+      p.ring(.014, .005, '#56804a', x, .162, z);
+    }
+    if (state < .75) return;
+    for (let i = 0; i < 5; i++) {
+      const a = i * TAU / 5;
+      p.ball(.025, .008, .025, C.cream, Math.sin(a) * .033, .162, Math.cos(a) * .033, 0, 8);
+    }
+    p.ball(.023, .012, .023, '#ed9238', 0, .17, 0, 0, 8);
   },
   milk_pudding(p, state) {
     p.cyl(.137, .185, state < .5 ? .13 : .205, '#f6df9e', 0, state < .5 ? .108 : .146, 0, 20);
@@ -318,14 +357,39 @@ function addSteam(root, height) {
   steam.userData.height = height; root.add(steam); root.userData.parts.steam = steam;
 }
 
+function servingTray(parts, vessel) {
+  if (vessel === 'wood') {
+    parts.cyl(.36, .34, .024, '#b07649', 0, -.012, 0, 20);
+    parts.ring(.342, .014, '#dfac71', 0, .007, 0);
+    for (const x of [-.367, .367]) parts.box(.07, .024, .17, '#91512e', x, 0);
+    return;
+  }
+  if (vessel !== 'blue') return;
+  parts.cyl(.36, .327, .022, '#eaf3fa', 0, -.011, 0, 24);
+  parts.ring(.35, .009, '#3265a0', 0, .005, 0);
+  parts.ring(.305, .006, '#70aac9', 0, .002, 0);
+  for (let i = 0; i < 12; i++) {
+    const a = i * TAU / 12;
+    parts.ball(.014, .005, .014, '#316c9a', Math.sin(a) * .328, .002, Math.cos(a) * .328, 0, 6);
+  }
+}
+
 /** phase: raw/cooking/done/empty 或 0..1；quality: 0/1/2 或 home/tasty/fine。 */
-export function createDish(id, { quality = 1, variant = 'base', phase = 'done' } = {}) {
+export function createDish(id, { quality = 1, variant = 'base', phase = 'done', vessel = 'plain' } = {}) {
   const known = DISH_MODEL_IDS.includes(id), dishId = known ? id : 'egg_custard';
   const q = quality === 'fine' || quality === '精致' ? 2 : quality === 'home' || quality === 'normal' || quality === '家常' ? 0 : Number.isFinite(Number(quality)) ? Math.max(0, Math.min(2, Number(quality))) : 1;
   const state = cookingState(phase), g = node(`dish:${id}`), crockery = new Parts(), food = new Parts(), mat = material();
   g.userData = { noMerge: true, kind: 'homestead-dish', dishId: id, modelId: dishId, fallback: !known, quality: q, variant, phase, parts: {}, anchor: { tableY: 0, carryY: 0 } };
   if (dishId === 'pumpkin_soup') bowl(crockery, '#eab7a5', .26, .19);
-  else if (dishId === 'egg_custard') bowl(crockery, '#b9cbbb', .244, .178);
+  else if (dishId === 'egg_custard') {
+    bowl(crockery, '#99c6bc', .244, .178);
+    crockery.ring(.151, .009, '#527c74', 0, .021, 0);
+    crockery.ring(.236, .009, '#fbe1a7', 0, .15, 0);
+    for (let i = 0; i < 12; i++) {
+      const a = i * TAU / 12;
+      crockery.ball(.012, .012, .012, C.cream, Math.sin(a) * .214, .118, Math.cos(a) * .214, 0, 6);
+    }
+  }
   else if (dishId === 'orange_yogurt') bowl(crockery, '#b4d2cd', .247, .166);
   else if (dishId === 'apple_milk_bowl') bowl(crockery, '#d6b08f', .247, .19);
   else if (dishId === 'goat_moon_milk') {
@@ -356,6 +420,8 @@ export function createDish(id, { quality = 1, variant = 'base', phase = 'done' }
     crockery.box(.025, .07, .32, '#d4d3c5', -.25, .065, 0); crockery.box(.025, .07, .32, '#d4d3c5', .25, .065, 0);
     for (const x of [-.295, .295]) crockery.ring(.047, .013, '#c7c5b9', x, .06, 0);
   } else plate(crockery, dishId === 'moon_cake' ? '#d8d5e9' : C.porcelain);
+  servingTray(crockery, vessel);
+  g.userData.vessel = vessel;
   g.add(crockery.mesh('dish-crockery', mat));
   if (state >= 0) {
     DISH_BUILD[dishId](food, state, q, variant);
@@ -407,7 +473,8 @@ export function animateAnimal(g, t = 0, action = 'idle', motion) {
 }
 
 /** 静态牧场陈设；type 为 coop/shed/trough/fence/nest/milk_bucket/wool。 */
-export function createRanchProp(type = 'trough', { filled = true, count = 3 } = {}) {
+// 产物摆件按“待收份数 count（1–4）”与“其中优选 prime 份”变化：蛋数、奶面高度与旁边奶瓶、毛线团个数；优选份是金色（金蛋、金丝带、金蝴蝶结）。
+export function createRanchProp(type = 'trough', { filled = true, count = 3, prime = 0 } = {}) {
   if (RANCH_FURNITURE_IDS.includes(type)) return createRanchFurniture(type, { filled });
   const g = node(`ranch:${type}`), p = new Parts(), wood = '#c4a27f', pale = '#eddfc4', roof = '#c5a4ab';
   if (type === 'coop' || type === 'shed') {
@@ -423,127 +490,187 @@ export function createRanchProp(type = 'trough', { filled = true, count = 3 } = 
     for (const y of [.25, .54]) p.box(1.3, .09, .055, wood, 0, y, 0);
   } else if (type === 'nest') {
     p.cyl(.23, .2, .06, '#d6ba7c', 0, .03, 0, 12); p.ring(.20, .035, '#dec487', 0, .074, 0);
-    for (const [x, z] of [[-.07, -.055], [.065, -.045], [-.06, .065], [.065, .07]].slice(0, Math.max(0, Math.min(4, Math.floor(count))))) p.ball(.048, .065, .048, '#fff2d6', x, .102, z, .15, 10);
+    [[-.07, -.055], [.065, -.045], [-.06, .065], [.065, .07]].slice(0, Math.max(0, Math.min(4, Math.floor(count)))).forEach(([x, z], i) => p.ball(.048, .065, .048, i < prime ? '#ffd76a' : '#fff2d6', x, .102, z, .15, 10));
   } else if (type === 'milk_bucket') {
-    p.cyl(.17, .12, .28, '#bcc8c7', 0, .14, 0, 16); p.cyl(.15, .15, .012, '#fff8e6', 0, .277, 0, 16); p.ring(.173, .014, '#d7e0dc', 0, .28, 0); p.ring(.17, .014, '#bcc8c7', 0, .28, 0, 0, 0, 0, Math.PI);
+    // 桶是上大下小的锥形：奶越少，液面越窄，露出的深色内壁越宽
+    const n = Math.max(1, Math.min(4, Math.floor(count))), milkR = .1 + .02 * Math.min(n, 3);
+    p.cyl(.17, .12, .28, '#bcc8c7', 0, .14, 0, 16); p.cyl(.163, .163, .006, '#8f9c9b', 0, .281, 0, 16); p.cyl(milkR, milkR, .008, '#fff8e6', 0, .285, 0, 16); p.ring(.173, .014, '#d7e0dc', 0, .28, 0); p.ring(.17, .014, '#bcc8c7', 0, .28, 0, 0, 0, 0, Math.PI);
+    // 第 4 份装进旁边的小奶瓶；优选份在桶身系一圈金丝带
+    if (n >= 4) { p.cyl(.05, .055, .16, '#fffaf0', .24, .08, .06, 10); p.cyl(.03, .03, .03, '#9fc6e8', .24, .175, .06, 8); }
+    if (prime > 0) p.ring(.162, .016, '#e8b830', 0, .17, 0);
+  } else if (type === 'empty_bowl') {
+    // 缺料：翻倒的空食盆 + 两粒碎屑，只在动物没有饲料也没有进行中的产出时出现
+    p.cyl(.15, .1, .09, '#d9c9b4', .02, .07, 0, 14, 0, 0, 1.15); p.cyl(.13, .13, .012, '#9c8a72', -.023, .09, 0, 14, 0, 0, 1.15);
+    for (const [x, z] of [[-.16, .07], [-.12, -.08]]) p.box(.03, .02, .025, '#c8b27c', x, .01, z, 0, x * 9, 0);
   } else if (type === 'wool') {
-    for (const [x, z] of [[-.11, -.04], [.08, -.04], [-.02, .11]]) p.ball(.13, .12, .13, '#f9edd6', x, .12, z, 0, 8);
-    p.ball(.13, .13, .13, '#fff4df', 0, .24, 0, 0, 8);
+    const n = Math.max(1, Math.min(4, Math.floor(count)));
+    [[-.11, .12, -.04], [.08, .12, -.04], [-.02, .12, .11], [0, .24, 0]].slice(0, n).forEach(([x, y, z], i) => p.ball(.13, y > .2 ? .13 : .12, .13, i === n - 1 ? '#fff4df' : '#f9edd6', x, y, z, 0, 8));
+    if (prime > 0) { const top = n >= 4 ? .37 : .25; p.box(.12, .06, .04, '#e8b830', -.05, top, 0, 0, 0, .5); p.box(.12, .06, .04, '#e8b830', .05, top, 0, 0, 0, -.5); }
   } else {
     p.box(.86, .07, .34, wood, 0, .055, 0);
     for (const z of [-.18, .18]) p.box(.92, .19, .045, pale, 0, .13, z);
     for (const x of [-.45, .45]) p.box(.05, .19, .39, pale, x, .13, 0);
     if (filled) for (let i = 0; i < 7; i++) p.box(.10, .04, .17, i % 2 ? '#a8b77a' : '#b6bd80', -.32 + i * .10, .12, (i % 2 - .5) * .07, 0, i * .5, 0);
   }
-  g.add(p.mesh(type)); g.userData.kind = 'ranch-prop'; g.userData.propType = type; return g;
+  g.add(p.mesh(type, undefined, true)); g.userData.kind = 'ranch-prop'; g.userData.propType = type; return g;
+}
+
+/**
+ * 牧场鲜货的立体小模型：背包缩略图和作物、菜品用同一套画法（以前是系统表情，各设备长得不一样）。
+ * 优选份沿用牧场摆件的记号——金蛋、金瓶签、金蝴蝶结。
+ */
+export function createPantryItem(id = 'egg') {
+  const prime = /_prime$/.test(id), base = id.replace(/_prime$/, ''), g = node(`pantry:${id}`), p = new Parts(), gold = '#f0c14b';
+  const bow = (x, y, z) => { for (const d of [-1, 1]) p.box(.1, .06, .03, gold, x + d * .045, y, z, 0, 0, -d * .45); p.ball(.028, .028, .024, '#ffe189', x, y, z + .016, 0, 8); };
+  if (base === 'egg' || base === 'duck_egg') {
+    const shell = base === 'egg' ? ['#f4d9b0', '#fff0d6'] : ['#bfe0d0', '#dcf0e6'];
+    p.cyl(.27, .22, .07, '#c9a266', 0, .035, 0, 14); p.ring(.245, .055, '#e0bd7e', 0, .09, 0); p.ring(.2, .03, '#caa468', 0, .13, 0);
+    p.ball(.095, .13, .095, shell[0], -.11, .18, .01, .22, 14); p.ball(.095, .13, .095, prime ? '#ffd45c' : shell[1], .1, .185, .03, -.2, 14); p.ball(.09, .125, .09, shell[1], 0, .19, -.1, .05, 14);
+  } else if (base === 'milk' || base === 'goat_milk') {
+    const goat = base === 'goat_milk', cap = goat ? '#b7a2dc' : '#f29fb6', label = prime ? gold : goat ? '#dccdf2' : '#a9d6ee';
+    p.cyl(.15, .155, .3, '#fdfaf0', 0, .15, 0, 20); p.cyl(.078, .15, .09, '#fdfaf0', 0, .345, 0, 20); p.cyl(.074, .074, .06, '#eef4f4', 0, .42, 0, 20);
+    p.cyl(.092, .092, .045, cap, 0, .47, 0, 20); p.ring(.082, .013, cap, 0, .448, 0);
+    p.cyl(.158, .158, .11, label, 0, .15, 0, 20); p.ball(.038, .038, .014, '#fffaf0', 0, .15, .157, 0, 10);
+    if (prime) { p.ring(.16, .012, '#ffe189', 0, .212, 0); p.ring(.16, .012, '#ffe189', 0, .09, 0); bow(0, .37, .12); }
+  } else if (base === 'yogurt') {
+    p.cyl(.175, .13, .24, '#fff7ea', 0, .12, 0, 20); p.cyl(.168, .152, .08, '#f4a9c0', 0, .13, 0, 20); p.ring(.172, .016, '#f7ead8', 0, .24, 0);
+    p.ball(.15, .05, .15, '#fffdf6', 0, .245, 0, 0, 16); p.ball(.095, .048, .095, '#fffdf6', .01, .29, 0, 0, 14); p.ball(.045, .05, .045, '#fffdf6', .015, .34, 0, -.3, 10);
+    p.ball(.045, .045, .045, C.red, -.07, .3, .05, 0, 10); leaf(p, -.05, .345, .05, .04);
+  } else if (base === 'cheese') {
+    // 三棱柱的几何中心不在外接框中间：尖角朝后、整体前移四分之一半径，缩略图才居中
+    const z0 = .065, turn = Math.PI;
+    p.cyl(.26, .26, .17, '#ffd15a', 0, .09, z0, 3, 0, turn); p.cyl(.26, .26, .028, '#ffe595', 0, .19, z0, 3, 0, turn);
+    for (const [x, z, r] of [[-.06, .04, .042], [.07, .06, .03], [0, -.09, .028]]) p.cyl(r, r, .006, '#e9b03a', x, .207, z0 + z, 12);
+    p.ball(.038, .038, .014, '#e9b03a', -.07, .095, z0 + .132, 0, 10); p.ball(.024, .024, .012, '#e9b03a', .09, .06, z0 + .132, 0, 8);
+  } else if (base === 'wool' || base === 'rabbit_fur') {
+    const rabbit = base === 'rabbit_fur', tones = rabbit ? ['#ffe9f0', '#fff8fa', '#fbdfe8'] : ['#fff2d8', '#fffaf0', '#f4e3c2'], k = rabbit ? .86 : 1;
+    [[-.12, .12, -.03], [.12, .12, -.02], [0, .12, .1], [0, .13, -.11], [0, .25, 0]].forEach(([x, y, z], i) => p.ball(.14 * k, .125 * k, .14 * k, tones[i % 3], x * k, y * k, z * k, 0, 12));
+    for (const [x, y, z] of [[-.2, .1, .08], [.2, .09, .07], [.05, .34, .04]]) p.ball(.05 * k, .045 * k, .05 * k, tones[1], x * k, y * k, z * k, 0, 8);
+    if (prime) bow(0, .34 * k, .1);
+  } else if (base === 'alpaca_fiber') {
+    const tones = ['#e8c79e', '#dcb688', '#f0d3ad'];
+    [-.11, -.035, .04, .115].forEach((x, i) => p.ring(.15, .042, tones[i % 3], x, .19, 0, 0, Math.PI / 2 + (i % 2 ? .12 : -.12), 0));
+    p.cyl(.062, .062, .24, prime ? gold : '#b98a62', 0, .19, .0, 14, 0, 0, Math.PI / 2);
+    for (const x of [-.13, .13]) p.ring(.063, .014, '#fff3dc', x * .72, .19, 0, 0, Math.PI / 2, 0);
+    if (prime) bow(0, .36, .06);
+  } else {
+    p.cyl(.13, .175, .28, '#dcbc8e', 0, .14, 0, 14); p.cyl(.12, .085, .06, '#c9a472', 0, .31, 0, 14); p.ring(.098, .02, '#a5744a', 0, .285, 0);
+    for (const [x, r] of [[-.05, .3], [0, 0], [.05, -.3]]) { p.box(.012, .13, .012, '#b99a48', x, .39, 0, 0, 0, r); p.ball(.022, .048, .022, '#f4cd5c', x - r * .11, .455, 0, r, 8); }
+    for (const [x, z] of [[.19, .1], [.23, .03], [.16, .16], [.25, .11]]) p.ball(.03, .024, .03, '#eec862', x, .024, z, 0, 8);
+    p.ball(.05, .05, .012, '#fff3dc', 0, .15, .158, 0, 10);
+  }
+  g.add(p.mesh(id)); g.userData.kind = 'pantry-item'; return g;
 }
 
 /** 自由摆放家具：几何不越过目录占格，所有陈设每件一网格、一材质，无常驻灯光。 */
 export function createRanchFurniture(id, { filled = true } = {}) {
   if (!RANCH_FURNITURE_IDS.includes(id)) throw new Error('Unknown ranch furniture: ' + id);
-  const g = node(id), p = new Parts(), wood = '#bd9571', pale = '#eadbc1', dark = '#8c6e52', roof = '#bd989f', leafColor = '#8ca570';
-  const post = (x, z, height, width = .12) => p.box(width, height, width, wood, x, height / 2, z);
+  const g = node(id), p = new Parts(), wood = '#d2a67e', pale = '#fff0dc', dark = '#ae8564', leafColor = '#8fd694', straw = '#edd085', strawDark = '#d6ae68', rose = '#ff9fbd';
+  const post = (x, z, height, width = .12) => p.board(width, height, width, wood, x, height / 2, z);
   const cap = (x, y, z, radius = .10) => p.cyl(0, radius, .12, pale, x, y + .06, z, 4, 0, Math.PI / 4);
   if (['ranch_coop', 'ranch_barn', 'ranch_hutch'].includes(id)) {
     const barn = id === 'ranch_barn', hutch = id === 'ranch_hutch';
+    const [roof, ridge] = barn ? ['#ee8f89', '#ffc4bd'] : hutch ? ['#9fd3bd', '#cdeadb'] : ['#ffb3cb', '#ffd9e4'];
     const w = barn ? 3.20 : hutch ? 1.54 : 2.25, d = barn ? 2.10 : hutch ? 1.26 : 1.85, hgt = barn ? 1.80 : hutch ? 1.10 : 1.46;
-    p.box(w + .08, .10, d + .08, wood, 0, .05, 0);
+    p.board(w + .08, .10, d + .08, wood, 0, .05, 0);
     for (const x of [-w / 2, w / 2]) for (const z of [-d / 2, d / 2]) post(x, z, hgt, .14);
-    p.box(w, hgt - .10, .09, pale, 0, hgt / 2, -d / 2);
-    for (const x of [-w / 2, w / 2]) p.box(.09, hgt - .10, d, pale, x, hgt / 2, 0);
+    p.board(w, hgt - .10, .09, pale, 0, hgt / 2, -d / 2);
+    for (const x of [-w / 2, w / 2]) p.board(.09, hgt - .10, d, pale, x, hgt / 2, 0);
     // Two sloping roof panels meet at a raised ridge; narrow front trim frames the opening.
-    for (const sign of [-1, 1]) p.box(w * .58, .12, d + .30, hutch ? '#a3b8a0' : roof, sign * w * .25, hgt + w * .095, 0, 0, 0, -sign * .34);
-    p.box(.13, .13, d + .33, hutch ? '#bdcbb1' : '#d3b0b5', 0, hgt + w * .19, 0);
-    p.box(w + .04, .15, .12, wood, 0, hgt - .05, d / 2);
-    for (let i = 0; i < 6; i++) p.box(.025, hgt * .75, .014, '#d4bf9d', -w * .42 + i * w * .168, hgt * .43, -d / 2 + .051);
+    for (const sign of [-1, 1]) p.board(w * .58, .12, d + .30, roof, sign * w * .25, hgt + w * .095, 0, 0, 0, -sign * .34);
+    p.board(.13, .13, d + .33, ridge, 0, hgt + w * .19, 0);
+    p.board(w + .04, .15, .12, wood, 0, hgt - .05, d / 2);
+    for (let i = 0; i < 6; i++) p.board(.025, hgt * .75, .014, '#efd9bd', -w * .42 + i * w * .168, hgt * .43, -d / 2 + .051);
     if (barn) {
       // Open stable bays, back hay and a horseshoe-shaped plaque.
       post(0, .82, 1.55, .13);
-      p.box(.075, .66, 1.64, wood, 0, .45, -.06);
-      for (const x of [-.82, .82]) { p.box(.66, .28, .54, '#d8bf83', x, .24, -.56); p.box(.05, .30, .56, '#b7a071', x - .15, .25, -.56); }
-      p.ring(.17, .035, '#f3e3b7', 0, 1.65, d / 2 + .08, 0, 0, .27, Math.PI * 1.65);
+      p.board(.075, .66, 1.64, wood, 0, .45, -.06);
+      for (const x of [-.82, .82]) { p.board(.66, .28, .54, straw, x, .24, -.56); p.board(.05, .30, .56, strawDark, x - .15, .25, -.56); }
+      p.ring(.17, .035, '#ffe9a8', 0, 1.65, d / 2 + .08, 0, 0, .27, Math.PI * 1.65);
     } else if (hutch) {
-      p.box(.07, .86, .06, wood, 0, .53, d / 2);
-      for (let i = 0; i < 6; i++) p.box(.014, .56, .014, '#acb9ab', -.66 + i * .12, .58, d / 2 + .014);
-      for (const y of [.30, .48, .66, .84]) p.box(.68, .014, .014, '#acb9ab', -.35, y, d / 2 + .015);
-      p.box(.61, .66, .05, '#c7ac86', .37, .43, d / 2);
-      p.box(.26, .28, .018, dark, .37, .24, d / 2 + .03);
+      p.board(.07, .86, .06, wood, 0, .53, d / 2);
+      for (let i = 0; i < 6; i++) p.board(.014, .56, .014, '#acb9ab', -.66 + i * .12, .58, d / 2 + .014);
+      for (const y of [.30, .48, .66, .84]) p.board(.68, .014, .014, '#acb9ab', -.35, y, d / 2 + .015);
+      p.board(.61, .66, .05, '#e5c39c', .37, .43, d / 2);
+      p.board(.26, .28, .018, dark, .37, .24, d / 2 + .03);
       p.ball(.05, .112, .021, '#fff0d4', .28, .90, d / 2 + .041, -.12, 8); p.ball(.05, .112, .021, '#fff0d4', .43, .90, d / 2 + .041, .12, 8);
       p.ball(.13, .10, .023, '#fff0d4', .355, .79, d / 2 + .043, 0, 8);
-      for (const x of [-.60, -.41, -.22]) p.box(.15, .025, .28, '#aeb87a', x, .119, -.15, 0, .3);
+      for (const x of [-.60, -.41, -.22]) p.board(.15, .025, .28, leafColor, x, .119, -.15, 0, .3);
     } else {
-      p.box(.62, .88, .07, pale, -.78, .54, d / 2); p.box(.62, .88, .07, pale, .78, .54, d / 2);
-      p.box(.62, .65, .035, dark, 0, .425, -d / 2 + .055);
-      p.box(.72, .055, .48, wood, 0, .08, d / 2 + .22, -.10);
-      for (let i = 0; i < 4; i++) p.box(.68, .021, .034, '#ddc6a4', 0, .10 + i * .011, d / 2 + .05 + i * .105);
-      p.cyl(.23, .20, .035, '#d8bc79', -.71, .128, .35, 12);
+      p.board(.62, .88, .07, pale, -.78, .54, d / 2); p.board(.62, .88, .07, pale, .78, .54, d / 2);
+      p.board(.62, .65, .035, dark, 0, .425, -d / 2 + .055);
+      p.board(.72, .055, .48, wood, 0, .08, d / 2 + .22, -.10);
+      for (let i = 0; i < 4; i++) p.board(.68, .021, .034, '#f0d9b8', 0, .10 + i * .011, d / 2 + .05 + i * .105);
+      p.cyl(.23, .20, .05, straw, -.71, .128, .35, 20);
       for (const x of [-.81, -.65]) p.ball(.06, .083, .06, '#fff1d6', x, .202, .35, 0, 8);
-      p.box(.56, .26, .05, wood, 0, 1.28, d / 2 + .07); p.ball(.074, .10, .016, '#fff1d6', 0, 1.28, d / 2 + .105, 0, 10);
+      p.board(.56, .26, .05, wood, 0, 1.28, d / 2 + .07); p.ball(.074, .10, .016, '#fff1d6', 0, 1.28, d / 2 + .105, 0, 10);
     }
   } else if (id === 'ranch_fence' || id === 'ranch_gate') {
     const gate = id === 'ranch_gate';
     for (const x of [-.85, .85]) { post(x, 0, gate ? 1.65 : .85, .13); cap(x, gate ? 1.65 : .85, 0); }
     if (gate) {
       // The center remains genuinely open, matching its walk-through catalog flag.
-      p.box(1.83, .14, .16, pale, 0, 1.58, 0);
-      p.box(.65, .25, .06, wood, 0, 1.37, .035);
+      p.board(1.83, .14, .16, pale, 0, 1.58, 0);
+      p.board(.65, .25, .06, wood, 0, 1.37, .035);
       p.ball(.053, .069, .016, C.cream, -.10, 1.37, .074, 0, 8); p.ball(.053, .069, .016, C.cream, .10, 1.37, .074, 0, 8);
-      for (const sign of [-1, 1]) for (const y of [.28, .63]) p.box(.23, .09, .055, pale, sign * .75, y, 0);
+      for (const sign of [-1, 1]) for (const y of [.28, .63]) p.board(.23, .09, .055, pale, sign * .75, y, 0);
     } else {
-      for (const y of [.28, .61]) p.box(1.80, .10, .065, pale, 0, y, 0);
-      for (const sign of [-1, 1]) p.box(.91, .065, .035, wood, sign * .38, .44, .043, 0, 0, sign * .33);
+      for (const y of [.28, .61]) p.board(1.80, .10, .065, pale, 0, y, 0);
+      for (const sign of [-1, 1]) p.board(.91, .065, .035, wood, sign * .38, .44, .043, 0, 0, sign * .33);
     }
   } else if (id === 'ranch_trough') {
-    p.box(1.55, .08, .57, wood, 0, .04, 0);
-    for (const z of [-.29, .29]) p.box(1.65, .28, .06, pale, 0, .19, z);
-    for (const x of [-.80, .80]) p.box(.07, .28, .64, pale, x, .19, 0);
+    p.board(1.55, .08, .57, wood, 0, .04, 0);
+    for (const z of [-.29, .29]) p.board(1.65, .28, .06, pale, 0, .19, z);
+    for (const x of [-.80, .80]) p.board(.07, .28, .64, pale, x, .19, 0);
     // 饲料排在同一网格末尾，用绘制范围显隐；不增加材质或常驻绘制次数。
     g.userData.feedVertexStart = p.items.reduce((sum,item)=>sum+item.g.attributes.position.count,0);
-    for (let i = 0; i < 11; i++) p.box(.12, .06, .32, i % 2 ? leafColor : '#bac38b', -.67 + i * .134, .19, (i % 2 - .5) * .08, 0, i * .43);
+    for (let i = 0; i < 11; i++) p.board(.12, .06, .32, i % 2 ? leafColor : '#b9e6ac', -.67 + i * .134, .19, (i % 2 - .5) * .08, 0, i * .43);
   } else if (id === 'ranch_hay') {
-    p.box(.75, .05, .74, wood, 0, .025, 0);
-    p.cyl(.30, .30, .64, '#d9bd7e', 0, .35, 0, 14, Math.PI / 2);
-    for (const z of [-.23, .23]) p.ring(.302, .017, '#a98e5a', 0, .35, z, 0);
-    for (const r of [.085, .17, .25]) p.ring(r, .008, '#c4a569', 0, .35, .326, 0, 0, .2, Math.PI * 1.8);
+    p.board(.75, .05, .74, wood, 0, .025, 0);
+    p.cyl(.30, .30, .60, straw, 0, .35, 0, 28, Math.PI / 2);
+    for (const z of [-.31, .31]) p.cyl(z < 0 ? .30 : .275, z < 0 ? .275 : .30, .02, straw, 0, .35, z, 28, -Math.PI / 2);
+    for (const z of [-.2, .2]) p.add(new THREE.TorusGeometry(.302, .017, 5, 28), '#c98f5e', 0, .35, z);
+    for (const r of [.075, .15, .225]) p.add(new THREE.TorusGeometry(r, .008, 4, 24, Math.PI * 1.8), strawDark, 0, .35, .322, 1, 1, 1, 0, 0, .2);
+    p.board(.17, .10, .04, rose, 0, .66, .2); p.ball(.035, .035, .03, '#ffffff', 0, .66, .225, 0, 8);
   } else if (id === 'ranch_sign') {
-    post(0, 0, 1.19, .12); p.box(.81, .40, .09, wood, 0, 1.03, 0);
-    p.box(.72, .32, .015, '#e9d7b2', 0, 1.03, .055);
+    post(0, 0, 1.19, .12); p.board(.81, .40, .09, wood, 0, 1.03, 0);
+    p.board(.72, .32, .015, pale, 0, 1.03, .055);
     p.ball(.14, .10, .018, C.cream, -.13, 1.04, .072, 0, 10); p.ball(.073, .08, .018, C.cream, .03, 1.10, .072, 0, 8);
-    p.box(.20, .025, .018, leafColor, .20, .96, .074); p.box(.12, .025, .018, leafColor, .20, 1.03, .074);
-    p.box(.44, .045, .36, dark, 0, .0225, 0);
+    p.board(.20, .025, .018, leafColor, .20, .96, .074); p.board(.12, .025, .018, leafColor, .20, 1.03, .074);
+    p.board(.44, .045, .36, dark, 0, .0225, 0);
   } else if (id === 'ranch_picnic') {
-    for (const x of [-.94, .94]) for (const z of [-.35, .35]) p.box(.115, .77, .115, wood, x, .385, z);
-    for (const x of [-.93, .93]) p.box(.14, .12, 1.78, dark, x, .34, 0);
-    for (const z of [-.79, .79]) p.box(2.80, .09, .30, wood, 0, .435, z);
-    for (let i = 0; i < 5; i++) p.box(2.65, .085, .256, i % 2 ? '#d4b48e' : '#c7a37b', 0, .7975, -.524 + i * .262);
+    for (const x of [-.94, .94]) for (const z of [-.35, .35]) p.board(.115, .77, .115, wood, x, .385, z);
+    for (const x of [-.93, .93]) p.board(.14, .12, 1.78, dark, x, .34, 0);
+    for (const z of [-.79, .79]) p.board(2.80, .09, .30, wood, 0, .435, z);
+    for (let i = 0; i < 5; i++) p.board(2.65, .085, .256, i % 2 ? '#e9c69e' : '#dcb589', 0, .7975, -.524 + i * .262);
     // The tabletop is intentionally free of decorative food; four real owned dishes fit here.
     g.userData.tableY = .84;
     g.userData.surfaceAnchors = [{ x: -.70, z: -.33 }, { x: .70, z: -.33 }, { x: -.70, z: .33 }, { x: .70, z: .33 }];
   } else if (id === 'ranch_cookstation') {
     for (const x of [-.73, .73]) for (const z of [-.30, .30]) post(x, z, .80, .10);
-    p.box(1.64, .10, .83, pale, 0, .83, 0);
-    p.box(1.43, .11, .64, wood, 0, .21, 0); p.box(.52, .43, .58, '#c7b193', -.40, .50, 0);
-    p.box(.47, .35, .025, '#9e866c', -.40, .51, .305); p.box(.18, .025, .035, '#e9ddc2', -.40, .60, .327);
+    p.board(1.64, .10, .83, pale, 0, .83, 0);
+    p.board(1.43, .11, .64, wood, 0, .21, 0); p.board(.52, .43, .58, pale, -.40, .50, 0);
+    p.board(.47, .35, .025, '#9fd3bd', -.40, .51, .305); p.board(.18, .025, .035, '#e7c676', -.40, .60, .327);
     p.ring(.16, .021, '#9c9d93', -.40, .893, 0); p.ring(.11, .013, '#aaa99a', -.40, .893, 0);
-    p.box(.42, .025, .48, '#c2996e', .36, .893, .03); p.box(.24, .012, .07, '#d9dfd5', .35, .912, .04, 0, -.25); p.box(.14, .025, .045, dark, .49, .916, .075, 0, -.25);
-    p.box(1.64, .15, .06, wood, 0, .92, -.39);
-    for (const x of [-.12, .08]) p.cyl(.055, .052, .15, x < 0 ? '#e1c0ad' : '#b5c2a3', x, .96, -.26, 10);
+    p.board(.42, .025, .48, '#e5c39c', .36, .893, .03); p.board(.24, .012, .07, '#d9dfd5', .35, .912, .04, 0, -.25); p.board(.14, .025, .045, dark, .49, .916, .075, 0, -.25);
+    p.board(1.64, .15, .06, wood, 0, .92, -.39);
+    for (const x of [-.12, .08]) p.cyl(.055, .052, .15, x < 0 ? '#ffb3cb' : '#cdeadb', x, .96, -.26, 16);
   } else if (id === 'ranch_flower') {
-    p.box(.76, .25, .66, wood, 0, .125, 0); p.box(.71, .025, .61, '#9c8365', 0, .26, 0);
-    for (const x of [-.27, -.09, .09, .27]) p.box(.025, .20, .018, '#dfc7a3', x, .13, .34);
-    for (const [x, y, z, color] of [[-.23, .53, -.12, '#e5a6b3'], [.07, .64, -.11, '#f2d78a'], [.23, .47, .13, '#dac3e3'], [-.12, .46, .15, '#f2d78a']]) {
-      p.box(.018, y - .25, .018, leafColor, x, (y + .25) / 2, z); leaf(p, x + .04, y - .08, z, .07, .5);
+    p.board(.76, .25, .66, wood, 0, .125, 0); p.board(.71, .025, .61, '#9c8365', 0, .26, 0);
+    for (const x of [-.27, -.09, .09, .27]) p.board(.025, .20, .018, '#f0d9b8', x, .13, .34);
+    for (const [x, y, z, color] of [[-.23, .53, -.12, '#ff9fbd'], [.07, .64, -.11, '#f2d78a'], [.23, .47, .13, '#d9ccf7'], [-.12, .46, .15, '#f2d78a']]) {
+      p.board(.018, y - .25, .018, leafColor, x, (y + .25) / 2, z); leaf(p, x + .04, y - .08, z, .07, .5);
       for (let i = 0; i < 5; i++) { const a = i * TAU / 5; p.ball(.045, .026, .045, color, x + Math.cos(a) * .055, y, z + Math.sin(a) * .055, 0, 6); }
       p.ball(.031, .031, .031, '#d6b36a', x, y + .014, z, 0, 6);
     }
   } else if (id === 'ranch_lantern') {
-    p.box(.48, .08, .48, wood, 0, .04, 0); post(0, 0, 1.45, .10);
-    p.box(.52, .07, .07, dark, .16, 1.42, 0); p.box(.045, .20, .045, dark, .33, 1.29, 0);
-    p.box(.25, .30, .23, '#f3dfac', .29, 1.06, 0);
-    for (const x of [.15, .43]) for (const z of [-.13, .13]) p.box(.025, .34, .025, dark, x, 1.06, z);
-    p.cyl(.02, .22, .16, '#ac9d83', .29, 1.31, 0, 4, 0, Math.PI / 4); p.box(.32, .05, .30, dark, .29, .87, 0);
+    p.board(.48, .08, .48, wood, 0, .04, 0); post(0, 0, 1.45, .10);
+    p.board(.52, .07, .07, dark, .16, 1.42, 0); p.board(.045, .20, .045, dark, .33, 1.29, 0);
+    p.board(.25, .30, .23, '#fff3c4', .29, 1.06, 0);
+    for (const x of [.15, .43]) for (const z of [-.13, .13]) p.board(.025, .34, .025, dark, x, 1.06, z);
+    p.cyl(.03, .24, .14, rose, .29, 1.30, 0, 4, 0, Math.PI / 4); p.board(.32, .05, .30, dark, .29, .87, 0);
   }
-  const mesh=p.mesh(id);g.add(mesh); g.userData.kind = 'ranch-furniture'; g.userData.propType = id; g.userData.decorId = id;
+  const mesh=p.mesh(id, undefined, true);g.add(mesh); g.userData.kind = 'ranch-furniture'; g.userData.propType = id; g.userData.decorId = id;
   if(id==='ranch_trough'){
     g.userData.setFeedFilled=value=>{g.userData.feedFilled=!!value;mesh.geometry.setDrawRange(0,value?mesh.geometry.attributes.position.count:g.userData.feedVertexStart);};
     g.userData.setFeedFilled(filled);

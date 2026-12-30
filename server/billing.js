@@ -4,7 +4,8 @@
 const { randomBytes, randomUUID, createHash } = require('node:crypto');
 const alipay = require('./alipay-pay');
 const wechat = require('./wechat-pay');
-const TERMS_VERSION = '2026-10-13-preparation';
+const { grantMembership } = require('./member-entitlements');
+const TERMS_VERSION = '2026-10-29-two-plans';
 const error = (message, status = 400, code = 'PAYMENT_INVALID') => Object.assign(new Error(message), { status, code });
 
 module.exports = function createBilling({ db, entitlementView, userView, serviceSettings = () => ({ freeEntitlements: process.env.PUBLIC_FREE_ENTITLEMENTS !== '0', checkoutPaused: false }) }) {
@@ -23,42 +24,62 @@ module.exports = function createBilling({ db, entitlementView, userView, service
   const testMode = () => process.env.PAYMENT_TEST_MODE === '1' || (provider() === 'wechat_native' && process.env.WECHAT_TEST_MODE === '1');
   const allowlist = () => new Set(String(process.env.PAYMENT_TEST_USER_IDS || '').split(',').map((s) => s.trim()).filter(Boolean));
   const rowFor = (no) => db.prepare('SELECT * FROM billing_orders WHERE out_trade_no=?').get(no);
-  function plan() {
-    const amount = Number(process.env.PORTAL_MEMBER_PRICE_FEN || 0), days = Number(process.env.PORTAL_MEMBER_DAYS || 30);
-    const name = String(process.env.PORTAL_MEMBER_NAME || '门户网站会员').trim().slice(0, 60);
-    return { sku: String(process.env.PORTAL_MEMBER_SKU || 'portal_member_30d'), name, days,
+  const GIFT_FEATURES = ['cloud_sync', 'auto_update'];
+  function makePlan({ sku, priceFen, days, name, fallbackName }) {
+    const amount = Number(priceFen || 0), term = Number(days || 0);
+    const label = String(name || fallbackName).trim().slice(0, 60);
+    return { sku: String(sku), name: label, days: term,
       amountFen: Number.isSafeInteger(amount) && amount > 0 ? amount : 0,
       amountYuan: Number.isSafeInteger(amount) && amount > 0 ? alipay.fenToAmount(amount) : null,
-      giftFeatures: ['cloud_sync', 'auto_update'], description: `${name}（${days}天）` };
+      giftFeatures: [...GIFT_FEATURES], description: `${label}（${term}天）` };
+  }
+  // 双套餐：月卡沿用现有 PORTAL_MEMBER_* 变量；年卡使用 PORTAL_MEMBER_YEAR_*。
+  // plans[0] 为默认套餐（月卡），plan() 保留旧单套餐调用方的兼容行为。
+  function plans() {
+    return [
+      makePlan({ sku: process.env.PORTAL_MEMBER_SKU || 'portal_member_30d', priceFen: process.env.PORTAL_MEMBER_PRICE_FEN,
+        days: process.env.PORTAL_MEMBER_DAYS || 30, name: process.env.PORTAL_MEMBER_NAME, fallbackName: '门户网站会员（月卡）' }),
+      makePlan({ sku: process.env.PORTAL_MEMBER_YEAR_SKU || 'portal_member_365d', priceFen: process.env.PORTAL_MEMBER_YEAR_PRICE_FEN,
+        days: process.env.PORTAL_MEMBER_YEAR_DAYS || 365, name: process.env.PORTAL_MEMBER_YEAR_NAME, fallbackName: '门户网站会员（年卡）' }),
+    ];
+  }
+  function plan() { return plans()[0]; }
+  function resolvePlan(items, sku) {
+    const requested = sku === undefined || sku === null || sku === '' ? items[0].sku : String(sku);
+    const found = items.find((entry) => entry.sku === requested);
+    if (!found) throw error('不支持的会员套餐', 400, 'PAYMENT_SKU_INVALID');
+    return found;
   }
   function status() {
-    const p = provider(), item = plan();
+    const p = provider(), items = plans(), item = items[0];
     const access = serviceSettings();
     const checked = p === 'alipay_page' ? alipay.configured() : p === 'wechat_native' ? wechat.configured({ callback: true }) : { ok: false, missing: ['PAYMENT_PROVIDER'] };
     const sandbox = p === 'alipay_page' && checked.config.environment === 'sandbox';
     const missing = [...checked.missing];
+    // 默认套餐（月卡）决定整体下单开关，保持旧环境仅配月卡价格时的兼容行为；
+    // 年卡未配置时 plans 里 amountFen=0，客户端据此禁用年卡卡片而不是整体关闭。
     if (!item.amountFen) missing.push('PORTAL_MEMBER_PRICE_FEN');
     if (!Number.isInteger(item.days) || item.days < 1 || item.days > 3650) missing.push('PORTAL_MEMBER_DAYS');
     if (process.env.PAYMENT_CHECKOUT_ENABLED !== '1') missing.push('PAYMENT_CHECKOUT_ENABLED');
     if (!sandbox && process.env.PORTAL_COMMERCE_READY !== '1') missing.push('PORTAL_COMMERCE_READY');
     if (!sandbox && testMode() && !allowlist().size) missing.push('PAYMENT_TEST_USER_IDS');
-    const enabled = missing.length === 0 && !access.freeEntitlements && !access.checkoutPaused;
+    const enabled = missing.length === 0 && !access.checkoutPaused;
     return { provider: p || null, configured: checked.ok, checkoutEnabled: enabled, sandbox, testMode: testMode(),
-      mode: access.freeEntitlements ? 'free-public' : enabled ? sandbox ? 'alipay-sandbox' : testMode() ? 'test' : 'live' : 'disabled',
-      missing, plan: item, termsVersion: TERMS_VERSION, wapEnabled: process.env.ALIPAY_WAP_ENABLED === '1',
+      mode: enabled ? (sandbox ? 'alipay-sandbox' : testMode() ? 'test' : 'live') : access.freeEntitlements ? 'free-public' : 'disabled',
+      missing, plan: item, plans: items, termsVersion: TERMS_VERSION, wapEnabled: process.env.ALIPAY_WAP_ENABLED === '1',
       freeEntitlements: !!access.freeEntitlements, checkoutPaused: !!access.checkoutPaused,
-      message: access.freeEntitlements ? '当前统一免费开放，所有登录账号均可使用云同步和自动更新，无需购买'
-        : access.checkoutPaused ? '限免已关闭，购买入口仍暂停；开放支付需要单独完成接入与审核'
-        : enabled ? sandbox ? '支付宝沙箱验证已开放，不扣真实款项、不发放正式权益' : testMode() ? '仅指定账号可参与小额真实付款验证' : '会员购买已开放'
+      message: access.checkoutPaused ? '购买入口当前已暂停；限免期间不扣除付费会员天数，到期时间自然顺延'
+        : enabled ? (sandbox ? '支付宝沙箱验证已开放，不扣真实款项、不发放正式权益' : testMode() ? '仅指定账号可参与小额真实付款验证' : access.freeEntitlements ? '支付宝付款已开放；当前限免期间不会扣除付费会员天数，到期时间自然顺延' : '会员购买已开放；后续限免期间不会扣除付费会员天数，到期时间自然顺延')
+        : access.freeEntitlements ? '当前统一限免开放，限免期间不扣除付费会员天数，到期时间自然顺延；支付配置未就绪时购买入口关闭'
         : '支付接入准备中，当前购买入口关闭；账号权益与订单查询可以照常使用' };
   }
   function view(row) {
     if (!row) return null;
-    const access = serviceSettings();
-    const canPay = !access.freeEntitlements && !access.checkoutPaused && row.status === 'PENDING' && row.expires_at > Date.now();
+    const current = status();
+    const canPay = current.checkoutEnabled && row.status === 'PENDING' && row.expires_at > Date.now();
     return { id: row.id, outTradeNo: row.out_trade_no, clientRequestId: row.client_request_id, sku: row.sku,
       description: row.description, amountFen: row.amount_fen, amountYuan: alipay.fenToAmount(row.amount_fen), currency: row.currency,
-      provider: row.provider, sandbox: row.environment === 'sandbox', channel: row.channel,
+      planDays: row.plan_days, provider: row.provider, sandbox: row.environment === 'sandbox', channel: row.channel,
       status: row.status, paymentUrl: canPay ? row.payment_url : null, codeUrl: canPay ? row.code_url : null,
       transactionId: row.transaction_id, tradeState: row.trade_state, createdAt: row.created_at, updatedAt: row.updated_at,
       expiresAt: row.expires_at, paidAt: row.paid_at, refundedAt: row.refunded_at };
@@ -68,33 +89,35 @@ module.exports = function createBilling({ db, entitlementView, userView, service
     const rights = entitlementView(user.id);
     const member = rights.entitlements.find((e) => e.feature === 'portal_member');
     return { user: userView(user), entitlements: rights, orders: list(user.id),
-      membership: { status: rights.freeEntitlements ? 'free-public' : member ? 'active' : 'inactive', validUntil: rights.freeEntitlements ? null : member?.validUntil ?? null } };
+      membership: { status: member ? 'active' : rights.freeEntitlements ? 'free-public' : 'inactive', validUntil: member?.validUntil ?? null } };
   }
   async function createOrder(user, body) {
     const current = status();
-    if (current.freeEntitlements) throw error(current.message, 409, 'PUBLIC_FREE_ACCESS');
     if (!current.checkoutEnabled) throw error(current.message, 503, 'PAYMENT_NOT_CONFIGURED');
     if (!current.sandbox && current.testMode && !allowlist().has(user.id)) throw error('此阶段只允许指定账号进行小额验证', 403, 'PAYMENT_TEST_ACCOUNT_REQUIRED');
     if (body?.acceptedTerms !== true) throw error('请先阅读并确认会员服务说明', 400, 'PAYMENT_TERMS_REQUIRED');
+    const item = resolvePlan(current.plans, body?.sku);
     const requestId = String(body.clientRequestId || '');
     if (!/^[A-Za-z0-9_-]{12,120}$/.test(requestId)) throw error('支付请求缺少有效的幂等键');
     const config = current.provider === 'alipay_page' ? alipay.config() : wechat.config();
     const environment = current.sandbox ? 'sandbox' : 'production';
     const seller = current.provider === 'alipay_page' ? config.sellerId : config.mchid;
-    // Scope idempotency to the account without changing the existing UNIQUE schema.
-    const storedId = createHash('sha256').update(`${user.id}:${requestId}`).digest('hex');
+    // Scope idempotency to the account AND the selected plan: reusing a request key for
+    // a different plan must create the correct order instead of returning the old SKU.
+    const storedId = createHash('sha256').update(`${user.id}:${item.sku}:${requestId}`).digest('hex');
     const old = db.prepare('SELECT * FROM billing_orders WHERE client_request_id=? AND user_id=?').get(storedId, user.id);
     if (old) {
       try { assertBinding(old,current.provider,config); }
       catch { throw error('支付环境已经变更，请刷新后重新创建订单',400,'PAYMENT_ENVIRONMENT_CHANGED'); }
       return { order: view(old), idempotent: true };
     }
-    const pending = db.prepare("SELECT * FROM billing_orders WHERE user_id=? AND status='PENDING' AND expires_at>? AND provider=? AND environment=? AND payment_app_id=? AND payment_seller_id=? ORDER BY created_at DESC LIMIT 1")
-      .get(user.id, Date.now(), current.provider, environment, config.appid, seller);
+    // A pending order only satisfies the same plan; a monthly pending order must never
+    // swallow a yearly purchase (or vice versa).
+    const pending = db.prepare("SELECT * FROM billing_orders WHERE user_id=? AND status='PENDING' AND expires_at>? AND provider=? AND environment=? AND payment_app_id=? AND payment_seller_id=? AND sku=? ORDER BY created_at DESC LIMIT 1")
+      .get(user.id, Date.now(), current.provider, environment, config.appid, seller, item.sku);
     if (pending) return { order: view(pending), idempotent: true };
     const now = Date.now(), id = randomUUID(), no = `PM${now.toString(36)}${randomBytes(8).toString('hex')}`;
     const channel = body.channel === 'wap' && current.wapEnabled ? 'wap' : 'page';
-    const item = current.plan;
     db.prepare(`INSERT INTO billing_orders (id,out_trade_no,client_request_id,user_id,sku,description,amount_fen,currency,status,created_at,updated_at,expires_at,
       provider,environment,payment_app_id,payment_seller_id,channel,plan_days,gift_features,terms_version,accepted_at)
       VALUES (?,?,?,?,?,?,?,'CNY','PENDING',?,?,?,?,?,?,?,?,?,?,?,?)`).run(id,no,storedId,user.id,item.sku,item.description,item.amountFen,now,now,now+15*60000,
@@ -127,14 +150,7 @@ module.exports = function createBilling({ db, entitlementView, userView, service
     if (!Number.isInteger(order.plan_days) || order.plan_days < 1) throw error('历史订单缺少权益快照，请人工核对',409,'PAYMENT_PLAN_REVIEW_REQUIRED');
     const features = ['portal_member', ...JSON.parse(order.gift_features || '[]')];
     if (features.some((f) => !['portal_member','cloud_sync','auto_update'].includes(f))) throw error('权益快照无效',409);
-    for (const feature of features) {
-      const old = db.prepare("SELECT * FROM entitlements WHERE user_id=? AND feature=? AND source='payment'").get(order.user_id,feature);
-      // An existing permanent entitlement remains permanent.
-      const until = old && old.valid_until === null ? null : Math.max(now,old?.valid_until||0)+order.plan_days*86400000;
-      if (old) db.prepare('UPDATE entitlements SET valid_until=?,updated_at=? WHERE id=?').run(until,now,old.id);
-      else db.prepare('INSERT INTO entitlements (id,user_id,feature,valid_from,valid_until,source,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
-        .run(randomUUID(),order.user_id,feature,now,until,'payment',now,now);
-    }
+    grantMembership(db, { userId: order.user_id, source: 'payment', days: order.plan_days, now, features });
   }
   function apply(order, { eventId, transactionId, state, paid, closed, refundReview = false }) {
     if ((paid || refundReview || order.transaction_id) && (!transactionId || (order.transaction_id && order.transaction_id !== transactionId))) throw error('支付交易号不匹配',400);

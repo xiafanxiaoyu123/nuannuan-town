@@ -3,6 +3,18 @@
 const { createHash } = require('node:crypto');
 const { validateSaveData, MAX_SAVE_BYTES } = require('../js/core/save-format.js');
 
+const checksum = text => createHash('sha256').update(text).digest('hex');
+
+// 核对数据库里的原始字节后再读。不能先迁移或重新排序旧字段，否则正常旧档也会报错。
+function readStoredSave(row) {
+  try {
+    if (typeof row.payload === 'string' && checksum(row.payload) === row.checksum) return JSON.parse(row.payload);
+  } catch { /* 解析失败和内容不符都要保留原记录。 */ }
+  throw Object.assign(new Error('云存档校验失败，已暂停读写。请保留本机进度并联系管理员。'), {
+    status: 409, code: 'SAVE_CORRUPTED',
+  });
+}
+
 function validateCloudSave(data) {
   let checked;
   try {
@@ -14,7 +26,7 @@ function validateCloudSave(data) {
   const text = JSON.stringify(checked);
   const bytes = Buffer.byteLength(text, 'utf8');
   if (bytes > MAX_SAVE_BYTES) throw Object.assign(new Error('单个存档不能超过 2 MB'), { status: 413, code: 'SAVE_TOO_LARGE' });
-  return { data: checked, text, bytes, checksum: createHash('sha256').update(text).digest('hex') };
+  return { data: checked, text, bytes, checksum: checksum(text) };
 }
 
-module.exports = { validateCloudSave };
+module.exports = { validateCloudSave, readStoredSave };

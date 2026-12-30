@@ -10,7 +10,7 @@ export function setProperty(node, name, value) {
 
 export function setAttribute(node, name, value) {
   const text = String(value);
-  if (node.getAttribute(name) !== text) node.setAttribute(name, text);
+  if (node.getAttribute?.(name) !== text) node.setAttribute(name, text); // 只有 setAttribute 的轻量节点（测试桩、SVG 包装）直接写入
 }
 
 export function setClass(node, name, on) {

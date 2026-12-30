@@ -19,7 +19,7 @@ const stats = values => {
     p95Ms: round(sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * .95))]),
     maxMs: round(sorted[sorted.length - 1]), samples: values.length };
 };
-const scene = value => enums(value, ['town', 'home', 'house', 'build', 'wardrobe', 'cafe', 'flower', 'tailor', 'fish', 'bakery', 'Town', 'Wardrobe']);
+const scene = value => enums(value, ['town', 'home', 'house', 'build', 'wardrobe', 'cafe', 'flower', 'tailor', 'fish', 'bakery', 'bistro', 'dye', 'Town', 'Wardrobe', 'DyeGame']);
 let providers = {}, session = null, last = null, timer = null, disposers = [];
 const read = key => { try { return providers[key]?.() || {}; } catch { return {}; } };
 

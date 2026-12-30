@@ -1,21 +1,25 @@
 // 每日订单的副作用边界：依赖由兼容入口注入，避免规则依赖整个游戏或 UI。
-import { DAILY_CHEST } from '../../shared/daily.js';
 import { dailyDateKey, isCurrentDaily, createDailyTasks, dailyPlayedUpdates, dailyView } from './rules.js';
+import { DAILY_EXTRAS, playsOf } from '../../shared/daily.js';
 
 /**
  * getState 必须每次读取当前存档，以兼容导入、云档替换和重开游戏。
  * now 返回真实毫秒时间；测试可注入时钟，无需修改系统时间。
+ * isOpen(id, state) 判断面包房这类要先建成的店是否开放；没开放就不出它的单。
+ * grantItem 发放宝箱附赠（种子、花肥），由兼容入口注入；未注入时只发金币。
  */
-export function createDailyService({ getState, getStat, save, addCoins, bus, now = () => Date.now() }) {
+export function createDailyService({ getState, getStat, save, addCoins, grantItem = () => {}, planner, bus, isOpen = () => true, now = () => Date.now() }) {
   let subscriptions = null;
 
   function refreshDay() {
     const state = getState(), liveState = state.live;
     const day = dailyDateKey(new Date(now()));
-    if (isCurrentDaily(liveState, day)) return;
-    const shopPlays = Object.values(state.shops).reduce((total, shop) => total + (shop.plays || 0), 0);
-    const plays = Math.max(getStat('plays'), shopPlays);
-    liveState.daily = createDailyTasks(day, plays, getStat);
+    const changed = planner?.prepare(state, day);
+    if (isCurrentDaily(liveState, day)) {
+      if (changed) save();
+      return;
+    }
+    liveState.daily = createDailyTasks(day, playsOf(state, getStat), getStat, DAILY_EXTRAS.filter((d) => !d.needs || isOpen(d.needs, state)));
     liveState.day = day;
     liveState.chest = false;
     save();
@@ -49,6 +53,7 @@ export function createDailyService({ getState, getStat, save, addCoins, bus, now
     if (!task || task.claimed || !task.done) return 0;
     // 发奖前记账，重复点击或同步回调不能重复领奖。
     getState().live.daily.find((item) => item.id === id).claimed = true;
+    planner?.onClaim();
     addCoins(task.reward, 'live');
     save();
     bus.emit('liveDaily');
@@ -59,10 +64,11 @@ export function createDailyService({ getState, getStat, save, addCoins, bus, now
     const view = daily();
     if (view.chest.claimed || view.chest.done < view.chest.need) return 0;
     getState().live.chest = true;
-    addCoins(DAILY_CHEST.coins, 'live');
+    addCoins(view.chest.coins, 'live');
+    grantItem(view.chest.bonus);
     save();
     bus.emit('liveDaily');
-    return DAILY_CHEST.coins;
+    return view.chest.coins;
   }
 
   function dispose() {

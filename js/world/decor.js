@@ -1,5 +1,6 @@
 // 装修入口：保留现有 DecorSys 方法与字段；具名模块处理事务、场景对象、规则、视图和输入。
 import { THREE, group, rboxGeo } from '../core/kit.js';
+import { feel } from '../core/kernel.js';
 import { DECO, FLOORS } from '../data.js';
 import { S, bus, save, flushSave } from '../core/state.js';
 import { advanceHomestead } from '../shared/homestead.js';
@@ -107,7 +108,7 @@ export class DecorSys {
       flushSave();
     });
     // 已凭当前美化度拿到不可逆进度时提交装修，避免领奖后退回购买成本。
-    const rewardBarrier = () => { if (this.history.length || this.stroke) { this.finishStroke(); this.clearHistory(true); } };
+    const rewardBarrier = () => { if (this.history.length || this.stroke) { this.finishStroke(); if (this.pendingCost > 0) this.commitPendingCost(true); this.clearHistory(true); } };
     bus.on('ach', a => { if (a.stat === 'beauty') rewardBarrier(); });
     bus.on('questDone', q => { if (q.stat === 'beauty') rewardBarrier(); });
     bus.on('liveMilestones', rewardBarrier);
@@ -129,6 +130,54 @@ export class DecorSys {
       this.addObj(e, false);
       return true;
     });
+    this._resonanceTier = 0;
+    this._snapPulse = 0;
+    this._resonancePulse = 0;
+    this._checkResonance(null, true);
+  }
+
+  // 评估房间风格套装与家具角共鸣等级：当套装件数或邻近组合跨过阈值时激活共鸣反馈
+  _checkResonance(triggerEntry = null, silent = false) {
+    const list = S[this.pk] || [];
+    const familyCounts = new Map();
+    const familyKinds = new Map();
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      const def = item && DECO[item.id];
+      if (!def || item.id === 'plot') continue;
+      const fam = def.set || def.theme || def.style || def.series || (typeof item.id === 'string' && item.id.includes('_') ? item.id.split('_')[0] : '') || def.cat || 'room';
+      familyCounts.set(fam, (familyCounts.get(fam) || 0) + 1);
+      let kinds = familyKinds.get(fam);
+      if (!kinds) { kinds = new Set(); familyKinds.set(fam, kinds); }
+      kinds.add(item.id);
+    }
+    let totalTier = 0;
+    for (const [fam, count] of familyCounts) {
+      const distinct = familyKinds.get(fam)?.size || 0;
+      if (count >= 8 && distinct >= 3) totalTier += 3;
+      else if (count >= 5 && distinct >= 2) totalTier += 2;
+      else if (count >= 3 && distinct >= 2) totalTier += 1;
+    }
+    if (triggerEntry && DECO[triggerEntry.id]) {
+      const lv = yardLevel(triggerEntry);
+      let near = 0;
+      for (let i = 0; i < list.length; i++) {
+        const other = list[i];
+        if (!other || other === triggerEntry || other.id === 'plot' || yardLevel(other) !== lv) continue;
+        if (Math.abs(other.gx - triggerEntry.gx) + Math.abs(other.gz - triggerEntry.gz) <= 4) near++;
+      }
+      if (near >= 2) totalTier += 1;
+    }
+    const prev = this._resonanceTier || 0;
+    this._resonanceTier = totalTier;
+    if (!silent && this.active && totalTier > prev) {
+      this._snapPulse = 1;
+      this._resonancePulse = 1;
+      bus.emit('decorResonance', { tier: totalTier, zone: this.cfg.key, itemId: triggerEntry?.id || null });
+      feel.cue('combo_up');
+      return true;
+    }
+    return false;
   }
 
   get canUndo() { return this.active && this.town.zone === this.cfg.key && !!(this.furnitureDrag?.active || this.history.length || this.stroke || this.town.partitions?.drag?.decor===this); }
@@ -145,29 +194,56 @@ export class DecorSys {
   cropLocked(e) { return placement.cropLocked(this, e); }
   cropSafe(placed) { return placement.cropSafe(this, placed); }
   refuse(message) { bus.emit('toast', message, { dedupeKey: 'decor-refuse:' + message }); return false; }
-  rebuildObjects(placed, floor, walls=[]) { return objects.rebuildObjects(this, placed, floor, walls); }
-  undo() { return transactions.undo(this); }
+  rebuildObjects(placed, floor, walls=[]) {
+    const res = objects.rebuildObjects(this, placed, floor, walls);
+    this._checkResonance(null, true);
+    return res;
+  }
+  undo() {
+    const res = transactions.undo(this);
+    if (this.active && res !== false) {
+      feel.cue('ui_tick');
+      this._checkResonance(null, true);
+    }
+    return res;
+  }
 
   layoutSlots() { return transactions.layoutSlots(this); }
   saveLayout(slot, name) { return transactions.saveLayout(this, slot, name); }
   deleteLayout(slot) { return transactions.deleteLayout(this, slot); }
   validateLayout(plan, checkSupply = true) { return transactions.validateLayout(this, plan, checkSupply); }
   previewLayout(slot) { return transactions.previewLayout(this, slot); }
-  applyLayout(slot) { return transactions.applyLayout(this, slot); }
+  applyLayout(slot) {
+    const ok = transactions.applyLayout(this, slot);
+    if (this.active && ok) {
+      feel.cue('ui_confirm');
+      this._checkResonance();
+    }
+    return ok;
+  }
 
   // 可布置范围：整块地，或配置里给的动态边界（后院随扩建等级变大）
   resizeRoom(blocked) { return surfaces.resizeRoom(this, blocked); }
   inBounds(x, z) { return placement.inBounds(this, x, z); }
   rebuildGrid() { return surfaces.rebuildGrid(this); }
   rebuildFloor() { return surfaces.rebuildFloor(this); }
-  paint() { return surfaces.paint(this); }
+  paint() {
+    const res = surfaces.paint(this);
+    if (this.active && res) feel.cue('ui_tick');
+    return res;
+  }
 
   size(id, rot) { return placement.size(this, id, rot); }
   layerOf(id) { return placement.layerOf(this, id); }
   cellKey(x, z, level = this.buildLevel) { return placement.cellKey(this, x, z, level); }
   fitsZone(e) { return placement.fitsZone(this, e); }
   validateYard(placed) { return placement.validateYard(this, placed); }
-  setBuildLevel(level) { return placement.setBuildLevel(this, level); }
+  setBuildLevel(level) {
+    const prev = this.buildLevel;
+    const res = placement.setBuildLevel(this, level);
+    if (this.active && this.buildLevel !== prev) feel.cue('ui_tick');
+    return res;
+  }
   canRemove(rec) { return placement.canRemove(this, rec); }
   canPlace(id, gx, gz, rot, ignore = null, level = ignore ? yardLevel(ignore.e) : this.buildLevel) { return placement.canPlace(this, id, gx, gz, rot, ignore, level); }
   fenceOffset(rot) { return placement.fenceOffset(this, rot); }
@@ -177,8 +253,29 @@ export class DecorSys {
   houseObject(id) { return objects.houseObject(this, id); }
   applyHouseFit(obj, e, walls = this.houseWalls(), preview = false) { return objects.applyHouseFit(this, obj, e, walls, preview); }
   houseCollisionRects(e, walls = this.houseWalls()) { return objects.houseCollisionRects(this, e, walls); }
-  refreshFurnitureFits() { return objects.refreshFurnitureFits(this); }
-  addObj(e, animate = true) { return objects.addObj(this, e, animate); }
+  collisionRectsFromFit(e, fit) { return objects.collisionRectsFromFit(this, e, fit); }
+  refreshFurnitureFits() {
+    if (this.cfg.key !== 'house') return;
+    for (const rec of this.entries) {
+      if (!rec.obj._furnitureShape) continue;
+      const fit = this.applyHouseFit(rec.obj, rec.e);
+      for (const r of rec.rect || []) { const i = this.town.rects.indexOf(r); if (i >= 0) this.town.rects.splice(i, 1); }
+      rec.rect = this.collisionRectsFromFit(rec.e, fit).map(r => this.town.addRect(r.x0, r.x1, r.z0, r.z1, 'decor'));
+    }
+    this.connectionRevision = (this.connectionRevision || 0) + 1;
+    this.town.renderOptimizer?.invalidateDecor();
+    this.town.renderOptimizer?.invalidateBounds();
+  }
+  addObj(e, animate = true) {
+    const rec = objects.addObj(this, e, animate);
+    if (this.active && animate && rec) {
+      this._placedInStep = true;
+      this._snapPulse = 1;
+      feel.cue('ui_confirm');
+      this._checkResonance(e);
+    }
+    return rec;
+  }
   removeObj(rec) { return objects.removeObj(this, rec); }
 
   enter() {
@@ -188,6 +285,7 @@ export class DecorSys {
     this.active = true;
     this.pendingCost = 0;
     this.cameraMode = 'place';
+    this._checkResonance(null, true);
     this.resetView();
     globalThis.__nuannuanDecorTransaction = true;
     this.clearHistory(true);
@@ -233,17 +331,40 @@ export class DecorSys {
   panBy(dx, dz) { return view.panBy(this, dx, dz); }
   setCameraMode(mode = 'place') { return view.setCameraMode(this, mode); }
   toggleCamera() { return view.toggleCamera(this); }
-  rotateView(step = Math.PI / 2) { return view.rotateView(this, step); }
-  toggleTopView() { return view.toggleTopView(this); }
+  rotateView(step = Math.PI / 2) {
+    const res = view.rotateView(this, step);
+    if (this.active) feel.cue('ui_tick');
+    return res;
+  }
+  toggleTopView() {
+    const res = view.toggleTopView(this);
+    if (this.active) feel.cue('ui_tick');
+    return res;
+  }
   resetView() { return view.resetView(this); }
   zoomBy(delta) { return view.zoomBy(this, delta); }
   panCameraBy(dx, dz) { return view.panCameraBy(this, dx, dz); }
   select(id) { return view.select(this, id); }
-  selectFloor(id) { return view.selectFloor(this, id); }
-  selectWall(kind) { return view.selectWall(this, kind); }
+  selectFloor(id) {
+    const prev = this.floorSel;
+    const res = view.selectFloor(this, id);
+    if (this.active && id && id !== prev) feel.cue('ui_tick');
+    return res;
+  }
+  selectWall(kind) {
+    const prev = this.wallSel;
+    const ok = view.selectWall(this, kind);
+    if (this.active && ok && kind && kind !== prev) feel.cue('ui_tick');
+    return ok;
+  }
   setContinuous(on) { return view.setContinuous(this, on); }
   setPickupMode(on) { return view.setPickupMode(this, on); }
-  rotate() { return view.rotate(this); }
+  rotate() {
+    const prevRot = this.rot;
+    const res = view.rotate(this);
+    if (this.active && (this.rot !== prevRot || this.wallSel)) feel.cue('ui_tick');
+    return res;
+  }
   onKey(e) { return input.onKey(this, e); }
   tileAt(e) { return input.tileAt(this, e); }
   pickBuildObject(cx,cy) { return input.pickBuildObject(this, cx, cy); }
@@ -254,23 +375,70 @@ export class DecorSys {
   // 点选一件已经摆好的家具：脚下亮起金色底板，界面上弹出操作条
   setFocus(rec) { return view.setFocus(this, rec); }
   focusMove() { return editing.focusMove(this); }
-  focusRotate() { return editing.focusRotate(this); }
-  replaceBuildWall(id) { return editing.replaceBuildWall(this, id); }
+  focusRotate() {
+    const res = editing.focusRotate(this);
+    if (this.active && this.focus) {
+      feel.cue('ui_tick');
+      this._checkResonance(this.focus.e);
+    }
+    return res;
+  }
+  focusSwatch() {
+    const res = editing.focusSwatch(this);
+    if (this.active && res !== false) {
+      feel.cue('ui_tick');
+      this._checkResonance(this.focus?.e);
+    }
+    return res;
+  }
+  replaceBuildWall(id) {
+    const res = editing.replaceBuildWall(this, id);
+    if (this.active && res !== false) feel.cue('ui_confirm');
+    return res;
+  }
   focusStore(sell) { return editing.focusStore(this, sell); }
   // 把一件摆件从场景和存档里拿掉（不决定它的去向）
   takeOut(rec) { return editing.takeOut(this, rec); }
-  updateGhost() { return view.updateGhost(this); }
-  onUp(e, moved) { return input.onUp(this, e, moved); }
+  updateGhost() {
+    const wasJoined = !!this.snapJoined;
+    const prevGx = this._lastGhostGx, prevGz = this._lastGhostGz;
+    const prevDragGx = this._lastDragGx, prevDragGz = this._lastDragGz;
+    const res = view.updateGhost(this);
+    if (this.active) {
+      const dragMoved = !!(this.furnitureDrag?.active && prevDragGx !== undefined && (this._lastDragGx !== prevDragGx || this._lastDragGz !== prevDragGz));
+      const ghostMoved = !!(this.ghost.visible && (this.pendingMove || this.isDown) && prevGx !== undefined && (this._lastGhostGx !== prevGx || this._lastGhostGz !== prevGz));
+      if ((!wasJoined && this.snapJoined) || dragMoved || ghostMoved) feel.cue('ui_tick');
+    }
+    return res;
+  }
+  onUp(e, moved) {
+    this._placedInStep = false;
+    const wasDragging = !!this.furnitureDrag?.active;
+    const prevHist = this.history.length;
+    const res = input.onUp(this, e, moved);
+    if (this.active && !this._placedInStep && ((wasDragging && !this.furnitureDrag?.active) || this.history.length > prevHist)) {
+      this._snapPulse = 1;
+      feel.cue('ui_confirm');
+      this._checkResonance(this.focus?.e || null);
+    }
+    this._placedInStep = false;
+    return res;
+  }
   // 把所有摆件收回仓库
   storeAll() { return editing.storeAll(this); }
   // 换了存档（重新开始）之后，按新存档重建场景里的摆件和地面
-  reload() { return objects.reload(this); }
+  reload() {
+    const res = objects.reload(this);
+    this._checkResonance(null, true);
+    return res;
+  }
   resetFloor() { return surfaces.resetFloor(this); }
   update(dt, time) {
     for (const r of this.entries) if (r.tick) r.tick(time, dt);
-    if (this.ghost.visible) {
-      if (!this.ghostIsStructure && !this.furnitureDrag?.active) this.ghostHolder.position.y = 0.12 + Math.sin(time * 5) * 0.05;
-      this.ghostTick && this.ghostTick(time, dt);
-    }
+    view.tickDecorView(this, dt, time);
+    if (this.ghost.visible && this.ghostTick) this.ghostTick(time, dt);
   }
 }
+
+// 第 21 组装修切片：纯函数拆到独立模块，decor.js 只做转出，类实现保持不变。
+export * from './decor-slices.js';

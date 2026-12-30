@@ -1,3 +1,5 @@
+import { ANIMAL_STEP_REACH } from './animal-locomotion.js';
+
 // Runtime breadcrumbs only. The world confirms every segment against its current obstacles.
 const point = p => ({ x: p.x, z: p.z });
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -30,7 +32,7 @@ export function animalSegmentClear(from, to, rects = [], circles = [], margin = 
 function nearbyBend(from, to, clear) {
   if (distance(from, to) > .8) return null;
   for (const bend of [{ x: to.x, z: from.z }, { x: from.x, z: to.z }]) {
-    if (distance(from, bend) > .001 && distance(bend, to) > .001 && clear(from, bend.x, bend.z) && clear(bend, to.x, to.z)) return bend;
+    if (distance(from, bend) >= ANIMAL_STEP_REACH && distance(bend, to) > .001 && clear(from, bend.x, bend.z) && clear(bend, to.x, to.z)) return bend;
   }
   return null;
 }
@@ -39,7 +41,7 @@ export function createAnimalWalkPath(animal, player) {
   return { points: [point(player)], lastPlayer: point(player), paused: false };
 }
 
-export function recordAnimalWalkPath(path, player, dt, eligible, clear) {
+export function recordAnimalWalkPath(path, player, dt, eligible, clear, waitingAnimal = null) {
   const moved = distance(path.lastPlayer, player);
   path.lastPlayer = point(player);
   if (!eligible) { path.paused = true; return { ok: true, paused: true }; }
@@ -48,6 +50,11 @@ export function recordAnimalWalkPath(path, player, dt, eligible, clear) {
   // Never invent the path walked while a menu, camera or background hid the scene.
   if (path.paused && tail && distance(tail, player) > 1) return { ok: false, reason: '回到伙伴走过的小路旁，再慢慢出发' };
   path.paused = false;
+  // 玩家回到被挡住的伙伴身边才放弃旧路线。隔着围栏靠近不能重接。
+  if (waitingAnimal && distance(waitingAnimal, player) <= 1 && clear(waitingAnimal, player.x, player.z)) {
+    path.points = [point(player)];
+    return { ok: true };
+  }
   if (tail && distance(tail, player) < .12) return { ok: true };
   if (path.points.length >= 160) return { ok: false, reason: '走得有点远了，回头等一等伙伴' };
   if (tail && !clear(tail, player.x, player.z)) {
@@ -60,18 +67,34 @@ export function recordAnimalWalkPath(path, player, dt, eligible, clear) {
 }
 
 export function nextAnimalWalkPoint(path, animal, followDistance, clear) {
-  while (path.points.length > 1 && distance(animal, path.points[0]) < .12 && clear(animal,path.points[1].x,path.points[1].z)) path.points.shift();
+  while (path.points.length > 1 && distance(animal, path.points[0]) < .12) {
+    const second = path.points[1];
+    if (!clear(animal, second.x, second.z)) break;
+    path.points.shift();
+  }
   let total = 0, from = animal;
   for (const p of path.points) { total += distance(from, p); from = p; }
   const allowed = total - followDistance;
-  if (allowed <= .035) return { target: null, blocked: false, remaining: total };
-  const first=path.points[0],segment=distance(animal,first),t=Math.min(1,allowed/(segment||1));
-  const target={x:animal.x+(first.x-animal.x)*t,z:animal.z+(first.z-animal.z)*t};
-  if (clear(animal, target.x, target.z)) return { target, blocked: false, remaining: total };
-  const bend = nearbyBend(animal, first, clear);
+  if (allowed <= ANIMAL_STEP_REACH) return { target: null, blocked: false, remaining: total };
+  const [first, second] = path.points;
+  // 短于停步距离的拐点不能再充当目标。直达下一段会穿墙时，先试一段可走的折线。
+  const corner = second && distance(animal, first) < ANIMAL_STEP_REACH;
+  const aim = corner ? second : first;
+  const leg = dest => {
+    const scale = Math.min(1, allowed / distance(animal, dest));
+    return { x: animal.x + (dest.x - animal.x) * scale, z: animal.z + (dest.z - animal.z) * scale };
+  };
+  if (!corner) {
+    const target = leg(first);
+    if (clear(animal, target.x, target.z)) {
+      const detour = total > distance(animal, path.points.at(-1)) + .2;
+      return { target, blocked: false, remaining: total, detour };
+    }
+  }
+  const bend = nearbyBend(animal, aim, clear);
   if (bend) {
-    const scale = Math.min(1, allowed / distance(animal, bend));
-    return { target: { x: animal.x + (bend.x - animal.x) * scale, z: animal.z + (bend.z - animal.z) * scale }, blocked: false, remaining: total };
+    if (corner) path.points[0] = bend;
+    return { target: leg(bend), blocked: false, remaining: total, detour: true };
   }
   // Keep every actual corner until it is reached; do not pull across a fence.
   return { target: null, blocked: true, remaining: total };

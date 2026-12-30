@@ -12,9 +12,23 @@ const equal = (a, b) => assert.deepEqual(clone(a), clone(b));
 async function main() {
   const storage = new Map(), timers = new Map(), modules = new Map(), checks = [], writes = [];
   const key = 'nikki-block-town-save-v1:qa-fortune-memory'; let serial = 0;
-  const document = { createElement: tag => ({ nodeType: 1, tag, style: {}, children: [], classList: { add() {}, toggle() {} },
-    setAttribute() {}, addEventListener() {}, append(node) { this.children.push(node); } }), createTextNode: value => ({ nodeType: 3, textContent: value }) };
-  const context = vm.createContext({ console, Date, Math, TextEncoder, URLSearchParams, performance, document, window: {},
+  const document = { addEventListener() {}, removeEventListener() {}, querySelector: () => null, querySelectorAll: () => [],
+    documentElement: { classList: { add() {}, remove() {}, toggle() {}, contains: () => false } }, body: { appendChild() {}, append() {} },
+    head: { appendChild() {}, append() {} }, getElementById: () => null,
+    createElement: tag => ({ nodeType: 1, tag, style: {}, children: [], dataset: {}, attributes: {}, classList: { add() {}, toggle() {} },
+      setAttribute(name, value) {
+        this.attributes[name] = String(value);
+        if (name.startsWith('data-')) {
+          const key = name.slice(5).replace(/-([a-z])/g, (_, ch) => ch.toUpperCase());
+          this.dataset[key] = String(value);
+        }
+      },
+      addEventListener() {}, append(...children) { this.children.push(...children); } }), createTextNode: value => ({ nodeType: 3, textContent: value }) };
+  const context = vm.createContext({ console, Date, Math, TextEncoder, URLSearchParams, performance, document,
+    // fun.js 安装时会挂 window 监听；这里给一个只记账的空壳
+    window: { addEventListener() {}, removeEventListener() {}, dispatchEvent() {}, setInterval: () => 0, clearInterval() {}, innerWidth: 1280, innerHeight: 800,
+      matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      location: { search: '?slot=qa-fortune-memory', protocol: 'http:', hostname: 'localhost' } },
     location: { search: '?slot=qa-fortune-memory', protocol: 'http:', hostname: 'localhost' },
     setTimeout: fn => { timers.set(++serial, fn); return serial; }, clearTimeout: id => timers.delete(id),
     fetch() { throw new Error('Network forbidden'); },
@@ -23,10 +37,11 @@ async function main() {
   });
   const group = (x = 0, y = 0, z = 0) => { const value = new THREE.Group(); value.position.set(x, y, z); return value; };
   const primitive = (...args) => group(...args.slice(4, 7));
-  const kit = { THREE, group, box: primitive, cbox: primitive, cyl: primitive, sph: (...args) => group(...args.slice(2, 5)), mat: value => value, glow: value => value, textPlane: () => group() };
+  const kit = { THREE, group, box: primitive, cbox: primitive, cyl: primitive, sph: (...args) => group(...args.slice(2, 5)), mat: value => value, glow: value => value, textPlane: () => group(), disposeSceneResources() {}, mergeGeometries: () => null, mergeRigidParts: group => group };
   const substitute = new Map([['js/core/kit.js', kit], ['js/core/app.js', { app: {} }],
     ['js/core/audio.js', { audio: { sfx() {}, tone() {} } }], ['js/core/fx.js', { fx: { hearts() {}, sparkle() {}, confetti() {} } }],
-    ['js/core/icons.js', { seedIco() {}, decorIcon() {}, coinIco() {} }]]);
+    ['js/core/icons.js', { seedIco() {}, decorIcon() {}, coinIco() {} }],
+    ['js/models/character.js', { Momo() { return { group: group(), update() {} }; } }]]);
   const at = file => {
     if (!modules.has(file)) {
       const replacement = substitute.get(path.relative(root, file).replace(/\\/g, '/'));

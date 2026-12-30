@@ -105,6 +105,7 @@ export function createRecordRules({ clothes, shopIds }) {
     }
     if (action.type === 'played') {
       const e = action.event;
+      if (e?.qualified === false) return unchanged('no_new_activity');
       if (!object(e) || typeof e.id !== 'string' || !shops.has(e.id) ||
         !Array.isArray(context.openShops) || !context.openShops.includes(e.id)) return unchanged('invalid_shop');
       // 关闭结算面板才送出的旧局不补算；跨日送达的新局仍按真实结束时刻判断。

@@ -45,8 +45,8 @@ test('refreshAll 通过 refreshReqs 恰好刷新一次任务，保留其他调�
   const body = hud.slice(hud.indexOf('export function refreshAll()'), hud.indexOf('export function refreshReap()')).replace('export ', '');
   const fn = vm.runInNewContext(body + '\n;refreshAll', { LOCAL_PLAY: false, S: { coins: 20 }, fmt: String });
   const calls = [], ui = { coinsEl: {}, refreshReqs() { calls.push('reqs'); this.refreshQuest(); }, refreshQuest() { calls.push('quest'); } };
-  for (const name of ['Ach', 'Beauty', 'Seeds', 'Decor', 'Avatar', 'Momo', 'Reap']) ui['refresh' + name] = () => calls.push(name);
-  fn.call(ui); assert.deepEqual(calls, ['Ach','reqs','quest','Beauty','Seeds','Decor','Avatar','Momo','Reap']); assert.equal(ui.shownCoins, 20);
+  for (const name of ['Ach', 'Beauty', 'Seeds', 'Decor', 'Avatar', 'Momo', 'Reap', 'Plant']) ui['refresh' + name] = () => calls.push(name);
+  fn.call(ui); assert.deepEqual(calls, ['Ach', 'reqs', 'quest', 'Beauty', 'Seeds', 'Decor', 'Avatar', 'Momo', 'Reap', 'Plant']); assert.equal(ui.shownCoins, 20);
 });
 const report = { pass: true, checks };
 if (process.argv[2]) fs.writeFileSync(path.resolve(process.argv[2]), JSON.stringify(report, null, 2));

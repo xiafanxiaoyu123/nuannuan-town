@@ -7,6 +7,64 @@ import { clamp } from '../../core/util.js';
 import { YARD_LEVEL_HEIGHT, maxBuildBaseLevel, isYardStructure, isBuildRoof, yardLevel } from '../yard-building.js';
 import { updateFurnitureDrag } from './dragging.js';
 
+// 零 GC 复用池：避免在指针移动与每帧预览更新中分配临时对象与材质缓存表
+const _ghostFitProbe = { id: '', gx: 0, gz: 0, rot: 0 };
+const _previewMaterialCache = new Map();
+
+function clonePreviewMaterial(material) {
+  if (!material) return material;
+  let clone = _previewMaterialCache.get(material);
+  if (!clone) {
+    clone = material.clone();
+    // Preview-only bias also resolves coplanar faces when hovering over an
+    // existing building. Never change the cached materials of placed parts.
+    clone.polygonOffset = true;
+    clone.polygonOffsetFactor = -2;
+    clone.polygonOffsetUnits = -2;
+    _previewMaterialCache.set(material, clone);
+  }
+  return clone;
+}
+
+/**
+ * 装修视图每帧光效（零 GC 热路径，由 DecorSys.update 驱动）。
+ * 网格与底板只在吸附/旋转/共鸣时做一次性脉冲；常驻的整面网格明暗波动和底板缩放
+ * 呼吸会让地面和选中框持续闪动，所以静止时只保留家具虚影的轻悬浮和底板的轻微透明度呼吸。
+ * @param {import('../decor.js').DecorSys} decor
+ * @param {number} dt
+ * @param {number} time
+ */
+export function tickDecorView(decor, dt, time) {
+  const safeDt = dt > 0 && dt < 0.25 ? dt : 0.016;
+  const snapPulse = decor._snapPulse > 0 ? (decor._snapPulse = Math.max(0, decor._snapPulse - safeDt * 3.8)) : 0;
+  const resPulse = decor._resonancePulse > 0 ? (decor._resonancePulse = Math.max(0, decor._resonancePulse - safeDt * 2.2)) : 0;
+  const pulse = Math.max(snapPulse, resPulse);
+
+  if (decor.grid?.visible && decor.grid.material) {
+    const activeEdit = !!(decor.sel || decor.floorSel || decor.wallSel || decor.furnitureDrag?.active || decor.pendingMove);
+    decor.grid.material.opacity = (activeEdit ? 0.23 : 0.18) + pulse * 0.14 + resPulse * 0.08;
+  }
+
+  if (!decor.ghost?.visible || !decor.plate?.material) return;
+
+  const isDragging = !!decor.furnitureDrag?.active;
+  if (!decor.ghostIsStructure && !isDragging) {
+    // 吸附脉冲提供清脆的下沉回弹阻尼，平时保持柔和悬浮呼吸
+    const settle = snapPulse > 0 ? Math.sin(snapPulse * Math.PI) * 0.038 : 0;
+    decor.ghostHolder.position.y = 0.12 + Math.sin(time * 5) * 0.05 - settle;
+  }
+
+  const bw = decor._plateBaseW || decor.plate.scale.x || 1;
+  const bd = decor._plateBaseD || decor.plate.scale.y || 1;
+  if (!isDragging) {
+    const scaleBoost = 1 + pulse * 0.06;
+    decor.plate.scale.set(bw * scaleBoost, bd * scaleBoost, 1);
+  }
+  const breath = Math.sin(time * 2.4) * 0.04;
+  const baseAlpha = decor.focus && !decor.sel ? 0.66 : decor.ghostOk === false ? 0.68 : decor.snapJoined ? 0.72 : 0.6;
+  decor.plate.material.opacity = clamp(baseAlpha + breath + pulse * 0.22, 0.5, 0.92);
+}
+
 /** @param {import('../decor.js').DecorSys} decor */
 export function panBy(decor, dx, dz) {
   const mx = Math.max(0, decor.lot.cols / 2 - 6), mz = Math.max(0, decor.lot.rows / 2 - 4);
@@ -90,25 +148,16 @@ export function select(decor, id) {
   if (id) {
     const m = decor.cfg.key==='house'&&id!=='fence' ? decor.houseObject(id) : buildDecor(id);
     if(id==='fence')m.position.set(0,0,-.5);
-    const previewMaterials = new Map();
-    const previewMaterial = material => {
-      if (!previewMaterials.has(material)) {
-        const clone = material.clone();
-        // Preview-only bias also resolves coplanar faces when hovering over an
-        // existing building. Never change the cached materials of placed parts.
-        clone.polygonOffset = true; clone.polygonOffsetFactor = -2; clone.polygonOffsetUnits = -2;
-        previewMaterials.set(material, clone);
-      }
-      return previewMaterials.get(material);
-    };
+    _previewMaterialCache.clear();
     m.traverse((c) => {
       if (!c.isMesh) return;
       c.castShadow = false;
       if (decor.ghostIsStructure) {
         c.receiveShadow = false;
-        c.material = Array.isArray(c.material) ? c.material.map(previewMaterial) : previewMaterial(c.material);
+        c.material = Array.isArray(c.material) ? c.material.map(clonePreviewMaterial) : clonePreviewMaterial(c.material);
       }
     });
+    _previewMaterialCache.clear();
     decor.ghostHolder.add(m);
     decor.ghostTick = m.userData.tick;
   }
@@ -119,9 +168,9 @@ export function select(decor, id) {
 
 /** @param {import('../decor.js').DecorSys} decor */
 export function selectFloor(decor, id) {
-  decor.select(null);
+  const hadMode = !!(decor.wallSel || decor.pickupMode); decor.select(null);
   if (id && decor.buildLevel) decor.setBuildLevel(0);
-  decor.floorSel = id;
+  decor.floorSel = id; if (hadMode) bus.emit('decorChanged');
   bus.emit('decorSel', null);
 }
 
@@ -154,56 +203,89 @@ export function setPickupMode(decor, on) {
 
 /** @param {import('../decor.js').DecorSys} decor */
 export function rotate(decor) {
-  if(decor.wallSel&&decor.wallSel!=='erase'){decor.town.partitions.rotate(decor);decor.updateGhost();bus.emit('decorSel',null);return;}
+  if(decor.wallSel&&decor.wallSel!=='erase'){decor.town.partitions?.rotate?.(decor);decor.updateGhost();bus.emit('decorSel',null);return;}
   if (!decor.sel) return;
   decor.rot = (decor.rot + 1) % 4;
+  decor._snapPulse = Math.max(decor._snapPulse || 0, 0.75);
   audio.sfx('tab');
   decor.updateGhost();
 }
 
 /** @param {import('../decor.js').DecorSys} decor */
 export function setFocus(decor, rec) {
+  const prev = decor.focus;
   decor.focus = rec || null;
+  if (decor.focus && decor.focus !== prev) decor._snapPulse = Math.max(decor._snapPulse || 0, 0.85);
   decor.updateGhost();
   bus.emit('decorFocus', decor.focus);
 }
 
 /** @param {import('../decor.js').DecorSys} decor */
 export function updateGhost(decor) {
-  if (updateFurnitureDrag(decor)) return;
-  if (decor.cameraMode !== 'place') {
-    decor.ghost.visible = false;
-    if (decor.town.partitions) decor.town.partitions.preview.visible = false;
+  if (updateFurnitureDrag(decor)) {
+    const drag = decor.furnitureDrag;
+    if (drag && (decor._lastDragGx !== drag.gx || decor._lastDragGz !== drag.gz || decor._lastDragRot !== drag.rot)) {
+      decor._lastDragGx = drag.gx;
+      decor._lastDragGz = drag.gz;
+      decor._lastDragRot = drag.rot;
+      decor._snapPulse = Math.max(decor._snapPulse || 0, 0.68);
+    }
+    decor._plateBaseW = decor.plate.scale.x;
+    decor._plateBaseD = decor.plate.scale.y;
     return;
   }
-  decor.town.partitions?.updatePreview(decor);
+  if (decor.cameraMode !== 'place') {
+    decor.ghost.visible = false;
+    if (decor.town.partitions?.preview) decor.town.partitions.preview.visible = false;
+    return;
+  }
+  decor.town.partitions?.updatePreview?.(decor);
   if(decor.wallSel){decor.ghost.visible=false;return;}
   const a = decor.anchor();
   if (!a) {
     decor.snapJoined=false;
     decor.previewStamp=null;
+    decor._lastGhostGx = undefined;
+    decor._lastGhostGz = undefined;
     // 没在摆东西：如果点选了一件家具，就把底板借来做高亮
     const f = decor.focus;
     decor.ghost.visible = !!f;
     if (f) {
       const [w, d] = decor.size(f.e.id, f.e.rot);
       decor.ghost.position.set(decor.lot.x0 + f.e.gx + w / 2, 0.03 + yardLevel(f.e) * YARD_LEVEL_HEIGHT, decor.lot.z0 + f.e.gz + d / 2);
-      decor.plate.scale.set(w * 1.04, d * 1.04, 1);
+      const bw = w * 1.04, bd = d * 1.04;
+      decor._plateBaseW = bw;
+      decor._plateBaseD = bd;
+      decor.plate.scale.set(bw, bd, 1);
       decor.plate.material.color.setHex(0xffc94d);
     }
     return;
   }
+  const wasJoined = !!decor.snapJoined;
   decor.ghost.visible = true;
   decor.ghost.position.set(decor.lot.x0 + a.gx + a.w / 2, (decor.ghostIsStructure ? 0 : .03) + decor.buildLevel * YARD_LEVEL_HEIGHT, decor.lot.z0 + a.gz + a.d / 2);
   const ghostRot=a.rot===undefined?decor.rot:a.rot;
   if(decor.sel==='fence')decor.rot=ghostRot;
   decor.ghostHolder.rotation.y = (ghostRot * Math.PI) / 2;
   if(decor.cfg.key==='house'&&decor.ghostHolder.children[0]?._furnitureShape){
-    decor.applyHouseFit(decor.ghostHolder.children[0],{id:decor.sel,gx:a.gx,gz:a.gz,rot:ghostRot},decor.houseWalls(),true);
+    _ghostFitProbe.id = decor.sel;
+    _ghostFitProbe.gx = a.gx;
+    _ghostFitProbe.gz = a.gz;
+    _ghostFitProbe.rot = ghostRot;
+    decor.applyHouseFit(decor.ghostHolder.children[0], _ghostFitProbe, decor.houseWalls(), true);
   }
-  decor.plate.scale.set(a.w * 0.96, a.d * 0.96, 1);
+  const bw = a.w * 0.96, bd = a.d * 0.96;
+  decor._plateBaseW = bw;
+  decor._plateBaseD = bd;
+  decor.plate.scale.set(bw, bd, 1);
   const ok = decor.canPlace(decor.sel, a.gx, a.gz, decor.rot);
   decor.snapJoined=!!a.joined;
+  if ((decor.snapJoined && !wasJoined) || decor._lastGhostGx !== a.gx || decor._lastGhostGz !== a.gz || decor._lastGhostRot !== ghostRot) {
+    decor._lastGhostGx = a.gx;
+    decor._lastGhostGz = a.gz;
+    decor._lastGhostRot = ghostRot;
+    decor._snapPulse = Math.max(decor._snapPulse || 0, decor.snapJoined ? 0.92 : 0.52);
+  }
   const previewStamp = `${ok}|${decor.placementError}|${decor.supportDistance}|${decor.snapJoined}`;
   if (decor.cfg.freeBuild && previewStamp !== decor.previewStamp) { decor.previewStamp = previewStamp; bus.emit('decorPreview'); }
   decor.plate.material.color.setHex(ok ? decor.cfg.freeBuild && decor.supportDistance >= 4 ? 0xffca66 : 0x7fe0a0 : 0xff7f8f);

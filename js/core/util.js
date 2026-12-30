@@ -19,6 +19,15 @@ export const angleLerp = (a, b, t) => {
   if (d < -Math.PI) d += Math.PI * 2;
   return a + d * t;
 };
+export const dampAngle = (a, b, lambda, dt) => angleLerp(a, b, 1 - Math.exp(-lambda * dt));
+export const damp3 = (v, tx, ty, tz, lambda, dt) => {
+  if (!v) return v;
+  const k = 1 - Math.exp(-lambda * dt);
+  v.x += (tx - v.x) * k;
+  v.y += (ty - v.y) * k;
+  v.z += (tz - v.z) * k;
+  return v;
+};
 
 // 可复现随机（用于世界布景，保证每次进入小镇长得一样）
 export function seeded(seed) {
@@ -55,7 +64,8 @@ export const ease = {
 
 // 极简补间系统：tween({dur, ease, delay, update(k), done()})
 const tweens = new Set();
-export function tween(o) {
+export function tween(o, update, done) {
+  if (typeof o === 'number') o = { dur: o, update, done };
   const tw = { t: -(o.delay || 0), dur: o.dur ?? 0.4, ease: o.ease || ease.outCubic, update: o.update, done: o.done, paused: o.paused, dead: false };
   tw.promise = new Promise((res) => (tw.resolve = res));
   tw.stop = () => { tw.dead = true; tweens.delete(tw); };
@@ -84,6 +94,24 @@ export function popIn(obj, dur = 0.45, delay = 0, to = 1) {
   return tween({ dur, delay, ease: ease.outBack, update: (k) => obj.scale.setScalar(Math.max(0.001, k * to)) });
 }
 
+// 体积守恒挤压拉伸脉冲（Squash & Stretch Juice）：操作、切菜、落位、收获时的 Q 弹反馈
+export function squashPulse(obj, amount = 0.22, dur = 0.26, baseScale = 1) {
+  if (!obj?.scale) return null;
+  return tween({
+    dur,
+    ease: ease.linear,
+    update: (k) => {
+      const wave = Math.sin(k * Math.PI * 2) * Math.exp(-k * 3.2) * amount;
+      const sy = Math.max(0.35, 1 - wave);
+      const sxz = 1 / Math.sqrt(sy);
+      obj.scale.set(baseScale * sxz, baseScale * sy, baseScale * sxz);
+    },
+    done: () => {
+      if (obj?.scale) obj.scale.setScalar(baseScale);
+    },
+  });
+}
+
 export class Emitter {
   constructor() { this.map = new Map(); }
   on(ev, fn) {
@@ -100,6 +128,7 @@ export class Emitter {
 // DOM 小助手
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
+  if (tag === 'button' && !attrs?.type) el.type = 'button';
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === null || v === undefined || v === false) continue;
     if (k === 'class') el.className = v;
@@ -129,23 +158,30 @@ export function dragScroll(el) {
     el.scrollLeft += d;
   }, { passive: false });
   let st = null;
-  el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.button === 0) st = { x: e.clientX, left: el.scrollLeft, moved: false }; });
-  window.addEventListener('pointermove', (e) => {
+  const move = (e) => {
     if (!st) return;
     const dx = e.clientX - st.x;
     if (!st.moved && Math.abs(dx) < 6) return;
     st.moved = true;
     el.classList.add('dragging');
     el.scrollLeft = st.left - dx;
-  });
+  };
   const end = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', end);
+    window.removeEventListener('pointercancel', end);
     if (!st) return;
     const moved = st.moved;
     st = null;
     // 拖动结束那一下不算点击，免得误选家具
     if (moved) { const stop = (e) => { e.stopPropagation(); e.preventDefault(); }; el.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => { el.removeEventListener('click', stop, { capture: true }); el.classList.remove('dragging'); }, 60); }
   };
-  window.addEventListener('pointerup', end);
-  window.addEventListener('pointercancel', end);
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    st = { x: e.clientX, left: el.scrollLeft, moved: false };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  });
   return el;
 }

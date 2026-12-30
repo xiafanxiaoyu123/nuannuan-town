@@ -1,5 +1,6 @@
 // 游戏只使用横屏布局。浏览器无法锁定方向时，暂停并等待玩家旋转设备。
-import { applyOrient, isMobileDevice } from '../core/orient.js';
+import { feel } from '../core/kernel.js';
+import { applyOrient, isMobileDevice, isNativeApp, lockLandscape } from '../core/orient.js';
 
 export function installLandscapeGate(app) {
   const gate = document.getElementById('landscape-gate');
@@ -35,7 +36,10 @@ export function installLandscapeGate(app) {
       pointers.clear(); touches.clear(); releasing = false;
     }
   };
+  if (isNativeApp()) lockLandscape();
   const needsLandscape = () => {
+    // 原生 APK 已在 Activity 层固定 sensorLandscape 横屏，不再每次启动都弹出转屏提示
+    if (isNativeApp()) return false;
     const type = window.screen?.orientation?.type;
     const devicePortrait = type ? type.startsWith('portrait')
       : typeof window.orientation === 'number' && Math.abs(window.orientation) % 180 === 0;
@@ -64,13 +68,14 @@ export function installLandscapeGate(app) {
       app.resize();
       app.setOrientationBlocked(false);
       if (focusedBefore?.isConnected && !focusedBefore.closest('[inert]')) focusedBefore.focus?.({ preventScroll: true });
-      else if (gate.contains(document.activeElement)) document.activeElement.blur();
+      else if (document.activeElement instanceof Node && gate.contains(document.activeElement)) document.activeElement.blur();
       focusedBefore = null;
       status.textContent = '游戏已暂停，横屏后继续。';
     }
   };
   const enterLandscape = async () => {
     if (pending) return;
+    feel.cue('ui_confirm', { el: button });
     pending = true; button.disabled = true;
     const ok = await applyOrient({ fullscreen: true });
     pending = false; button.disabled = false;
@@ -91,9 +96,14 @@ export function installLandscapeGate(app) {
       for (const touch of event.changedTouches) touches.delete(touch.identifier);
     }
     if (!blocked) return;
-    const inside = gate.contains(event.target);
+    const targetNode = event.target instanceof Node ? event.target : null;
+    if (document.body.classList.contains('clean-screenshot') && (
+      (event.type === 'keydown' && event.code === 'Escape') ||
+      (targetNode && targetNode.closest?.('.clean-shot-overlay'))
+    )) return;
+    const inside = !!(targetNode && gate.contains(targetNode));
     event.stopImmediatePropagation();
-    if (inside && event.type === 'click' && button.contains(event.target)) {
+    if (inside && event.type === 'click' && button.contains(targetNode)) {
       event.preventDefault(); enterLandscape(); return;
     }
     if (event.type.startsWith('key')) {

@@ -12,14 +12,15 @@ export function onKey(decor, e) {
     return;
   }
   if (decor.cameraMode !== 'place') {
-    if (e.code === 'Escape') { e.preventDefault(); decor.setCameraMode('place'); }
+    if (e.code === 'Escape') { e.preventDefault(); decor.setCameraMode('place'); } else if (!e.ctrlKey && !e.metaKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !e.target?.closest?.('[role="tablist"], .decor-categories, .decorbar, .decortop')) { decor.town.keys.add(e.code); e.preventDefault(); }
     return;
   }
   if(decor.town.partitions?.drag?.decor===decor&&((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'||e.code==='Escape')){e.preventDefault();decor.cancelPointer();return;}
   if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { e.preventDefault(); decor.undo(); return; }
-  if (e.code === 'KeyR') { if (decor.focus) decor.focusRotate(); else decor.rotate(); }
-  if ((e.code === 'Delete' || e.code === 'Backspace') && decor.focus) decor.focusStore(false);
-  if (e.code === 'Escape') { if (decor.focus) decor.setFocus(null); else if (decor.sel || decor.floorSel || decor.wallSel || decor.pickupMode) decor.selectFloor(null); else decor.exit(); }
+  if (e.code === 'KeyR') { e.preventDefault(); if (decor.focus) decor.focusRotate(); else decor.rotate(); return; }
+  if ((e.code === 'Delete' || e.code === 'Backspace') && decor.focus) { e.preventDefault(); decor.focusStore(false); return; }
+  if (e.code === 'Escape') { e.preventDefault(); if (decor.focus) decor.setFocus(null); else if (decor.sel || decor.floorSel || decor.wallSel || decor.pickupMode) decor.selectFloor(null); else decor.exit(); return; }
+  if (!e.ctrlKey && !e.metaKey && ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code) && !e.target?.closest?.('[role="tablist"], .decor-categories, .decorbar, .decortop')) { decor.town.keys.add(e.code); e.preventDefault(); }
 }
 
 /** @param {import('../decor.js').DecorSys} decor */
@@ -27,7 +28,7 @@ export function tileAt(decor, e) {
   const ps=decor.town.partitions;
   if(['move','erase'].includes(decor.wallSel)&&!ps?.drag){
     const hit=decor.town.wallPoint(e.clientX,e.clientY);
-    if(hit){const cursor={fx:hit.x-decor.lot.x0,fz:hit.z-decor.lot.z0,height:hit.y};if(ps.nearest(cursor)>=0)return cursor;}
+    if(hit){const cursor={fx:hit.x-decor.lot.x0,fz:hit.z-decor.lot.z0,height:hit.y};if(ps?.nearest?.(cursor)>=0)return cursor;}
   }
   const p = decor.town.groundPoint(e.clientX, e.clientY,ps?.drag?.decor===decor?ps.drag.height:decor.buildLevel * YARD_LEVEL_HEIGHT);
   return p ? { fx: p.x - decor.lot.x0, fz: p.z - decor.lot.z0 } : null;
@@ -45,7 +46,7 @@ export function pickBuildObject(decor, cx,cy) {
 /** @param {import('../decor.js').DecorSys} decor */
 export function cancelPointer(decor) {
   cancelFurnitureDrag(decor);
-  decor.town.partitions?.cancel(decor);decor.isDown=false;decor.pointerStart=null;decor.last=null;
+  decor.town.partitions?.cancel?.(decor);decor.isDown=false;decor.pointerStart=null;decor.last=null;
 }
 
 /** @param {import('../decor.js').DecorSys} decor */
@@ -62,7 +63,7 @@ export function onDown(decor, e) {
     decor.updateGhost();
     return;
   }
-  if(decor.wallSel&&decor.town.partitions.begin(decor)){
+  if(decor.wallSel&&decor.town.partitions?.begin?.(decor)){
     try{decor.town.canvasCapture?.(e.pointerId);}catch(_){}return;
   }
   prepareFurnitureDrag(decor, e);
@@ -115,12 +116,12 @@ export function onUp(decor, e, moved) {
   if(decor.town.partitions?.drag?.decor===decor){
     const hit=document.elementFromPoint(e.clientX,e.clientY);
     if(hit!==decor.town.inputCanvas){decor.cancelPointer();return;}
-    decor.cursor=decor.tileAt(e);decor.town.partitions.end(decor);return;
+    decor.cursor=decor.tileAt(e);decor.town.partitions?.end?.(decor);return;
   }
   if (Math.max(moved || 0, decor.dragDistance || 0) > (e.pointerType === 'mouse' ? 10 : 24)) return;
   decor.cursor = decor.tileAt(e);
   if (!decor.cursor) return;
-  if(decor.wallSel){decor.town.partitions.edit(decor);return;}
+  if(decor.wallSel){decor.town.partitions?.edit?.(decor);return;}
   if (decor.floorSel) { if (!decor.continuous) decor.paint(); return; }
   if (decor.sel) placeSelection(decor);
   else if (decor.pickupMode) pickSelection(decor, e);

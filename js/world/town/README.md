@@ -23,10 +23,8 @@
 - 房间、院界重建要沿用原来的季节登记清理、场景移除、独占资源释放、碰撞和标记移除顺序；共享几何/材质交给既有资源工具处理。
 - `input.js` 保留原 Town 生命周期的输入订阅方式；不要在每次进出区域或每帧重复调用 `bindInput()`。
 - 全局水面是固定 900×900 模型，显式标为 `renderGlobal`。不要把所有空包围盒或动态对象都缓存为全局，否则后续新增模型可能错误地跳过剔除。
-- `../scene-performance.js` 只复用本次同步绘制的工作缓冲；嵌套绘制按深度隔离，异常也要恢复原 `scene.children`。家具资格仍逐帧检查，不以 revision 代替缩放、显隐与动画检查。用 `npm run qa:scene` 验证这些约束。
+- `../scene-performance.js` 只复用本次同步绘制的工作缓冲；嵌套绘制按深度隔离，异常也要恢复原 `scene.children`。家具资格仍逐帧检查，不以 revision 代替缩放、显隐与动画检查。用 `node tools/qa/scene_performance_checks.cjs` 验证这些约束。
 
 ## 验证
 
-从工程根执行 `node tools/qa/town_module_checks.cjs`，使用内存存档和真实 Three/模型/农场/装修/季节代码验证当前行为。需要旧实现对照时，设置 `TOWN_BASELINE` 为已审核的 `before` 目录；测试只把旧 `town.js` 与当前 Town 对比，两边依赖使用同一份当前代码。可用 `TOWN_QA_OUT` 指定本次报告目录。
-
-真实交互使用 Electron 执行 `tools/qa/town_module_ui_checks.js`，沿用 `live_harness.js` 的独立 profile、slot 和外网拦截。先按维护规范启动隔离开发服务，并将 `LIVE_QA_OUT` 指向本轮新目录。该检查覆盖键盘/触屏、门口转场、重建释放与保存重载；不代表 APK、物理设备或线上验收。
+在项目根执行 `node tools/qa/town_module_checks.cjs`，使用内存存档和实际场景模块检查坐标、模型、农场及季节变化。

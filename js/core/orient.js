@@ -40,5 +40,7 @@ export const isNativeApp = () => !!(window.NikkiNative && (window.NikkiNative.se
 // 屏幕尺寸、触控指针以及 screen.orientation 在电脑上同样存在。
 // 设备专属选项用实际平台判断，不把窄窗口 / 触屏电脑当作手机。
 export const isMobileDevice = () => !window.NikkiDesktop && (isNativeApp()
+  || globalThis.navigator?.userAgentData?.mobile === true
   || /Android|iPhone|iPad|iPod/i.test(globalThis.navigator?.userAgent || '')
   || (/Macintosh/i.test(globalThis.navigator?.userAgent || '') && globalThis.navigator?.maxTouchPoints > 1));
+export const lockLandscape = () => applyOrient();

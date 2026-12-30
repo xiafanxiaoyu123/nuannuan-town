@@ -12,9 +12,13 @@ export const SWATCHABLE_IDS = new Set([
 ]);
 
 export const ROOM_SETS = [
-  { id: 'cozy_living', name: '奶油客厅套', zone: 'house', bonus: 45, items: ['sofa', 'coffee', 'tv', 'rug'], desc: '集齐奶油沙发、茶几、电视柜与地毯，打造温暖会客角' },
-  { id: 'dream_bedroom', name: '星梦卧室套', zone: 'house', bonus: 55, items: ['bed', 'vanity', 'wardrobe', 'floorlamp'], desc: '集齐梦幻小床、梳妆台、花漾衣柜与落地灯，好梦一整晚' },
-  { id: 'sweet_kitchen', name: '甜心厨餐厅套', zone: 'house', bonus: 65, items: ['kitchen_stove', 'kitchen_sink', 'kitchen_fridge', 'dining'], desc: '集齐灶台烤箱、洗菜池、冰箱与双人餐桌，香气满屋' },
-  { id: 'bubble_bath', name: '晨雾泡泡浴套', zone: 'house', bonus: 50, items: ['bath_tub', 'bath_vanity', 'bath_toilet', 'bath_towelrack'], desc: '集齐泡泡浴缸、镜柜、粉瓷马桶与毛巾架，治愈疲惫' },
-  { id: 'garden_tea', name: '花语下午茶套', zone: 'home', bonus: 60, items: ['teaset', 'swing', 'arch', 'fountain'], desc: '在庭院摆放下午茶桌、秋千、玫瑰拱门与喷泉，化身浪漫花园' },
+  { id: 'morning_porch', name: '门前花信', zone: 'home', bonus: 22, items: ['fence', 'pot', 'tulips', 'mushroom'], desc: '白栅栏圈住春天，蘑菇灯留给晚归的人' },
+  { id: 'study_window', name: '窗边书桌', zone: 'house', bonus: 35, items: ['chair', 'desk', 'plant', 'floorlamp'], desc: '窗边读到黄昏，再点一盏落地灯' },
+  { id: 'bird_post', name: '来信小径', zone: 'home', bonus: 40, items: ['lamp', 'mailbox', 'bench', 'birdhouse'], desc: '在信箱旁的长椅上，听小鸟把来信念完' },
+  { id: 'cozy_living', name: '奶油客厅套', zone: 'house', bonus: 45, items: ['sofa', 'coffee', 'tv', 'rug'], desc: '把茶几推近一点，老朋友要来一起看电影' },
+  { id: 'forest_picnic', name: '林间野餐', zone: 'home', bonus: 60, items: ['tree', 'hammock', 'picnic', 'pinwheel'], desc: '把野餐垫铺在树下，跟着风车的节拍打个盹' },
+  { id: 'dream_bedroom', name: '星梦卧室套', zone: 'house', bonus: 55, items: ['bed', 'vanity', 'wardrobe', 'floorlamp'], desc: '夜灯下放好明天的新衣，枕着一颗星入梦' },
+  { id: 'sweet_kitchen', name: '甜心厨餐厅套', zone: 'house', bonus: 65, items: ['kitchen_stove', 'kitchen_sink', 'kitchen_fridge', 'dining'], desc: '烤箱叮了一声，刚好赶上两个人的早餐' },
+  { id: 'bubble_bath', name: '晨雾泡泡浴套', zone: 'house', bonus: 50, items: ['bath_tub', 'bath_vanity', 'bath_toilet', 'bath_towelrack'], desc: '热水蒸出一层薄雾，镜子上画一只小猫' },
+  { id: 'garden_tea', name: '花语下午茶套', zone: 'home', bonus: 60, items: ['teaset', 'swing', 'arch', 'fountain'], desc: '穿过玫瑰拱门，秋千旁还留着一杯花茶' },
 ];

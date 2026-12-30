@@ -15,10 +15,17 @@ const check=async(name,fn)=>{const detail=await fn();checks.push({name,pass:true
   const synth=(name,values)=>{const m=new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v);},{context,identifier:name});modules.set(name,m);return m;};
   synth('three',THREE);synth('three/addons/geometries/RoundedBoxGeometry.js',rounded);synth('three/addons/utils/BufferGeometryUtils.js',utils);
   synth('character.js',{Momo:unused});synth('items.js',{cropModel:unused});synth('house-furniture.js',{HOUSE_FURNITURE_BUILD:{}});synth('yard-building.js',{buildYardBuilding:unused});
+  // 牧场家具工厂与静态长椅/路灯无关；stub 成"调用即失败"防止测试意外执行它
+  synth('homestead.js',{createRanchFurniture:unused});
+  // 染坊布料贴图（props.js 给展架/布艺家具上色用）与长椅/路灯无关，同样 stub 成调用即失败
+  synth('dye-fabric.js',{applyDecorFabric:unused});
+  synth('dye.js',{FABRIC_DECOR_MAP:{},dyeDecorPreset:unused});
+  synth('style-sets.js',{STYLE_SET_BUILD:{}});
   const kit=new vm.SourceTextModule(fs.readFileSync(path.join(source,'js/core/kit.js'),'utf8'),{context,identifier:'kit.js'});modules.set('kit.js',kit);
+  const parts=new vm.SourceTextModule(fs.readFileSync(path.join(source,'js/models/furniture-parts.js'),'utf8'),{context,identifier:'furniture-parts.js'});modules.set('furniture-parts.js',parts);
   const props=new vm.SourceTextModule(fs.readFileSync(path.join(source,'js/models/props.js'),'utf8'),{context,identifier:'props.js'});modules.set('props.js',props);
   await props.link(spec=>modules.get(spec)||modules.get(path.basename(spec))||assert.fail('Unexpected import '+spec));await props.evaluate();
-  const K=kit.namespace,P=props.namespace,models=[['bench',()=>P.DECOR_BUILD.bench(),9,3],['lamp',()=>P.streetLamp(),5,2]];
+  const K=kit.namespace,P=props.namespace,models=[['bench',()=>P.DECOR_BUILD.bench(),24,3],['lamp',()=>P.streetLamp(),5,2]];
   const meshes=obj=>{const a=[];obj.traverse(o=>{if(o.isMesh)a.push(o);});return a;};
   function shape(obj){obj.updateMatrixWorld(true);const result=new Map();for(const m of meshes(obj)){
     const key=m.material.uuid+'|'+m.castShadow+'|'+m.receiveShadow;if(!result.has(key))result.set(key,[]);

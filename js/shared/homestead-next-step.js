@@ -19,7 +19,7 @@ function suggestRecipe(state, unlearned = false, now = Date.now()) {
 export function getHomesteadNextStep(state, now = Date.now()) {
   const hs = state.homestead;
   if (!hs?.tutorial) return step('welcome', '从一枚鸡蛋开始', '领取小鸡和奶油鸡舍，在家园搭建自己的牧场。', '牧场手账', 'ranch');
-  if (hs.cooking) return step('cooking', '继续这道菜', `${RECIPE[hs.cooking.recipe].name}的备料还在，回到灶台继续操作。`, '继续烹饪', 'kitchen', { recipeId: hs.cooking.recipe, cur: Math.floor(hs.cooking.activeMs / 1000), need: 24 });
+  if (hs.cooking) return step('cooking', '继续这道菜', `${RECIPE[hs.cooking.recipe]?.name || '这道菜'}的备料还在，回到灶台继续操作。`, '继续烹饪', 'kitchen', { recipeId: hs.cooking.recipe, cur: Math.floor(hs.cooking.activeMs / 1000), need: 24 });
   if (hs.tea) return step('tea-running', '朋友还在桌边', now >= hs.tea.readyAt ? '朋友已经品尝完了，回去收好这一刻。' : '这场招待还在继续，回到桌边听听朋友的话。', '继续招待', 'tea', { cur: Math.min(30, Math.max(0, Math.floor((now - hs.tea.startedAt) / 1000))), need: 30 });
   const prep = getMealPrep(state, now);
   if (prep) return step('prep', '备餐清单', `${prep.name} · ${prep.ready ? '材料已备齐，回厨房完成这一份吧。' : prep.next.detail}`, prep.ready ? '回厨房制作' : '继续备餐', 'prep', { recipeId: prep.recipeId, variant: prep.variant, cur: prep.cur, need: prep.need });
@@ -27,7 +27,7 @@ export function getHomesteadNextStep(state, now = Date.now()) {
   if (housing.unhousedIds.length) {
     const needed = animals.filter(a => housing.unhousedIds.includes(a.id)).map(a => Object.values(HOUSING).find(home => home.kinds.includes(a.kind)));
     const home = needed.find(home => state.decor?.[home.id] > 0) || needed[0], owned = state.decor?.[home.id] > 0;
-    return step('housing', '给伙伴一个家', `${housing.unhousedIds.length}只伙伴等待安置，${owned ? `仓库已有${home.name}，直接摆到家园就能入住。` : `先在家园安排${home.name}，为它们留个位置。`}`, owned ? `摆放库存${home.name}` : `安排${home.name}`, 'build', { cur: housing.totalHoused, need: animals.length, furnitureId: home.id, zone: 'home' });
+    return step('housing', '给伙伴一个家', `${housing.unhousedIds.length}只伙伴等待安置，${owned ? `仓库已有${home.name}，摆到家园就能入住。` : `先在家园安排${home.name}，为它们留个位置。`}`, owned ? `摆放库存${home.name}` : `安排${home.name}`, 'build', { cur: housing.totalHoused, need: animals.length, furnitureId: home.id, zone: 'home' });
   }
   const made = RECIPES.filter(r => hs.history[r.id] > 0).length;
   const ready = animals.find(a => a.ready + a.readyPrime > 0);

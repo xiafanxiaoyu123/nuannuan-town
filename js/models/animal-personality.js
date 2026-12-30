@@ -13,6 +13,9 @@ const styles = {
   chicken: { stride: .17, speed: .28, duty: .62, lift: .038, bob: .011 },
   duck: { stride: .15, speed: .22, duty: .70, lift: .026, bob: .007 },
 };
+// 腿的粗细倍率：Q 版比例下四肢更敦实；按物种在 createPersonalityAnimal 里临时设置
+const LEG_FAT = { v: 1 };
+const LEG_FAT_BY = { cow: 1.4, goat: 1.35, alpaca: 1.3, sheep: 1.25, rabbit: 1.15, chicken: 1.15, duck: 1.1 };
 function group(name) { const g = new THREE.Group(); g.name = name; g.userData.noMerge = true; return g; }
 class ShapeParts {
   constructor() { this.items = []; }
@@ -29,7 +32,7 @@ class ShapeParts {
   limb(profile, color) {
     // Lathe surfaces must run sole-to-hip: reversing this order exposes the culled
     // inner wall at a bent joint, which looks like a thin fold despite valid IK.
-    return this.add(new THREE.LatheGeometry([...profile].reverse().map(([r, y]) => new THREE.Vector2(r, y)), 8), color, 0, 'limb');
+    return this.add(new THREE.LatheGeometry([...profile].reverse().map(([r, y]) => new THREE.Vector2(r * LEG_FAT.v, y)), 8), color, 0, 'limb');
   }
   mesh(name, material, skin = null) {
     const count = this.items.reduce((n, p) => n + p.g.attributes.position.count, 0);
@@ -189,15 +192,26 @@ function face(p, y, z, separation, size = .022, cheek = '#edc6b4') {
     p.ball(s * (separation + .028), y - .039, z - .006, .032, .018, .012, cheek, -1, 6, 3);
   }
 }
-function palette(coat) {
+// 毛色按物种分化：同一档“look”（0 浅 / 1 棕 / 2 深）在不同动物身上是各自常见的毛色，不再全牧场共用一套。
+// 只改颜色，不改存档里的 look 取值；小鸡、小鸭沿用通用三档。
+const SPECIES_COATS = {
+  cow: [null, { cream: '#e8c49c', light: '#f3dcc0', fur: '#c48f5e', skin: '#c99872' }, { cream: '#6e6862', light: '#f4efe6', fur: '#4f4a46', skin: '#8c7e74' }],
+  sheep: [{ cream: '#fff8ec', light: '#fffdf6', fur: '#f6ecda', skin: '#e0c7ad' }, { cream: '#e9d6b8', light: '#f3e6cf', fur: '#d8bf98', skin: '#c9a383' }, { cream: '#9a9692', light: '#c9c5bf', fur: '#86827d', skin: '#6f6862' }],
+  goat: [{ cream: '#fbf7f0', light: '#fffdf8', fur: '#efe6d8', skin: '#dcc3a8' }, { cream: '#c99a6b', light: '#e6c7a2', fur: '#b98455', skin: '#a8805f' }, { cream: '#5a5550', light: '#8f8983', fur: '#4b4642', skin: '#7a6e66' }],
+  alpaca: [{ cream: '#fff0d6', light: '#fff8ea', fur: '#f6e2bf', skin: '#d9bf9c' }, { cream: '#dfab74', light: '#efcc9f', fur: '#d6a06a', skin: '#b98a62' }, { cream: '#9a7a62', light: '#c4a68c', fur: '#8a6a55', skin: '#7a5e4c' }],
+  rabbit: [{ cream: '#ffffff', light: '#ffffff', fur: '#f7f4f0', skin: '#f1cfc8' }, { cream: '#e2c2a0', light: '#f2dcc4', fur: '#d4b08c', skin: '#d8b49c' }, { cream: '#bdb9b4', light: '#dcd9d4', fur: '#a9a5a0', skin: '#c9b6b0' }],
+};
+function palette(coat, species) {
   const dark = coat === 2 || coat === 'black', brown = coat === 1 || coat === 'brown';
-  return { dark, brown, cream: dark ? '#b5b0aa' : brown ? '#e3c5a5' : '#fff2db', light: dark ? '#cfcbc1' : brown ? '#eedac0' : '#fff7e6', fur: dark ? '#9e9890' : brown ? '#cba37d' : '#f2e4cd', skin: dark ? '#a79c92' : brown ? '#c9a383' : '#d8bfa2', pink: dark ? '#c8aba5' : '#e5bdb2' };
+  const base = { dark, brown, cream: dark ? '#b5b0aa' : brown ? '#e3c5a5' : '#fff2db', light: dark ? '#cfcbc1' : brown ? '#eedac0' : '#fff7e6', fur: dark ? '#9e9890' : brown ? '#cba37d' : '#f2e4cd', skin: dark ? '#a79c92' : brown ? '#c9a383' : '#d8bfa2', pink: dark ? '#c8aba5' : '#e5bdb2' };
+  const over = SPECIES_COATS[species]?.[dark ? 2 : brown ? 1 : 0];
+  return over ? { ...base, ...over } : base;
 }
 
 // A leg is a single draw call, with a real knee/hock and independently levelled foot.
 // Shape recipes below are species specific; only the solver and resource plumbing are shared.
 function articulatedLeg(parent, material, spec, draw) {
-  const { x, y, z, upper, lower, role, bend, phaseOffset = 0, restZ = 0 } = spec;
+  const { x, y, z, upper, lower, role, bend, phaseOffset = 0, restZ = 0, footForward = 1 } = spec;
   const lengths = spec.lengths || [upper, lower], front = lengths.length === 3;
   const jointNames = front ? ['shoulder', 'elbow', 'carpus', 'foot'] : ['upper', 'lower', 'foot'];
   const segmentNames = front ? ['upper-arm', 'forearm', 'metacarpus'] : ['upper-limb', 'lower-limb'];
@@ -224,7 +238,7 @@ function articulatedLeg(parent, material, spec, draw) {
   const attr = mesh.geometry.attributes.position, skin = mesh.geometry.attributes.skinIndex, footVertexIndices = [];
   const footBoneIndex = lengths.length, totalLength = lengths.reduce((sum, v) => sum + v, 0);
   for (let i = 0; i < attr.count; i++) if (skin.getX(i) === footBoneIndex && Math.abs(attr.getY(i) + totalLength) < .00001) footVertexIndices.push(i);
-  limb.userData.rig = { mesh, bones, lengths, jointNames, segmentNames, footBoneIndex, hip: [x, y, z], bend, role, phaseOffset, restZ, footVertexIndices, footTarget: { x, y: 0, z: z + restZ }, contact: true, phase: 0, jointAngles: new Array(lengths.length).fill(0), carpusRest: spec.carpusRest || .04, carpusSwing: spec.carpusSwing || .58 };
+  limb.userData.rig = { mesh, bones, lengths, jointNames, segmentNames, footBoneIndex, hip: [x, y, z], bend, role, phaseOffset, restZ, footForward, footVertexIndices, footTarget: { x, y: 0, z: z + restZ }, contact: true, phase: 0, jointAngles: new Array(lengths.length).fill(0), carpusRest: spec.carpusRest || .04, carpusSwing: spec.carpusSwing || .58 };
   return limb;
 }
 function cowLeg(p, a, b, c, back) {
@@ -351,16 +365,41 @@ function chickenLeg(p, a, b, c) {
   const h = a + b;
   p.ball(0, -.035, -.006, .051, .079, .058, c.cream, 0);
   p.limb([[0,-a+.050],[.020,-a+.040],[.024,-a+.015],[.025,-a],[.018,-a-.028],[.016,-h+.050],[.023,-h+.022],[0,-h+.015]],'#dab477');
-  p.ball(0, -h + .021, 0, .030, .021, .031, '#e2bc7c', 2);
-  for (const s of [-1, 0, 1]) p.ball(s * .025, -h + .012, .036, .011, .012, s === 0 ? .061 : .047, '#e2bc7c', 2, 6, 4);
-  p.ball(0, -h + .013, -.034, .011, .013, .036, '#cfa66a', 2, 6, 3);
+  // The body and beak face +Z. Keep the three visible toes clearly in front
+  // and make the small rear spur read as a heel, so a back-side camera cannot
+  // make the whole foot look mirrored.
+  p.ball(0, -h + .021, .012, .030, .021, .031, '#e2bc7c', 2);
+  for (const [s, length] of [[-1, .054], [0, .072], [1, .054]]) {
+    p.ball(s * .025, -h + .012, .058, .011, .012, length, '#e2bc7c', 2, 6, 4);
+  }
+  p.ball(0, -h + .013, -.028, .009, .011, .024, '#cfa66a', 2, 6, 3);
 }
-function duckLeg(p, a, b, c) {
+function duckLeg(p, a, b, c, side) {
   const h = a + b;
   p.ball(0, -.026, -.012, .050, .062, .055, c.cream, 0);
   p.limb([[0,-a+.040],[.025,-a+.026],[.027,-a],[.023,-a-.028],[.022,-h+.048],[.027,-h+.018],[0,-h+.012]],'#ddb376');
-  const web = new THREE.Shape(); web.moveTo(-.021, -.030); web.quadraticCurveTo(-.040, -.014, -.073, .060); web.quadraticCurveTo(-.077, .084, -.047, .079); web.quadraticCurveTo(-.021, .097, 0, .080); web.quadraticCurveTo(.025, .097, .048, .078); web.quadraticCurveTo(.078, .082, .071, .059); web.quadraticCurveTo(.031, -.016, .020, -.030); web.closePath();
-  const geo = new THREE.ExtrudeGeometry(web, { depth: .014, bevelEnabled: true, bevelThickness: .004, bevelSize: .004, bevelSegments: 1, curveSegments: 3, steps: 1 }); geo.rotateX(-Math.PI / 2); geo.translate(0, -h + .004, 0); p.add(geo, '#e5b97c', 2);
+  // 脚跟收在踝下，长趾顺着喙的 +Z 方向，左右略微外撇。整片蹼固定在同一脚骨上。
+  const web = new THREE.Shape();
+  web.moveTo(0, -.032);
+  web.quadraticCurveTo(-.024, -.032, -.030, .002);
+  web.lineTo(-.068, .066);
+  web.quadraticCurveTo(-.077, .094, -.053, .087);
+  web.quadraticCurveTo(-.027, .070, -.019, .092);
+  web.quadraticCurveTo(0, .132, .019, .092);
+  web.quadraticCurveTo(.027, .070, .053, .087);
+  web.quadraticCurveTo(.077, .094, .068, .066);
+  web.lineTo(.030, .002);
+  web.quadraticCurveTo(.024, -.032, 0, -.032);
+  const sole = new THREE.ExtrudeGeometry(web, { depth:.009, bevelThickness:.005, bevelSize:.004, bevelSegments:1, curveSegments:3 });
+  sole.rotateX(-Math.PI / 2).rotateY(Math.PI + side * .15).translate(0, -h + .005, 0);
+  p.add(sole, '#ec9a48', 2);
+  p.ball(0, -h + .018, .013, .032, .018, .046, '#efa654', 2);
+  for (const toe of [-1, 0, 1]) {
+    const ridge = new THREE.SphereGeometry(1, 6, 4);
+    ridge.scale(.012, .007, toe ? .041 : .052).translate(0, 0, toe ? .057 : .059);
+    ridge.rotateY(toe * .59 + side * .15).translate(0, -h + .018, 0);
+    p.add(ridge, '#ffb754', 2);
+  }
 }
 function buildSheep(g, mat, c, shorn) {
   const b = new ShapeParts(), h = new ShapeParts(), t = new ShapeParts();
@@ -432,7 +471,7 @@ function buildChicken(g,mat,c){
   roundedBody(b, { center: [0, .305, -.018], size: [.226, .235, .242], color: c.cream, segments: 28, rings: 9,
     profile: z => [1.035 + .025 * z, 1.015 + .025 * z, .015 * z] });
   const body=attach(g,'body',b,mat),legs=[],wings=[];
-  for(const s of[-1,1]){legs.push(articulatedLeg(body,mat,{x:s*.083,y:.177,z:.025,upper:.095,lower:.118,bend:-1,restZ:.018,role:s<0?'left':'right',phaseOffset:s<0?0:.5},(p,a,q)=>chickenLeg(p,a,q,c)));const w=new ShapeParts();w.ball(0,-.025,0,.058,.138,.137,c.fur,-1,12,6,s*.10);wings.push(attach(body,'wing',w,mat,s*.204,.327,-.033));}
+  for(const s of[-1,1]){legs.push(articulatedLeg(body,mat,{x:s*.083,y:.177,z:.025,upper:.095,lower:.118,bend:-1,restZ:.018,footForward:1,role:s<0?'left':'right',phaseOffset:s<0?0:.5},(p,a,q)=>chickenLeg(p,a,q,c)));const w=new ShapeParts();w.ball(0,-.025,0,.058,.138,.137,c.fur,-1,12,6,s*.10);wings.push(attach(body,'wing',w,mat,s*.204,.327,-.033));}
   h.ball(0,.019,0,.157,.161,.147,c.cream,-1,20,10);
   for(const[x,y]of[[-.054,.170],[0,.192],[.054,.168]])h.ball(x,y,-.012,.033,.053,.025,'#df9997',-1,8,4);
   h.ball(0,-.023,.139,.025,.041,.023,'#d59391',-1,8,4);h.ball(0,.018,.162,.046,.027,.057,'#e1b063',-1,10,5);face(h,.065,.132,.067,.017,c.pink);
@@ -445,7 +484,14 @@ function buildDuck(g,mat,c){
   roundedBody(b, { center: [0, .272, -.070], size: [.231, .187, .320], color: c.cream, segments: 28, rings: 8,
     profile: z => [1.03 + .035 * z, 1 - .04 * z, -.012 * z] });
   const body=attach(g,'body',b,mat),legs=[],wings=[];
-  for(const s of[-1,1]){legs.push(articulatedLeg(body,mat,{x:s*.088,y:.157,z:.007,upper:.088,lower:.104,bend:-1,restZ:.016,role:s<0?'left':'right',phaseOffset:s<0?0:.5},(p,a,q)=>duckLeg(p,a,q,c)));const w=new ShapeParts();w.ball(0,-.020,0,.052,.110,.176,c.fur,-1,12,6);wings.push(attach(body,'wing',w,mat,s*.218,.287,-.105));}
+  for (const s of [-1, 1]) {
+    const leg = { x:s*.088, y:.157, z:.007, upper:.088, lower:.104, bend:-1, restZ:.016,
+      footForward:1, role:s<0?'left':'right', phaseOffset:s<0?0:.5 };
+    legs.push(articulatedLeg(body, mat, leg, (p,a,q) => duckLeg(p,a,q,c,s)));
+    const w = new ShapeParts();
+    w.ball(0,-.020,0,.052,.110,.176,c.fur,-1,12,6);
+    wings.push(attach(body,'wing',w,mat,s*.218,.287,-.105));
+  }
   h.ball(0,-.060,-.024,.086,.116,.090,c.cream,-1,12,6);h.ball(0,.035,.017,.154,.152,.155,c.dark?'#86a18d':c.cream,-1,20,10);
   h.ball(0,-.022,.189,.101,.029,.105,'#e9bc72',-1,14,6);h.ball(0,-.035,.188,.097,.015,.098,'#d7a565',-1,10,4);
   for(const s of[-1,1])h.ball(s*.034,-.005,.243,.008,.004,.008,'#b89662',-1,6,3);face(h,.065,.154,.068,.018,c.pink);
@@ -456,7 +502,9 @@ function buildDuck(g,mat,c){
 const BUILD = { cow: buildCow, rabbit: buildRabbit, sheep: buildSheep, goat: buildGoat, alpaca: buildAlpaca, chicken: buildChicken, duck: buildDuck };
 export function createPersonalityAnimal(species, { coat = 'cream', shorn = false } = {}) {
   const g = group('animal:' + species), material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82 });
-  const parts = BUILD[species](g, material, palette(coat), shorn);
+  LEG_FAT.v = LEG_FAT_BY[species] || 1;
+  let parts;
+  try { parts = BUILD[species](g, material, palette(coat, species), shorn); } finally { LEG_FAT.v = 1; }
   const hearts = new ShapeParts(); hearts.ball(-.023, 0, 0, .033, .035, .012, '#dc8caa', -1, 8, 4, -.5); hearts.ball(.023, 0, 0, .033, .035, .012, '#dc8caa', -1, 8, 4, .5);
   parts.heart = attach(g, 'pet-heart', hearts, material); parts.heart.visible = false;
   const style = styles[species];

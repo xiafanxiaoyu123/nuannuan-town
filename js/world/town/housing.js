@@ -1,15 +1,143 @@
 // 家园、室内和院界的构建/重建；保持房间坐标对象、门线、碰撞登记及原资源释放顺序。
 // town 参数是原 Town 实例；兼容入口和逐帧顺序见 ../town.js。
-import { THREE, cbox, box, slab, group, mat, rboxGeo, textPlane, disposeSceneResources } from '../../core/kit.js';
+import { THREE, cbox, box, slab, group, mat, rboxGeo, textPlane, disposeSceneResources, mergeStatic } from '../../core/kit.js';
 import * as P from '../../models/props.js';
 import { fx } from '../../core/fx.js';
-import { S, bus } from '../../core/state.js';
+import { S, bus, visitLocked } from '../../core/state.js';
+import { wornAchievement } from '../../shared/achievement-progress.js';
 import { YARDS, HOUSES } from '../../data.js';
 import { seeded, popIn } from '../../core/util.js';
 import { housePlan } from '../house-plan.js';
+import { roomFloor } from './room-floor.js';
+import { addRoomWoodwork, pendant } from './room-interior.js';
 import { partitionBatches } from '../partitions.js';
 import { BUILD_HOME_DOCK } from '../build-constants.js';
 import { HOME, LOT, HOUSE_POS, TOWN_HOUSE, RLOT, RC, DOORS, RECYCLE, sdRR } from './layout.js';
+
+const _tmpCol = new THREE['Color'](), _mkCol = (hex) => _tmpCol.clone().set(hex);
+const DAY_WIN_COL = _mkCol('#cfeaff');
+const DAY_WIN_EMI = _mkCol('#bfe2ff');
+const DUSK_WIN_COL = _mkCol('#ffe5b4');
+const NIGHT_WIN_COL = _mkCol('#ffd480');
+const NIGHT_WIN_EMI = _mkCol('#ffad42');
+const DAY_DOOR_COL = _mkCol('#dff5e6');
+const DAY_DOOR_EMI = _mkCol('#bfe8cf');
+const NIGHT_DOOR_COL = _mkCol('#ffe8b8');
+const DAY_LAMP_COL = _mkCol('#fff6e0');
+const NIGHT_LAMP_EMI = _mkCol('#ffb84d');
+
+function smoothBand(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function attachExteriorNightRig(houseModel, bounds, phase, pos, isHome) {
+  const winMats = [];
+  houseModel.traverse((o) => {
+    // 只让真正会随昼夜变化的窗玻璃变色，保留烘入顶点的静态材质和屋面程序。
+    if (!o.isMesh || !o.material?.userData.dynamicColor) return;
+    const cloned = o.material.clone();
+    o.material = cloned;
+    winMats.push({
+      mat: cloned,
+      baseCol: cloned.color.clone().lerp(DAY_WIN_COL, .74),
+      baseEmi: cloned.emissive.clone(),
+      baseEi: cloned.emissiveIntensity,
+    });
+  });
+
+  const frontZ = Math.min(bounds.max.z, 2.25) + 0.08;
+  const rig = group(0, 0, 0);
+  rig.name = 'house-night-glow';
+  const bulbMat = mat('#fff6e0', { emissive: '#ffbe58', ei: .22, rough: .32 }).clone();
+
+  // 琥珀廊灯和真实窗玻璃发光，避免在不同户型上悬空挂同一对光片。
+  rig.add(
+    box(.1, .1, .56, '#8c6244', .92, 2.30, frontZ - .12, { r: .03, cast: false }),
+    cbox(.22, .28, .22, bulbMat, .92, 2.15, frontZ + .08, { r: .07, cast: false }),
+    box(.28, .06, .28, '#8c6244', .92, 2.31, frontZ + .08, { r: .02, cast: false })
+  );
+  const porchLight = new THREE.PointLight(0xffbe66, 0, 9.2, 1.45);
+  porchLight.position.set(0.45, 2.2, frontZ + 0.55);
+  porchLight.visible = false;
+  rig.add(porchLight);
+  houseModel.add(rig);
+
+  return {
+    phase,
+    isHome: !!isHome,
+    wx: pos.x,
+    wz: pos.z,
+    winMats,
+    bulbMat,
+    porchLight,
+  };
+}
+
+function updateHouseNightGlow(town, time) {
+  const rawNight = Math.max(0, Math.min(1, town.night || 0));
+  const lampK = smoothBand(0.1, 0.62, rawNight);
+  const winK = smoothBand(0.2, 0.82, rawNight);
+  const duskMix = smoothBand(0.15, 0.52, rawNight);
+  const indoor = town.zone === 'house';
+  const focus = town.rig || town.pos;
+  const inHomeZone = town.zone === 'home';
+  const inTownOutdoor = !town.zone || town.zone === 'town' || town.camMode === 'title';
+
+  const extRigs = town._houseExtRigs;
+  if (extRigs) {
+    for (let i = 0; i < extRigs.length; i++) {
+      const r = extRigs[i];
+      const onActiveIsland = r.isHome ? inHomeZone : inTownOutdoor;
+      const pulse = 1 + Math.sin(time * 1.85 + r.phase) * 0.045 + Math.sin(time * 3.2 + r.phase * 1.7) * 0.02;
+      const warmWin = winK * pulse;
+      const warmLamp = lampK * pulse;
+      const distSq = focus ? ((focus.x - r.wx) ** 2 + (focus.z - r.wz) ** 2) : 0;
+      const showPorch = !indoor && onActiveIsland && warmLamp > 0.01 && distSq <= 22 * 22;
+
+      r.bulbMat.color.copy(DAY_LAMP_COL).lerp(NIGHT_WIN_COL, lampK * 0.65);
+      r.bulbMat.emissive.copy(NIGHT_LAMP_EMI);
+      r.bulbMat.emissiveIntensity = 0.2 + warmLamp * 1.45;
+      if (r.porchLight.visible !== showPorch) r.porchLight.visible = showPorch;
+      r.porchLight.intensity = showPorch ? warmLamp * 2.35 : 0;
+
+      if (!onActiveIsland) continue;
+
+      for (let j = 0; j < r.winMats.length; j++) {
+        const wm = r.winMats[j];
+        _tmpCol.copy(wm.baseCol).lerp(DUSK_WIN_COL, duskMix).lerp(NIGHT_WIN_COL, winK);
+        wm.mat.color.copy(_tmpCol);
+        wm.mat.emissive.copy(wm.baseEmi).lerp(NIGHT_WIN_EMI, winK);
+        wm.mat.emissiveIntensity = wm.baseEi + warmWin * 1.25;
+      }
+    }
+  }
+
+  const rm = town._roomNightRig;
+  if (rm) {
+    const pulse = 1 + Math.sin(time * 1.7 + 0.8) * 0.035;
+    rm.winMat.color.copy(DAY_WIN_COL).lerp(DUSK_WIN_COL, duskMix * 0.7).lerp(NIGHT_WIN_COL, winK * 0.85);
+    rm.winMat.emissive.copy(DAY_WIN_EMI).lerp(NIGHT_WIN_EMI, winK);
+    rm.winMat.emissiveIntensity = 0.5 + winK * 0.68 * pulse;
+
+    rm.doorWinMat.color.copy(DAY_DOOR_COL).lerp(NIGHT_DOOR_COL, winK * 0.8);
+    rm.doorWinMat.emissive.copy(DAY_DOOR_EMI).lerp(NIGHT_WIN_EMI, winK * 0.85);
+    rm.doorWinMat.emissiveIntensity = 0.5 + winK * 0.62 * pulse;
+
+    rm.shadeMat.emissiveIntensity = 1.3 + lampK * 0.55 * pulse;
+    for (let i = 0; i < rm.lights.length; i++) {
+      const l = rm.lights[i];
+      if (l.visible !== indoor) l.visible = indoor;
+      if (indoor) l.intensity = (5 + lampK * 1.15) * pulse;
+    }
+  }
+}
+
+function ensureHouseNightTick(town) {
+  if (town._houseNightTickBound) return;
+  town._houseNightTickBound = true;
+  town.ticks.push((time) => updateHouseNightGlow(town, time));
+}
 
 export function buildHome(town) {
   const sc = town.scene;
@@ -25,8 +153,11 @@ export function buildHome(town) {
   town.rebuildHouse();
   town.houseSign(HOUSE_POS.x + 4.6, HOUSE_POS.z + 3.2, 'houseSignYard');
   town.inter.push({ id: 'yardDoor', x: HOUSE_POS.x, z: HOUSE_POS.z + 3.5, r: 1.9, label: '回屋里', act: () => bus.emit('travel', 'house'), marker: town.marker(HOUSE_POS.x, 3.3, HOUSE_POS.z + 3, '#ff8fb1') });
-  // 回收小铺（农场旁）
-  town.recycle = town.place(P.shopRecycle(), RECYCLE.x, RECYCLE.z);
+  // 回收小铺（农场旁；家园岛在 |x|>120 之外不走全镇分块合并，就地按刚体合并）
+  const recycle = P.shopRecycle();
+  mergeStatic(recycle.userData.rotor);
+  mergeStatic(recycle, [recycle.userData.rotor], { bakeColors: true });
+  town.recycle = town.place(recycle, RECYCLE.x, RECYCLE.z);
   town.addRect(RECYCLE.x - 2.7, RECYCLE.x + 2.7, RECYCLE.z - 1.9, RECYCLE.z + 1.5);
   town.inter.push({ id: 'recycle', x: RECYCLE.x - 0.9, z: RECYCLE.z + 2.4, r: 2, label: '回收小铺 · 卖作物与闲置家具', act: () => bus.emit('openRecycle'), marker: town.marker(RECYCLE.x - 0.9, 3.4, RECYCLE.z + 1.8, '#6fcf9f') });
   // 小镇里的小屋（正门）
@@ -37,6 +168,7 @@ export function buildHome(town) {
   town.houseSign(TOWN_HOUSE.x - 4.6, TOWN_HOUSE.z + 3.6, 'houseSignTown');
   town.inter.push({ id: 'home', x: TOWN_HOUSE.x, z: TOWN_HOUSE.z + 3.3, r: 1.9, label: '回家 · 进屋', act: () => bus.emit('travel', 'house'), marker: town.marker(TOWN_HOUSE.x, 3.3, TOWN_HOUSE.z + 2.9, '#ff8fb1') });
   town.buildRoom();
+  ensureHouseNightTick(town);
   // 院子外圈的树
   const rnd = seeded(515);
   for (let i = 0, n = 0; i < 500 && n < 34; i++) {
@@ -53,17 +185,25 @@ export function buildHome(town) {
 }
 
 export function rebuildHouse(town) {
+  town._houseExtRigs = [];
+  let idx = 0;
   for (const [hh, pos, rect] of [[town.houseHolder, HOUSE_POS, town.houseRect], [town.townHouseHolder, TOWN_HOUSE, town.townHouseRect]]) {
     if (!hh) continue;
     town.seasons.clearSubtree(hh);
     while (hh.children.length) { const old=hh.children[0];hh.remove(old);disposeSceneResources(old); }
     const m = P.house(S.house);
+    // 静态窗框、百叶与花箱按顶点色合批。屋顶和植物有独立的积雪面与季节材质，保持原引用。
+    const seasonalKeep = []; m.traverse((o) => { if (o.userData.seasonalRoof || o.userData.seasonalPlant) seasonalKeep.push(o); });
+    mergeStatic(m, seasonalKeep, { bakeColors: true });
     // 加入已更新世界矩阵的容器之前测局部边界，父坐标只在下面加一次。
     const b = new THREE.Box3().setFromObject(m);
     hh.add(m);
     Object.assign(rect, { x0: pos.x + Math.max(b.min.x, -3.9) + 0.25, x1: pos.x + Math.min(b.max.x, 4.1) - 0.25, z0: pos.z + b.min.z, z1: pos.z + 2.25 });
+    town._houseExtRigs.push(attachExteriorNightRig(m, b, idx * 1.7 + 0.4, pos, hh === town.houseHolder));
+    idx++;
     town.seasons.scanTrees(hh);
   }
+  updateHouseNightGlow(town, 0);
   if (town.roomRoot && town.roomLevel !== S.house) {
     town.updateRoomPlan(); town.buildRoom();
     town.decors?.house.resizeRoom(town.roomBlocked());
@@ -97,74 +237,102 @@ export function buildRoom(town) {
   const oldRects=new Set(town.rects),oldMarkers=new Set(town.markers||[]);
   const sc = town.roomRoot = group(), W = RLOT.cols, D = RLOT.rows, x0 = RLOT.x0, z0 = RLOT.z0;
   sc.name='player-house-interior'; town.scene.add(sc);town.roomLevel=S.house;
-  sc.add(slab(70, 50, 3, 0.3, '#d9c3ad', RC.x, -0.52, RC.z, { bevel: 0.1, cast: false }));
-  sc.add(box(W + 0.6, 0.3, D + 2.2, '#e6c79c', RC.x, -0.3, RC.z + 0.8, { r: 0.06, cast: false }));
-  for (let i = 0; i < W; i += 2) sc.add(box(0.06, 0.01, D, '#cfa97a', x0 + i, 0.0, RC.z, { cast: false }));
+  sc.add(slab(70, 50, 3, .3, '#c4d9ce', RC.x, -.52, RC.z, { bevel: .1, cast: false }));
+  sc.add(box(W + 1.56, .116, D + 2.98, '#b97964', RC.x, -.22, RC.z + .8, { r: .055, cast: false }));
+  sc.add(box(W + .87, .18, D + 2.45, '#fff0d5', RC.x, -.21, RC.z + .8, { r: .065, cast: false }));
+  sc.add(box(W + .6, .3, D + 2.2, '#e0a476', RC.x, -.3, RC.z + .8, { r: .06, cast: false }));
+  sc.add(roomFloor(town.roomPlan));
   // 三面墙 + 墙裙
   town.roomWallShell=group();town.roomWallShell.name='house-wall-shell';
   for(const mesh of partitionBatches([],town.roomPlan,{shell:true}))town.roomWallShell.add(mesh);
   sc.add(town.roomWallShell);
   // 窗户与窗帘
-  for (const wx of [x0 + 5, x0 + W - 5]) {
-    sc.add(cbox(3, 2.2, 0.16, '#ffffff', wx, 3.1, z0 - 0.02, { r: 0.07 }));
-    sc.add(cbox(2.7, 1.9, 0.18, mat('#cfeaff', { emissive: '#bfe2ff', ei: 0.5, rough: 0.4 }), wx, 3.1, z0 - 0.01, { r: 0.05, cast: false }));
-    sc.add(cbox(0.08, 1.9, 0.2, '#ffffff', wx, 3.1, z0, { cast: false }));
-    for (const sx of [-1, 1]) sc.add(cbox(0.6, 2.6, 0.16, '#ffb3cb', wx + sx * 1.7, 3.1, z0 + 0.1, { r: 0.08 }));
-    sc.add(cbox(4.2, 0.2, 0.26, '#ffffff', wx, 4.5, z0 + 0.1, { r: 0.07 }));
-  }
-  // 后门（通往后院）与前门（通往小镇）
-  sc.add(box(1.8, 3, 0.2, '#ffffff', 500, 0, z0 - 0.02, { r: 0.07 }));
-  sc.add(box(1.5, 2.8, 0.24, '#8fd9a8', 500, 0, z0, { r: 0.08 }));
-  sc.add(cbox(0.8, 0.8, 0.26, mat('#dff5e6', { emissive: '#bfe8cf', ei: 0.5 }), 500, 2.0, z0, { r: 0.1, cast: false }));
-  sc.add(cbox(0.12, 0.12, 0.12, '#ffd76a', 500 + 0.5, 1.3, z0 + 0.16, { r: 0.05 }));
-  const t1 = textPlane('后院', { color: '#ffffff', bg: '#5fbf85', height: 0.42, size: 56 });
-  t1.position.set(500, 3.5, z0 + 0.12);
-  sc.add(t1);
-  sc.add(box(2.4, 0.06, 1.3, '#ff9fbd', 500, 0, z0 + D + 0.4, { r: 0.03, cast: false }));
-  sc.add(box(2.0, 0.07, 0.9, '#ffd0de', 500, 0, z0 + D + 0.4, { r: 0.03, cast: false }));
-  for (const sx of [-1, 1]) sc.add(box(0.3, 1.5, 0.3, '#ffffff', 500 + sx * 1.5, 0, z0 + D + 0.5, { r: 0.08 }));
+  const roomWinMat = mat('#cfeaff', { emissive: '#bfe2ff', ei: 0.5, rough: 0.4, tag: 'roomNorthWin' });
+  const doorWinMat = mat('#dff5e6', { emissive: '#bfe8cf', ei: 0.5, tag: 'roomBackDoorWin' });
+  const roomShadeMat = mat('#fff3c4', { emissive: '#ffd27a', ei: 1.3, tag: 'roomCeilingShade' });
+  roomWinMat.userData.dynamicColor = doorWinMat.userData.dynamicColor = roomShadeMat.userData.dynamicColor = true;
+  addRoomWoodwork(sc, town.roomPlan, DOORS.house.home.x, roomWinMat, doorWinMat);
   town.inter.push({ id: 'backDoor', x: 500, z: z0 + 0.9, r: 1.7, label: '去后院 · 菜地与回收小铺', act: () => bus.emit('travel', 'home'), marker: town.marker(500, 4.3, z0 + 0.5, '#6fcf9f') });
   town.inter.push({ id: 'frontDoor', x: 500, z: z0 + D - 0.3, r: 1.5, label: '出门 · 去花愿小镇', act: () => bus.emit('travel', 'town'), marker: town.marker(500, 2.2, z0 + D + 0.4, '#7fc4f5') });
   // 固定的衣橱（换装）和房屋蓝图（升级）
-  const wd = group(x0 + 0.95, 0, z0 + 2.5);
-  wd.add(box(1.5, 3.2, 2.6, '#fff6ea', 0, 0, 0, { r: 0.1 }));
-  wd.add(box(1.6, 0.2, 2.7, '#ff9fbd', 0, 3.2, 0, { r: 0.07 }));
-  for (const sz of [-1, 1]) {
-    wd.add(box(0.08, 2.7, 1.1, '#ffd9e4', 0.74, 0.25, sz * 0.62, { r: 0.03 }));
-    wd.add(cbox(0.1, 0.24, 0.08, '#ffd76a', 0.8, 1.6, sz * 0.14, { r: 0.03 }));
-  }
-  wd.add(cbox(0.1, 0.5, 0.46, '#ff6f91', 0.78, 2.5, 0, { r: 0.1, rx: Math.PI / 4 }));
-  sc.add(wd);
   town.addRect(x0, x0 + 1.75, z0 + 1.1, z0 + 3.9);
   town.inter.push({ id: 'closet', x: x0 + 2.4, z: z0 + 2.5, r: 1.7, label: '衣橱 · 换装', act: () => bus.emit('openCloset'), marker: town.marker(x0 + 1.2, 4.1, z0 + 2.5, '#ff8fb1') });
-  const bd = group(x0 + W - 0.9, 0, z0 + 2.5);
-  bd.add(box(0.2, 2.2, 2.4, '#d2a67e', 0.2, 0.9, 0, { r: 0.05 }));
-  bd.add(box(0.1, 1.8, 2.0, '#fffaf3', 0.08, 1.1, 0, { r: 0.03, cast: false }));
-  bd.add(cbox(0.06, 0.6, 0.8, '#ff9fbd', 0.02, 2.2, 0, { r: 0.02, cast: false }));
-  bd.add(cbox(0.06, 0.5, 0.5, '#fff3c4', 0.02, 1.7, 0, { r: 0.02, cast: false }));
-  bd.add(box(0.5, 0.9, 1.6, '#fff6ea', -0.1, 0, 0, { r: 0.08 }));
-  bd.rotation.y = 0;
-  sc.add(bd);
   town.addRect(x0 + W - 1.5, x0 + W, z0 + 1.2, z0 + 3.8);
   town.inter.push({ id: 'blueprint', x: x0 + W - 2.3, z: z0 + 2.5, r: 1.7, label: '房屋蓝图 · 升级与装修', act: () => bus.emit('openHome') });
-  // 室内常亮的暖光
+  // 室内常亮的暖光（仅在室内区域启用 visible，避免户外渲染白白计算室内光源）
+  const roomLights = [];
+  const indoor = town.zone === 'house';
   for (const lx of [RC.x - 5, RC.x + 5]) {
     const l = new THREE.PointLight(0xffe6cc, 5, 26, 1.3);
     l.position.set(lx, 4.6, RC.z + 1);
+    l.visible = indoor;
     sc.add(l);
-    sc.add(cbox(0.04, 1.2, 0.04, '#d9cfc5', lx, 5.6, RC.z + 1, { cast: false }));
-    sc.add(cbox(0.9, 0.5, 0.9, mat('#fff3c4', { emissive: '#ffd27a', ei: 1.3 }), lx, 4.8, RC.z + 1, { r: 0.22, cast: false }));
+    roomLights.push(l);
+    sc.add(pendant(lx, RC.z + 1, roomShadeMat));
   }
+  town._roomNightRig = { winMat: roomWinMat, doorWinMat, shadeMat: roomShadeMat, lights: roomLights };
+  mergeStatic(sc, [town.roomWallShell], { bakeColors: true });
+  updateHouseNightGlow(town, 0);
   town.roomRects=town.rects.filter(r=>!oldRects.has(r));
   town.roomMarkers=(town.markers||[]).filter(m=>!oldMarkers.has(m));
 }
 
+function medalPlaque(achievement) {
+  const plaque = group(0, .75, .21);
+  plaque.name = 'town-achievement-board';
+  plaque.userData.achievementId = achievement.id;
+  const gold = '#ffc969';
+  for (const side of [-1, 1]) {
+    plaque.add(cbox(.055, .31, .055, gold, side * .66, .31, -.043, {r:.018}));
+    plaque.add(cbox(.085, .085, .046, '#fff0a6', side * .84, 0, .069, {rz:Math.PI/4}));
+  }
+  plaque.add(cbox(1.98, .6, .094, gold, 0,0,0,{r:.045}));
+  plaque.add(cbox(1.87, .494, .064, '#28625c', 0,0,.031,{r:.029}));
+  const label = textPlane(achievement.name, {size:96, padX:6, padY:10, weight:600, height:.375, color:'#fff6cc'});
+  label.scale.setScalar(Math.min(1, 1.48 / label.userData.width));
+  label.position.z = .071;
+  plaque.add(label);
+  mergeStatic(plaque, [], { bakeColors:true });
+  return plaque;
+}
+
+function attachHouseMedal(town, sign) {
+  let plaque;
+  // 门牌会跨角色、读档与做客复用，绑定到场景生命周期，避免反复进入产生常驻监听。
+  function syncMedal() {
+    const id = visitLocked() ? '' : S.settings?.townMedal;
+    if ((id || '') === (plaque?.userData.achievementId || '')) return;
+    if (plaque) {
+      sign.remove(plaque);
+      disposeSceneResources(plaque);
+      plaque = null;
+    }
+    const achievement = id && wornAchievement(S);
+    if (!achievement) return;
+    plaque = medalPlaque(achievement);
+    sign.add(plaque);
+  }
+  syncMedal();
+  town.ticks.push(syncMedal);
+}
+
 export function houseSign(town, x, z, id) {
   const sign = group(x, 0, z);
-  sign.add(box(0.16, 1.5, 0.16, '#c9a27a', 0, 0, 0, { r: 0.05 }), box(1.9, 0.9, 0.14, '#fff4e0', 0, 1.1, 0, { r: 0.1 }), box(2.02, 0.12, 0.2, '#ffc94d', 0, 2.0, 0, { r: 0.05 }));
-  const txt = textPlane('升级', { size: 96, color: '#b3741a', height: 0.56 });
-  txt.position.set(0, 1.55, 0.09);
+  const oak = '#a87353', leaf = '#3c8f7f';
+  sign.add(box(.23, 1.85, .2, oak, 0, 0, 0, { r: .04 }), box(.44, .22, .41, '#c1966f', 0, 0, 0));
+  sign.add(box(1.82, .89, .18, oak, 0, 1.07, 0, { r: .085 }));
+  sign.add(box(1.66, .73, .12, '#fff4d8', 0, 1.15, .07, { r: .056 }));
+  for (const side of [-1, 1]) {
+    sign.add(cbox(.078, .078, .034, '#ce8842', side * .72, 1.5, .143, { r: .015, rz: Math.PI / 4 }));
+    sign.add(cbox(1.1, .14, .39, leaf, side * .47, 2.03, 0, { rz: -side * .19, r: .05 }));
+    sign.add(cbox(.34, .13, .1, '#7fc274', side * .15, .45, .1, { rz: side * .62, r: .048 }));
+  }
+  sign.add(cbox(.23, .23, .19, '#ffc964', 0, 2.09, .17, { r: .04, rz: Math.PI / 4 }));
+  const txt = textPlane('升级', { size: 96, color: '#a64456', height: .57 });
+  txt.position.set(0, 1.52, .149);
   sign.add(txt);
+  mergeStatic(sign, [], { bakeColors: true });
+  attachHouseMedal(town, sign);
   town.scene.add(sign);
   town.addRect(x - 0.3, x + 0.3, z - 0.3, z + 0.3, 'sign');
   const mk = town.marker(x, 3.1, z, '#ffc94d');

@@ -1,0 +1,109 @@
+/* 家园手册。左边翻页，右边对照样板和当前存档，不在滚动列表中渲染九套模型。 */
+.room-album-modal {
+  --modal-paper-width: 65rem;
+  --back-header-padding: .7rem;
+  width: min(65rem, calc(100vw - 1.65rem));
+}
+.room-album {
+  --ra-ink: #543b3b; --ra-rose: #a63c56; --ra-moss: #226953; --ra-paper: #fffbef;
+  --ra-gap: clamp(5px, 1.55vh, 15px);
+  display: grid; gap: var(--ra-gap); grid-template-columns: 22.5% minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr); height: min(39rem, calc(100dvh - 4.8rem));
+  min-height: 282px; color: var(--ra-ink); font: 650 max(12px, .98rem)/1.36 var(--font-b);
+  text-align: left; font-variant-numeric: tabular-nums;
+}
+.room-album button {
+  cursor: pointer; border: none; font: inherit; color: inherit; background: none;
+  touch-action: manipulation; transition: background .14s, color .14s, box-shadow .14s;
+}
+.room-album button:focus-visible { outline: 3px solid #367b85; outline-offset: -3px; }
+.room-album svg { flex: none; width: 1.34em; height: 1.34em; }
+.ra-head {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 1.2em;
+  min-height: 44px; padding-right: max(54px, 3.2rem); white-space: nowrap;
+}
+.room-album-modal:has(> .mback) .ra-head { padding-left: max(80px, 5.8rem); }
+.ra-head strong { font: 400 1.72em/1.2 var(--font-d); }
+.ra-head b, .ra-piece strong, .ra-bonus, .ra-sample button b {
+  display: flex; align-items: center; gap: .22em; color: #895019; white-space: nowrap;
+}
+.ra-head b:first-of-type { margin-left: auto; color: var(--ra-rose); }
+.ra-sum { background: #f9e3df; color: #934359; padding: .32em .74em; border-radius: 2em; }
+.ra-head .ra-rewards {
+  min-height: 44px; padding-inline: .9em; background: #f6ead8; color: #85522a; border-radius: 2em;
+}
+.ra-head .ra-rewards[data-ready="true"] { background: #ffd681; color: #683d17; }
+.ra-head .ra-rewards:hover { box-shadow: inset 0 0 0 2px #dc9446; }
+.ra-nav {
+  min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: .32em;
+  display: flex; flex-direction: column; gap: .45em; scrollbar-width: thin; scrollbar-color: #dca8a6 transparent;
+}
+.ra-nav button {
+  flex: 1 0 auto; min-height: max(44px, 3.34em); display: flex; align-items: center; text-align: left;
+  gap: .24em; justify-content: space-between; padding: .4em .78em;
+  background: #faecdf; color: #75534d; border: 1px solid #f1d9c3; border-radius: .9em;
+}
+.ra-nav button.complete { background: #e0f2df; border-color: #c0dcc0; color: var(--ra-moss); }
+.ra-nav button b { font-size: max(.88em, 12px); }
+.ra-nav button:hover { background: #fbddcf; }
+.ra-nav button[aria-pressed="true"] {
+  background: #a63c56; border-color: #95314d; color: white; box-shadow: inset 0 -.16em #8f2c473b;
+}
+.ra-spread {
+  display: grid; min-width: 0; min-height: 0; gap: var(--ra-gap);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto;
+}
+.ra-sample {
+  --ra-wash: #ffe6d4; --ra-base: #e0b098;
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; position: relative; padding: 1em; border-radius: 1.38em;
+  background: radial-gradient(ellipse at 48% 40%, #fffbeb 7%, transparent 68%), radial-gradient(#fff9 1.2px, transparent 1.45px) 0 0 / 13px 13px, var(--ra-wash);
+  border: 1px solid var(--ra-base); box-shadow: inset 0 0 0 .26em #fff7;
+}
+.ra-sample[data-room-zone="home"] { --ra-wash: #dcecd3; --ra-base: #a8c996; }
+.ra-title { display: flex; gap: .45em; align-items: center; justify-content: space-between; }
+.ra-title strong { font: 400 1.38em/1.25 var(--font-d); }
+.ra-title > span { background: #fff9ed; border-radius: 1.5em; padding: .18em .65em; color: #734b40; }
+.ra-sample button { position: relative; padding: 0; border-radius: 1em; min-height: 0; }
+.ra-sample button img { position: absolute; inset: -4% 0; width: 100%; height: 108%; object-fit: contain; }
+.ra-sample button b { position: absolute; bottom: 0; right: 0; padding: .28em .62em; font-size: max(12px, .84em); background: #fffdf0e8; color: #6d483c; border-radius: 2em; }
+.ra-sample button:hover b { background: white; color: var(--ra-rose); }
+.ra-sample p { margin: .8em 0 0; color: #74534b; font-size: max(12px, .88em); text-align: center; }
+.ra-checklist { display: grid; min-height: 0; gap: .43em; grid-template-rows: repeat(4, minmax(0, 1fr)) auto; }
+.ra-piece {
+  display: grid; grid-template-columns: 23% minmax(0,1fr) auto; align-items: center; min-height: 0; gap: .44em;
+  background: #fffcf3; padding: .22em .72em .22em .16em; border: 1px solid #efdbc4; border-radius: .98em;
+}
+.ra-piece img { display: block; min-height: 0; width: 100%; height: 100%; object-fit: contain; }
+.ra-piece strong { justify-self: end; }
+.ra-piece[data-ready="true"] { border-color: #bcd9c2; background: #f1fae9; }
+.ra-piece[data-ready="true"] strong { color: var(--ra-moss); }
+.ra-piece small, .ra-foot small { display: block; color: #7c5e56; font-size: max(12px,.84em); }
+.ra-bonus { color: var(--ra-rose); padding: .26em 0; font-weight: 800; }
+.ra-bonus span { margin-left: auto; color: #796152; font-size: max(.82em, 12px); font-weight: 600; }
+.ra-foot {
+  grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: .32em;
+  background: #faeddf; padding: .72em .9em; border-radius: 1.16em;
+}
+.ra-foot em { margin-left: .74em; color: var(--ra-rose); font-weight: 850; font-style: normal; white-space: nowrap; }
+.ra-foot small { margin-top: .2em; }
+.ra-foot button {
+  flex: none; background: #26795f; box-shadow: 0 .2em #185744, inset 0 .12em #fff3;
+  min-height: max(44px, 3em); min-width: 8em; border-radius: 2em; padding-inline: 1.25em; color: white; font-weight: 800;
+}
+.ra-foot button:hover { background: #1d6852; }
+.ra-foot button:active { transform: translateY(2px); box-shadow: none; }
+@media (max-height: 590px) and (orientation: landscape) {
+  .room-album { font-size: clamp(12px, 1.85vw, 15px); height: calc(100dvh - 4rem); }
+  .ra-head { min-height: 38px; gap: .8em; }
+  .ra-head strong { font-size: 1.44em; }
+  .ra-nav button { min-height: 44px; padding: .32em .55em; }
+  .ra-spread { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); }
+  .ra-sample { padding: .59em; border-radius: 1em; grid-template-rows: auto minmax(0, 1fr); }
+  .ra-title strong { font-size: 1.2em; }
+  .ra-sample p { display: none; }
+  .ra-piece { gap: .32em; grid-template-columns: 20% minmax(0, 1fr) auto; padding: 0 .46em 0 .12em; }
+  .ra-checklist { gap: .22em; }
+  .ra-bonus { padding: 0; }
+  .ra-foot { padding: .36em .6em .46em; }
+  .ra-foot button { padding-inline: 1em; min-width: 7em; }
+}

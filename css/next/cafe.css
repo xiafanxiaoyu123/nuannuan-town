@@ -1,0 +1,72 @@
+/* 甜心咖啡屋：特殊规则横幅、开店准备弹窗与常客记忆卡。局内台面样式在 cafe-counter.css */
+
+/* 1. 特殊规则横幅 */
+:root[data-ui="next"] #ui .ghud .modbanner {
+  top: calc(var(--hud-top, 0.6rem) + 3.05rem);
+  padding: 0.24rem 0.9rem;
+  border: 1.5px solid var(--n-butter);
+  border-radius: var(--n-r-pill);
+  background: var(--n-butter-soft);
+  color: var(--n-butter-ink);
+  box-shadow: var(--n-float);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+
+:root[data-ui="next"] #ui .ghud .modbanner b {
+  color: var(--n-pink-ink);
+}
+
+:root[data-ui="next"] #ui .ghud .modbanner :is(span, em) {
+  color: var(--n-ink-2);
+}
+
+:root[data-ui="next"] #ui .ghud .modbanner.out {
+  opacity: 0;
+}
+
+/* 2. 开店准备弹窗与常客记忆卡（生乳白马卡龙化统一） */
+:root[data-ui="next"] #ui :is(.cafe-style-choice, .cafe-recipe-choice) {
+  min-height: 44px;
+  border: 1.5px solid #f5d3e1;
+  border-radius: var(--n-r-m);
+  background: #fffdf9;
+  color: var(--n-ink);
+  box-shadow: 0 0.16rem 0 #f5d3e1;
+}
+
+:root[data-ui="next"] #ui :is(.cafe-style-choice, .cafe-recipe-choice).selected {
+  border-color: #ff9ec0;
+  background: #fff0f6;
+  color: var(--n-pink-ink);
+  box-shadow: 0 0.18rem 0 #f490b5;
+}
+
+:root[data-ui="next"] #ui :is(.cafe-style-choice span, .cafe-recipe-choice small, .cafe-regular-menu span) {
+  color: var(--n-ink-2);
+}
+
+:root[data-ui="next"] #ui :is(.cafe-prep-actions, .cafe-memory-actions) .btn {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1.5px solid #f5d3e1;
+  border-radius: var(--n-r-pill);
+  background: #fffdf9;
+  color: var(--n-ink);
+  box-shadow: 0 0.14rem 0 #f5d3e1;
+}
+
+:root[data-ui="next"] #ui :is(.cafe-prep-actions, .cafe-memory-actions) .btn:last-child {
+  border-color: #ff9ec0;
+  background: #ffd9e8;
+  color: var(--n-pink-ink);
+  box-shadow: 0 0.18rem 0 #f490b5;
+}
+
+:root[data-ui="next"] #ui .cafe-memory {
+  border: 1.5px solid #f5d3e1;
+  border-radius: var(--n-r-m);
+  background: #fff8fb;
+  box-shadow: none;
+}

@@ -7,6 +7,10 @@
   padding-left: max(.75rem, env(safe-area-inset-left, 0px));
   padding-right: max(.75rem, env(safe-area-inset-right, 0px));
   min-height: 0;
+  box-sizing: border-box;
+}
+#ui .veil:not(.menu-veil) {
+  grid-template-columns: minmax(0, 1fr);
 }
 #ui .veil > .modal {
   display: flex;
@@ -26,11 +30,160 @@
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
+  scrollbar-color: rgba(240, 168, 192, .45) transparent;
 }
-#ui .modal > .ribbon { z-index: 1; max-width: calc(100% - 3.5rem); padding-left: 1rem; padding-right: 1rem; letter-spacing: .15em; }
-#ui .modal > .x { z-index: 2; touch-action: manipulation; }
+#ui .modal > .ribbon {
+  z-index: 1;
+  max-width: calc(100% - 4.2rem);
+  padding-left: 1.05rem;
+  padding-right: 1.05rem;
+  letter-spacing: .15em;
+  border: 1.5px solid #ffffff;
+  background: linear-gradient(180deg, #ffb4ca 0%, #f179a4 100%);
+  box-shadow: 0 .22rem 0 #ce4d7b, 0 .35rem .8rem rgba(216, 86, 132, .22), inset 0 1.5px 0 rgba(255, 255, 255, .82);
+}
+#ui .modal > .x {
+  z-index: 2;
+  width: max(2.9rem, 44px);
+  height: max(2.9rem, 44px);
+  min-width: 44px;
+  min-height: 44px;
+  border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #fcebf1 52%, #f7d2df 100%);
+  color: var(--n-heading-ink, #912d58);
+  box-shadow: 0 .22rem 0 #dc9cb2, 0 .38rem .85rem rgba(168, 82, 112, .18), inset 0 1.5px 0 #ffffff;
+  touch-action: manipulation;
+  transition: transform .18s var(--ease-pop), filter .15s ease, box-shadow .18s ease, background .18s ease;
+}
+#ui .modal > .x:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #fce2ec 52%, #f4c3d5 100%);
+  box-shadow: 0 .25rem 0 #d692aa, 0 .42rem .95rem rgba(168, 82, 112, .22), inset 0 1.5px 0 #ffffff;
+}
+#ui .modal > .x:active {
+  box-shadow: 0 .1rem 0 #dc9cb2, inset 0 1px 0 #ffffff;
+  transform: translateY(1px) scale(.92);
+}
+#ui .modal > .x:focus-visible {
+  outline: .16rem solid var(--pink);
+  outline-offset: .14rem;
+}
+#ui .modal > .mback {
+  position: absolute;
+  left: .45rem;
+  top: -.65rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: .2rem;
+  height: 2.35rem;
+  padding: 0 .8rem;
+  border-radius: 999px;
+  border: 1.5px solid #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #fceef3 54%, #f8dce6 100%);
+  color: var(--n-heading-ink, #912d58);
+  font: 800 .82rem/1 var(--font-ui, sans-serif);
+  letter-spacing: .02em;
+  box-shadow: 0 .22rem 0 #dfb0c1, inset 0 1.5px 0 #ffffff, var(--shadow-s);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform .2s var(--ease-pop), background .18s ease, color .18s ease, box-shadow .18s ease;
+}
+#ui .modal > .mback::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}
+#ui .modal > .mback:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #fce3ed 54%, #f5cbd9 100%);
+  box-shadow: 0 .26rem 0 #d9a4b7, inset 0 1.5px 0 #ffffff, var(--shadow-s);
+  transform: translateY(-1px) scale(1.04);
+}
+#ui .modal > .mback:active {
+  box-shadow: 0 .12rem 0 #dfb0c1, inset 0 1px 0 #ffffff, var(--shadow-s);
+  transform: translateY(1px) scale(.96);
+}
+#ui .modal > .mback:focus-visible {
+  outline: .16rem solid var(--pink);
+  outline-offset: .14rem;
+}
+/* 通用二级弹窗与抽屉顶栏 .phead、关闭圆钮 .pclose、子页切换胶囊条与空状态小卡生乳奶油质感 */
+#ui :is(.modal, .panel) .phead {
+  border-bottom: 1.5px dashed rgba(226, 188, 202, .72);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .92);
+}
+#ui :is(.modal, .panel) .pclose {
+  border: 2px solid #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #fcecf2 52%, #f7d4e1 100%);
+  color: var(--n-heading-ink, #912d58);
+  box-shadow: 0 .2rem 0 #dc9cb2, 0 .35rem .8rem rgba(168, 82, 112, .16), inset 0 1.5px 0 #ffffff;
+  touch-action: manipulation;
+  transition: transform .16s var(--ease-pop), box-shadow .16s ease, background .16s ease;
+}
+#ui :is(.modal, .panel) .pclose:hover {
+  background: linear-gradient(180deg, #ffffff 0%, #fce2ec 52%, #f4c4d6 100%);
+  box-shadow: 0 .24rem 0 #d692aa, 0 .4rem .9rem rgba(168, 82, 112, .2), inset 0 1.5px 0 #ffffff;
+}
+#ui :is(.modal, .panel) .pclose:active {
+  box-shadow: 0 .1rem 0 #dc9cb2, inset 0 1px 0 #ffffff;
+  transform: translateY(1.5px) scale(.93);
+}
+#ui .modal :is(.ptabs, .subtabs) {
+  padding: .26rem;
+  border-radius: 999px;
+  border: 1.5px solid #ffffff;
+  background: linear-gradient(180deg, #ffeaf2 0%, #fff6fa 100%);
+  box-shadow: inset 0 1.5px 3px rgba(214, 80, 130, .1), 0 1px 0 rgba(255, 255, 255, .9);
+}
+#ui .modal :is(.ptabs, .subtabs) > button {
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  color: var(--n-ink-2, #a34870);
+  font-weight: 700;
+  touch-action: manipulation;
+  transition: transform .14s var(--ease-pop), background .16s ease, box-shadow .16s ease, color .16s ease;
+}
+#ui .modal :is(.ptabs, .subtabs) > button:active {
+  transform: translateY(1px) scale(.96);
+}
+#ui .modal :is(.ptabs, .subtabs) > button:is(.on, .active, [aria-selected="true"]) {
+  border: 1.5px solid #ffffff;
+  background: linear-gradient(180deg, #fffdf9 0%, #fcebf0 46%, #f6d0dd 100%);
+  color: var(--n-heading-ink, #912d58);
+  font-weight: 800;
+  box-shadow: 0 2px 0 #dc9cb2, 0 4px 10px rgba(180, 88, 122, .18), inset 0 1.5px 0 #ffffff;
+}
+#ui .modal .empty {
+  border: 2px solid #ffffff;
+  border-radius: 1rem;
+  background: linear-gradient(180deg, #fffdf9 0%, #fff3f7 100%);
+  box-shadow: 0 2.5px 0 #f0c4d7, 0 5px 12px rgba(214, 80, 130, .08), inset 0 1.5px 0 #ffffff;
+  color: var(--n-ink-2, #a34870);
+}
+@media (max-width: 560px) {
+  #ui .modal > .mback {
+    left: .35rem;
+    top: .35rem;
+    height: 2.1rem;
+    padding: 0 .62rem;
+    font-size: .75rem;
+  }
+}
+/* 矮横屏（640×360 等）：返回药丸整体骑在弹窗上沿，不再盖住标题行和店名头像 */
+@media (max-height: 480px) {
+  #ui .modal:not(.homestead-modal) > .mback {
+    left: .4rem;
+    top: -1.1rem;
+    height: 1.9rem;
+    padding: 0 .6rem;
+    font-size: .75rem;
+  }
+}
 /* 商店已有内部高度上限，外框接管滚动后不再形成双重滚动条。 */
 #ui .shop-modal .shop { max-height: none; overflow: visible; }
-#ui .modal > .modal-body { -webkit-overflow-scrolling: touch; }
 
