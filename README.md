@@ -1,10 +1,14 @@
 # 暖暖的方块小镇
 
-**4.1.0 · 花灯旅程与好友来访**　[下载本版](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/tag/v4.1.0)　·　[玩法手册](docs/PLAY.md)　·　[更新公告](docs/UPDATES.md)　·　[从源码运行](docs/BUILD.md)
+**4.1.0 · 花愿镇全面升级**　[下载本版](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/tag/v4.1.0)　·　[玩法手册](docs/PLAY.md)　·　[更新公告](docs/UPDATES.md)　·　[从源码运行](docs/BUILD.md)
 
-![春日广场，暖暖和大喵站在喷泉前，身后是花店、裁缝铺和花愿音乐台](docs/game-preview.png)
+[![花灯旅程与好友来访 · 阅读 4.1.0 图文公告](docs/images/4.1.0/cover.jpg)](docs/UPDATES.md)
 
 早上开一家小店，午后在海边钓鱼，傍晚把新家具摆进小屋，等朋友来敲门。这是一款横屏的 3D 模拟经营同人游戏，支持本机存档。第一次来，先翻开广场的花灯手账，选一件今天想做的事。
+
+**[花愿镇全面升级，开启全新的小镇生活！](docs/UPDATES.md)**
+
+在四条路线中点亮 15 盏花灯，替街坊拆开 8 封来信，到两岸完成 12 幅手绘。小屋里多了 4 套家具，衣橱添了 9 套新衣，9 首场景配乐和 49 项互动音效也换了新声音。
 
 ## 下载与更新
 
@@ -37,6 +41,11 @@
 | ![花愿音乐台游戏画面](docs/images/band.png) | ![星梦海湾游戏画面](docs/images/bay.png) |
 | 敲一段自己的节奏，听听乐队怎么回奏。 | 等到夜幕落下，在摩天轮前看一场烟花。 |
 
+| 花语小筑 | 星梦裁缝铺 | 麦香面包房 |
+| --- | --- | --- |
+| ![两两合成花朵](docs/images/4.1.0/flower.webp) | ![四条布料轨道](docs/images/4.1.0/tailor.webp) | ![面包房的烤炉与展示架](docs/images/4.1.0/bakery.webp) |
+| 依次点选两格，合出客人想要的花。 | 三首新曲，复盘可以查看节拍偏差。 | 观察面包的外形，掌握出炉时机。 |
+
 ## 朋友来了
 
 | 开门迎客 | 集合取景 |
@@ -48,6 +57,8 @@
 [怎么开放小屋](docs/PLAY.md#q-guest)　·　[怎样寄菜](docs/PLAY.md#q-gift)　·　[衣服买齐了怎么交委托](docs/PLAY.md#q-axu)　·　[存档有差异怎么办](docs/PLAY.md#q-cloud)
 
 远程联机和账号功能需要相应的服务，赠送食盒还需要云同步。上图均来自本地演示存档，广场封面用游戏内相机取景。角色对白以文字呈现，设置中可以调整声音和画面。
+
+![喷泉广场与花愿音乐台](docs/game-preview.png)
 
 ## 在自己的电脑上开发
 
