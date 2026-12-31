@@ -19,7 +19,7 @@ import { flowerOrderRate, flowerOrderReady, flowerTurn } from '../shared/flower-
 import {
   SPOTS, PACK_CAP, SHEARS_CD, USES, FLOWER_RESIDENTS, useOf, lovedFlowersForUse,
   buildFlowerScene, mountFlowerHudElements, syncFlowerHud, renderFlowerCell,
-  renderFlowerTip, syncFlowerShearsBtn, closeFlowerPanel, considerFlowerMemorial,
+  renderFlowerTip, syncFlowerPatience, syncFlowerShearsBtn, closeFlowerPanel, considerFlowerMemorial,
   showFlowerReply, computeFlowerPackNeedle, renderFlowerPack, queueFlowerPack,
   tieFlowerPack, buildFlowerNetHostState, handleFlowerNetEvent, flushFlowerPacks,
   showFlowerBubble, computeFlowerStageTrialStatus, buildFlowerResultLines,
@@ -743,7 +743,7 @@ export class FlowerGame extends MiniGame {
     for (const c of this.customers || []) {
       if (c?.state === 'wait' && Number.isFinite(c.patMax)) {
         c.pat = c.patMax;
-        if (c.pt) c.pt.style.transform = 'scaleX(1)';
+        syncFlowerPatience(c);
       }
     }
 
@@ -809,7 +809,7 @@ export class FlowerGame extends MiniGame {
       this.replyToastEl.hidden = true;
     }
 
-    if (this.coop && this.packNeedleEl) {
+    if (this.coop && this.packNeedleEl && this.packQueue?.length) {
       const pos = computeFlowerPackNeedle(this.elapsed);
       this.packNeedleEl.style.left = `${(pos * 100).toFixed(1)}%`;
     }
@@ -844,7 +844,7 @@ export class FlowerGame extends MiniGame {
       }
       if (c.state !== 'wait' || flowerOrderReady(c)) continue;
       c.pat = Math.max(0, c.pat - dt);
-      if (c.pt && c.patMax > 0) c.pt.style.transform = `scaleX(${clamp(c.pat / c.patMax, 0, 1).toFixed(3)})`;
+      syncFlowerPatience(c);
       if (c.pat <= 0) expired.push(c);
     }
     for (const c of walkedOut) this.dismissCustomer(c);
@@ -880,7 +880,7 @@ export class FlowerGame extends MiniGame {
         const urgent = this.customers.find((c) => c.state === 'wait' && c.pat / c.patMax < 0.45);
         if (urgent) {
           urgent.pat = Math.min(urgent.patMax, urgent.pat + urgent.patMax * 0.25);
-          if (urgent.pt) urgent.pt.style.transform = `scaleX(${clamp(urgent.pat / urgent.patMax, 0, 1).toFixed(3)})`;
+          syncFlowerPatience(urgent);
         }
       }
     }

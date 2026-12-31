@@ -752,22 +752,27 @@ export class FishGame extends MiniGame {
     audio.sfx(f.king || f.price >= 44 ? 'fanfare' : perfect ? 'perfect' : 'success');
     this.nikkiCheerT = 0.95;
     this.nikki?.setPose('cheer');
-    this.showCaughtBanner(null, `${f.king ? '👑' : ''}${f.name}`, `${lengthCm}cm · +${earn}`, f.id);
+    const catchName = target.name || f.name;
+    this.showCaughtBanner(null, `${f.king ? '👑' : ''}${catchName}`, `${lengthCm}cm · +${earn}`, target);
 
     const tags = [
       quality.badge, aberration ? `${aberration.badge}【${aberration.name}】` : '',
       magnetLoot.length ? `🧲磁吸+${magnetBonus}` : '', freshRecord ? '📏新纪录!' : '',
     ].filter(Boolean).join(' · ');
     const saveWarn = !stored ? '（存储空间不足，暂未保存）' : '';
-    this.tipText(`🎉 抓上 ${f.name}（${lengthCm}cm）+${earn}分${tags ? ' · ' + tags : ''}${saveWarn}`, f.king);
+    this.tipText(`🎉 抓上 ${catchName}（${lengthCm}cm）+${earn}分${tags ? ' · ' + tags : ''}${saveWarn}`, f.king);
     return true;
   }
 
-  showCaughtBanner(iconTxt, title, sub, fishId = null) {
+  showCaughtBanner(iconTxt, title, sub, target = null) {
     if (!this.popEl) return;
     clearTimeout(this.catchTimer);
+    const variant = target?.king ? 'legendary' : target?.specId;
+    const art = target?.fishId
+      ? h('img', { src: fishIco(target.fishId, variant), alt: title })
+      : h('div', { class: 'caught-emoji' }, iconTxt || '✨');
     this.popEl.replaceChildren(
-      fishId ? h('img', { src: fishIco(fishId), alt: title }) : h('div', { class: 'caught-emoji' }, iconTxt || '✨'),
+      art,
       h('b', {}, title),
       h('span', { class: 'fish-len' }, sub),
     );
@@ -858,7 +863,7 @@ export class FishGame extends MiniGame {
     if (this.keepSellAllBtn) {
       this.keepSellAllBtn.hidden = !!this.keep;
       this.keepSellAllBtn.dataset.fishKeep = next ? 'cancel' : 'sell-all';
-      this.keepSellAllBtn.textContent = next ? '取消替换 · 只计分' : '💰 本局都卖掉';
+      this.keepSellAllBtn.textContent = next ? '取消替换 · 只计分' : '本局都卖掉';
     }
     const name = item.name+' · '+item.lengthCm+' cm';
     if (this.keep) {

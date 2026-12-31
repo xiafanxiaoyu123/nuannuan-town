@@ -5,6 +5,7 @@ import { app } from '../../core/app.js';
 import { audio } from '../../core/audio.js';
 import { S, save } from '../../core/state.js';
 import { h } from '../../core/util.js';
+import { parkToolLabel } from './park-tool-label.js';
 import { ui } from '../../ui/ui.js';
 import { sceneryIcon } from '../../core/icons.js';
 import { streetQuote } from '../../shared/park-opening.js';
@@ -31,6 +32,17 @@ import {
 export { TrackEditor, TRACK_PRESETS, ratingBars } from './park-track-editor.js';
 
 const fmtGridNum = (v) => { const n = Math.round((Number(v) || 0) * 10) / 10; return Number.isInteger(n) ? String(n) : n.toFixed(1); };
+const SCENERY_TAGS = {
+  mc_flower: '花坛', mc_lamp: '双球灯', mc_arch: '花拱门', mc_music: '八音盒', mc_statue: '云雕像',
+  mm_shell: '蚌花箱', mm_lamp: '水母灯', mm_arch: '水幕门', mm_music: '音响柱', mm_statue: '人鱼像',
+  sk_flower: '花丛', sk_lamp: '星座灯', sk_arch: '星月门', sk_music: '八音台', sk_statue: '独角兽',
+  pr_barrel: '木桶堆', pr_lamp: '火把灯', pr_arch: '旗廊', pr_music: '水花机', pr_statue: '海怪礁',
+  fc_bench: '长椅', fc_canopy: '遮阳廊', fc_lemon: '柠檬水', fc_cotton: '棉花糖', fc_balloon: '气球摊', fc_hedge: '绿篱',
+  sh_burger: '汉堡屋', sh_takoyaki: '章鱼烧', sh_icecream: '雪糕车', sh_boba: '奶茶铺', sh_souvenir: '纪念品',
+  sv_toilet: '洗手间', sv_firstaid: '医务站', sv_bin: '垃圾桶', sv_atm: '提款机', sv_staffroom: '休息室', sv_cctv: '监控桩',
+  tr_fountain: '喷泉', tr_confetti: '礼花筒', tr_bubble: '泡泡机', tr_dolphin: '海豚雕',
+};
+const pathDirectionLabel = ({ arrow, label }) => parkToolLabel(arrow, '朝' + label.replace(arrow, '').trim());
 const getFacing = (ry = 0) => snapPath.facing?.(ry) || { short: '南', label: '↓ 朝南', arrow: '↓', deg: 0 };
 const getFootprint = (id, ry = 0) => snapPath.footprint?.(id, ry) || { w: 2, d: 2, label: '2×2格', facing: getFacing(ry) };
 const snapGrid = (x, z, step = 0.5) => snapPath.grid ? (step > 0 ? snapPath.grid(x, z, step) : [Math.round((Number(x) || 0) * 10) / 10, Math.round((Number(z) || 0) * 10) / 10]) : [Math.round((Number(x) || 0) * 10) / 10, Math.round((Number(z) || 0) * 10) / 10];
@@ -74,7 +86,7 @@ export class SceneryEditor {
       h('option', { value: '' }, '🛤️ 铺步道：关闭'),
       ...PATH_STYLES.map((p) => h('option', { value: p.id }, `🧱 ${p.name}（${p.cost}）`)),
       h('option', { value: 'erase' }, '🧹 拆除步道（退噗灵）'));
-    this.pathDirBtn = h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'path-dir', title: '切换地砖引导箭头方向（快捷键 R，或点击已铺地砖顺时针旋转）', onclick: () => this.cyclePathDir(1) }, `🧭 ${pathDirOf(this.pathDir).arrow} ${pathDirOf(this.pathDir).label}`);
+    this.pathDirBtn = h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'path-dir', title: '切换地砖引导箭头方向（快捷键 R，或点击已铺地砖顺时针旋转）', onclick: () => this.cyclePathDir(1) }, pathDirectionLabel(pathDirOf(this.pathDir)));
     this.pathKindBtns = PATH_KINDS.map((k) => h('button', {
       type: 'button',
       class: 'park-pathkind-btn bento-tile' + (k.id === 'normal' ? ' on' : ''),
@@ -84,14 +96,14 @@ export class SceneryEditor {
       onclick: () => this.setPathKindMode(k.id),
     }, k.name));
     this.pathKindBar = h('div', { class: 'park-pathkind-bar hscroll', 'aria-label': '步道通行语义' }, ...this.pathKindBtns);
-    this.autoConnectBtn = h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'auto-connect-path', title: '自动将当前游乐设施排队口或选中店铺连通至最近的主干步道', onclick: () => this.autoConnectPath() }, '🛤️ 接通步道');
-    this.gridSnapBtn = h('button', { type: 'button', class: 'btn alt sm bento-tile on', 'data-build': 'grid-step', title: '切换家园式网格对齐步长（快捷键 G：0.5m / 1m / 关）', onclick: () => this.toggleGridStep() }, '📐 网格 0.5m');
+    this.autoConnectBtn = h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'auto-connect-path', title: '自动将当前游乐设施排队口或选中店铺连通至最近的主干步道', onclick: () => this.autoConnectPath() }, '接通步道');
+    this.gridSnapBtn = h('button', { type: 'button', class: 'btn alt sm bento-tile on', 'data-build': 'grid-step', title: '切换家园式网格对齐步长（快捷键 G：0.5m / 1m / 关）', onclick: () => this.toggleGridStep() }, PARK_BUILD_BLUEPRINTS.gridSteps[0].label);
     this.cards = h('div', { class: 'park-scenery-cards list hscroll' });
     this.coinsEl = h('b', { class: 'park-num' });
     this.rideEl = h('select', { 'aria-label': '查看或选址哪个游乐设施', 'data-build': 'ride-select', onchange: (e) => this.setRide(e.target.value) },
       PARK_RIDE_IDS.map((id) => h('option', { value: id }, rideOf(id).name)));
-    this.moveRideBtn = h('button', { class: 'btn alt sm bento-tile', 'data-build': 'move-ride', onclick: () => this.setRideMove(!this.rideMoveMode) }, '📍 迁移设施');
-    this.rotRideBtn = h('button', { class: 'btn alt sm bento-tile', 'data-build': 'rotate-ride', onclick: () => this.doRotateRide() }, '🔄 旋转45°');
+    this.moveRideBtn = h('button', { class: 'btn alt sm bento-tile', 'data-build': 'move-ride', onclick: () => this.setRideMove(!this.rideMoveMode) }, '迁移设施');
+    this.rotRideBtn = h('button', { class: 'btn alt sm bento-tile', 'data-build': 'rotate-ride', onclick: () => this.doRotateRide() }, '旋转45°');
     this.liveryEl = h('select', { 'aria-label': '设施涂装光环', 'data-build': 'ride-livery', onchange: (e) => {
       const res = setRideLivery(S, this.ride, e.target.value);
       if (res.ok) this.commitEdit('equip', `已为「${rideOf(this.ride).name}」换装：${res.livery.name}`);
@@ -101,45 +113,45 @@ export class SceneryEditor {
       this.confirmLayout(v);
     } }, h('option', { value: '' }, '🗺️ 全园蓝图…'), ...PARK_LAYOUT_PRESETS.map((p) => h('option', { value: p.id }, `${p.name}`)));
     this.camBar = h('div', { class: 'decor-camera-panel park-cam-bar bento-row-card hide' },
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.togglePitch(); audio.sfx('tab'); } }, '📐 俯视/斜视'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.rotate(-Math.PI / 6); audio.sfx('tap'); } }, '↺ 左转'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.rotate(Math.PI / 6); audio.sfx('tap'); } }, '↻ 右转'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.zoom(-1); audio.sfx('tap'); } }, '＋ 拉近'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.zoom(1); audio.sfx('tap'); } }, '－ 拉远'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.reset(); audio.sfx('pop'); } }, '🎯 复位视角'));
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', 'aria-label': '俯仰，切换俯视或斜视', onclick: () => { this.cam.togglePitch(); audio.sfx('tab'); } }, parkToolLabel('📐', '俯仰')),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.rotate(-Math.PI / 6); audio.sfx('tap'); } }, parkToolLabel('↺', '左转')),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.rotate(Math.PI / 6); audio.sfx('tap'); } }, parkToolLabel('↻', '右转')),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.zoom(-1); audio.sfx('tap'); } }, parkToolLabel('＋', '拉近')),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.zoom(1); audio.sfx('tap'); } }, parkToolLabel('－', '拉远')),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.cam.reset(); audio.sfx('pop'); } }, parkToolLabel('🎯', '复位')));
     this.infoEl = h('div', { class: 'park-scenery-info-wrap park-stats-pop hide' });
     this.gridHudEl = h('span', { class: 'park-grid-hud bento-tile', 'data-build': 'grid-hud' });
     this.selEl = h('div', { class: 'park-scenery-sel card bento-row-card hide' });
     this.buildTab = 'scenery'; this.uiCollapsed = false; this.statsOpen = false;
-    this.scoreBadgeEl = h('span', { class: 'park-mini-score' }, '★声望 0');
-    this.tabBtns = PARK_BUILD_BLUEPRINTS.tabs.map(([id, label]) => h('button', {
-      type: 'button', class: 'park-mode-tab bento-tile' + (id === 'scenery' ? ' on' : ''), 'data-build-tab': id, 'aria-pressed': String(id === 'scenery'),
+    this.scoreBadgeEl = h('span', { class: 'park-mini-score' }, '声望 0');
+    this.tabBtns = PARK_BUILD_BLUEPRINTS.tabs.map(([id, icon, label, title]) => h('button', {
+      type: 'button', class: 'park-mode-tab bento-tile' + (id === 'scenery' ? ' on' : ''), 'data-build-tab': id, title, 'aria-label': title, 'aria-pressed': String(id === 'scenery'),
       onclick: () => { audio.sfx('tab'); this.setBuildTab(id); },
-    }, label));
+    }, parkToolLabel(icon, label)));
     this.statsBtn = h('button', {
       type: 'button', class: 'btn alt sm park-top-mini bento-tile', 'data-build': 'toggle-stats', title: '查看园区声望、美化共鸣与网格详情',
       onclick: () => { this.statsOpen = !this.statsOpen; if (this.statsOpen) this.camBar.classList.add('hide'); audio.sfx('tab'); this.syncBuildModeUI(); },
-    }, '📊 ', this.scoreBadgeEl);
+    }, parkToolLabel('📊', this.scoreBadgeEl));
     this.collapseBtn = h('button', {
       type: 'button', class: 'btn alt sm park-top-mini bento-tile', 'data-build': 'collapse-ui', 'aria-expanded': 'true', title: '收起或展开当前工具栏，全屏查看3D乐园',
       onclick: () => { this.uiCollapsed = !this.uiCollapsed; if (this.uiCollapsed) { this.statsOpen = false; this.camBar.classList.add('hide'); } audio.sfx('tab'); this.syncBuildModeUI(); },
-    }, h('span', { class: 'collapse-chev', 'aria-hidden': 'true' }, '▾'), h('span', { class: 'lbl' }, '收起工具'));
+    }, parkToolLabel('▾', '收起'));
     this.rideSubBar = h('div', { class: 'park-scenery-ridebar park-subbar hide', 'data-subbar': 'rides' },
       h('label', {}, '设施', this.rideEl),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'inspect-ride', onclick: () => this.selectRide(this.ride) }, '⚙️ 收费/参数'),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'inspect-ride', onclick: () => this.selectRide(this.ride) }, '收费/参数'),
       this.moveRideBtn, this.rotRideBtn, h('label', {}, '涂装', this.liveryEl), h('label', {}, '蓝图', this.layoutPresetEl));
     this.pathSubBar = h('div', { class: 'park-scenery-ridebar park-subbar hide', 'data-subbar': 'path' },
       h('label', {}, '铺设', this.pathEl), this.pathKindBar, this.pathDirBtn, this.autoConnectBtn, this.gridSnapBtn,
       this.streetBtn = h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'starter-street', onclick: () => {
         if (applyStarterStreetBlueprint(this.view).ok) { this.view.rebuildScenery(); this.refresh(); }
-      } }, '✨ 一键商业街'));
+      } }, '一键商业街'));
     this.trackSubBar = h('div', { class: 'park-scenery-ridebar park-subbar hide', 'data-subbar': 'track' },
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => switchBuildEditor(this.view, this, 'flume') }, '🌊 建漂流轨'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => switchBuildEditor(this.view, this, 'coaster') }, '🎢 建过山车'),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => switchBuildEditor(this.view, this, 'flume') }, '建漂流轨'),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => switchBuildEditor(this.view, this, 'coaster') }, '建过山车'),
       h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-build': 'fire-all-triggers', onclick: () => {
         const n = this.view.life.fireAllTriggers(); audio.sfx('fanfare'); ui.toast(`🎇 全园 ${n} 座特技机关与庆典礼花齐射！`);
-      } }, '🎇 机关齐射'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.statsOpen = false; this.camBar.classList.toggle('hide'); audio.sfx('tab'); this.syncBuildModeUI(); } }, '🔭 调整视角'));
+      } }, '机关齐射'),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => { this.statsOpen = false; this.camBar.classList.toggle('hide'); audio.sfx('tab'); this.syncBuildModeUI(); } }, '调整视角'));
     this.blueprintWrap = h('div', { class: 'park-blueprint-drawer hide', 'data-build': 'blueprint-drawer' });
     this.blueprintBtn = h('button', {
       type: 'button',
@@ -147,7 +159,7 @@ export class SceneryEditor {
       'data-build': 'toggle-blueprint',
       'aria-pressed': 'false',
       onclick: () => this.toggleBlueprintDrawer(),
-    }, '📐 蓝图');
+    }, parkToolLabel('📐', '蓝图'));
     this.drawerEl = h('div', { class: 'park-scenery-bar decorbar-park card bento-row-card' },
       h('div', { class: 'decor-filterbar park-filterbar bento-stat-bar' }, this.catEl, this.themeEl, this.blueprintBtn),
       this.blueprintWrap,
@@ -158,7 +170,7 @@ export class SceneryEditor {
           h('div', { class: 'park-scenery-titlebox' }, h('h3', {}, '🏡 建造'), h('span', { class: 'park-coins' }, '噗灵 ', this.coinsEl)),
           h('div', { class: 'park-build-tabs hscroll', role: 'tablist', 'aria-label': '建造工具分类' }, ...this.tabBtns),
           h('div', { class: 'park-row park-top-acts' }, this.statsBtn, this.collapseBtn,
-            h('button', { class: 'btn sm bento-tile', 'data-build': 'done', onclick: () => this.close() }, '✓ 完成'))),
+            h('button', { class: 'btn sm bento-tile', 'data-build': 'done', onclick: () => this.close() }, '完成'))),
         this.rideSubBar, this.pathSubBar, this.trackSubBar),
       this.infoEl, this.camBar, this.selEl, this.drawerEl);
     this.view.hudEl.append(this.el);
@@ -185,9 +197,9 @@ export class SceneryEditor {
     this.drawerEl?.classList.toggle('hide', hideTools || this.buildTab !== 'scenery');
     this.infoEl?.classList.toggle('hide', !this.statsOpen || hasInsp);
     this.statsBtn?.classList.toggle('on', this.statsOpen && !hasInsp);
-    if (this.collapseBtn) { // 与装修底栏把手同款：箭头翻转 + 文字切换
+    if (this.collapseBtn) {
       this.collapseBtn.setAttribute('aria-expanded', String(!this.uiCollapsed));
-      this.collapseBtn.querySelector('.lbl').textContent = this.uiCollapsed ? '展开工具' : '收起工具';
+      this.collapseBtn.querySelector('.park-tool-name').textContent = this.uiCollapsed ? '展开' : '收起';
     }
     this.blueprintWrap?.classList.toggle('hide', !this.bpOpen);
     this.cards?.classList.toggle('hide', this.bpOpen);
@@ -220,7 +232,7 @@ export class SceneryEditor {
     if (!this.gridHudEl) return;
     let fp = { w: 1, d: 1 }, facingTxt = '↓ 朝南', gx = this.cursorGrid.x, gz = this.cursorGrid.z;
     if (this.pathTool) {
-      facingTxt = this.pathTool === 'erase' ? '🧹 拆除' : `${pathDirOf(this.pathDir).arrow} ${pathDirOf(this.pathDir).label}`;
+      facingTxt = this.pathTool === 'erase' ? '🧹 拆除' : pathDirOf(this.pathDir).label;
       if (this.hoverGrid) { gx = this.hoverGrid.x; gz = this.hoverGrid.z; }
     } else if (this.rideMoveMode) {
       fp = getFootprint(this.ride, rideSpot(S.park, this.ride)?.ry || 0); facingTxt = fp.facing.label;
@@ -243,7 +255,7 @@ export class SceneryEditor {
       this.select(-1); this.syncCards();
     }
     this.moveRideBtn.classList.toggle('on', this.rideMoveMode);
-    this.moveRideBtn.textContent = this.rideMoveMode ? '📍 点地面落位…' : '📍 迁移设施';
+    this.moveRideBtn.textContent = this.rideMoveMode ? '点地面落位…' : '迁移设施';
     this.setGhost(null); this.syncBuildModeUI?.(); this.updateGridHud();
   }
   doRotateRide(step = 1) {
@@ -279,11 +291,11 @@ export class SceneryEditor {
   }
   cyclePathDir(step = 1, quiet = false) {
     this.pathDir = normalizePathDir(this.pathDir + step);
-    const d = pathDirOf(this.pathDir);
-    if (this.pathDirBtn) this.pathDirBtn.textContent = `🧭 ${d.arrow} ${d.label}`;
+    const direction = pathDirOf(this.pathDir);
+    if (this.pathDirBtn) this.pathDirBtn.replaceChildren(pathDirectionLabel(direction));
     if (this.ghost && this.pathTool) this.ghost.rotation.y = -this.pathDir * (Math.PI / 4);
     this.updateGridHud();
-    if (!quiet) { audio.sfx('tap'); ui.toast(`地砖引导箭头方向：${d.arrow} ${d.label}`, { dedupeKey: 'park-path-dir' }); }
+    if (!quiet) { audio.sfx('tap'); ui.toast(`地砖引导箭头方向：${direction.label}`, { dedupeKey: 'park-path-dir' }); }
   }
   setTheme(id) {
     this.theme = id; this.themeEl.value = id;
@@ -295,9 +307,11 @@ export class SceneryEditor {
     this.cards.replaceChildren(...SCENERY.filter((s) => s.theme === id).map((s) => {
       const fp = getFootprint(s.id, 0);
       const shopTag = s.shop ? (s.shop.price > 0 ? ` · 营收 +${s.shop.price}` : ' · 便民') : ` · 美化 ${s.V}`;
-      return h('button', { class: 'park-scenery-card slot bento-tile', 'data-scenery': s.id, 'data-grid-size': `${fp.w}x${fp.d}`, title: `${s.name} · 占地 ${fp.w}×${fp.d}格 · ${s.cost} 噗灵${shopTag}`, onclick: () => { this.setPathTool(''); this.setRideMove(false); this.choose(s.id); } },
+      const title = `${s.name} · 占地 ${fp.w}×${fp.d}格 · ${s.cost} 噗灵${shopTag}`;
+      const label = SCENERY_TAGS[s.id] || s.name;
+      return h('button', { class: 'park-scenery-card bento-tile', 'data-scenery': s.id, 'data-grid-size': `${fp.w}x${fp.d}`, title, 'aria-label': `${label}，${title}`, onclick: () => { this.setPathTool(''); this.setRideMove(false); this.choose(s.id); } },
         h('span', { class: 'park-card-thumb' }, h('img', { src: sceneryIcon(s.id), alt: '' }), h('span', { class: 'park-card-grid-badge' }, `${fp.w}×${fp.d}`)),
-        h('b', {}, s.name),
+        h('b', { class: 'park-tool-name' }, label),
         h('small', { class: 'price' }, `${s.cost}噗灵`));
     }));
     this.syncCards();
@@ -326,7 +340,7 @@ export class SceneryEditor {
     this.infoEl.replaceChildren(
       h('div', { class: 'park-insp-head' },
         h('b', {}, `📊 园区与当前设施指标（${rideOf(this.ride)?.name || ''}）`),
-        h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭指标', onclick: () => { this.statsOpen = false; this.syncBuildModeUI(); } }, '✕')),
+        h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭指标', onclick: () => { this.statsOpen = false; this.syncBuildModeUI(); } }, parkToolLabel('×', '关闭'))),
       h('p', { class: 'park-tip' }, `美化 ${p.score}（排队区 ${r.queueScenery}%）` + (t ? ` · ${t.name}共鸣 +${Math.round(p.bonus * 100)}%` : ' · 同主题凑3种共鸣') + ` · 声望 ${r.prestigePoints}` + (connected ? ' · 🛤️步道已通' : ' · 🛤️可接步道')),
       this.gridHudEl,
       ratingBars(r));
@@ -462,16 +476,16 @@ export class SceneryEditor {
     }
     const moveBtn = h('button', { class: 'btn alt sm bento-tile' + (this.sceneryMoveMode ? ' on' : ''), 'data-build': 'move-scenery', onclick: () => {
       this.sceneryMoveMode = !this.sceneryMoveMode; this.setGhost(null); this.select(i);
-    } }, this.sceneryMoveMode ? '📍 点地落位' : '✋ 移动');
+    } }, this.sceneryMoveMode ? '点地落位' : '移动');
     const rotBtn = h('button', { class: 'btn alt sm bento-tile', 'data-build': 'rotate', onclick: () => {
       rotateScenery(S, i); this.commitEdit('equip'); this.select(i);
-    } }, '🔄 转向(R)');
+    } }, '转向(R)');
     const removeBtn = h('button', { class: 'btn alt sm bento-tile', 'data-build': 'remove', onclick: () => {
       const removedEntry = S.park.scenery?.[i] || null;
       const res = removeSceneryWithSync(this.view, i, removedEntry);
       if (res.ok) { save(); audio.sfx('remove'); ui.toast(`收回「${def.name}」，退还 ${res.refund} 噗灵`, { dedupeKey: 'park-scenery' }); }
       this.select(-1); this.view.rebuildScenery(); this.refresh();
-    } }, `📦 收回(${def.cost})`);
+    } }, `收回(${def.cost})`);
     const shopInspector = def?.shop ? visitorCard.facility({ kind: 'scenery', index: i, onClose: () => this.select(-1), extraActions: [moveBtn, rotBtn, removeBtn] }, this.view, () => {
       this.refresh(); this.select(i);
     }) : null;
@@ -501,7 +515,7 @@ export class SceneryEditor {
         h('div', { class: 'park-insp-head bento-stat-bar' },
           h('span', { class: 'who' }, h('img', { src: sceneryIcon(id), alt: '' }), h('b', {}, def.name)),
           h('small', { class: 'park-sel-grid-meta' }, `[${fmtGridNum(sx)}, ${fmtGridNum(sz)}] · ${fp.w}×${fp.d}格 · 朝${fp.facing.short}`),
-          h('button', { type: 'button', class: 'dfx park-insp-close bento-tile', 'aria-label': '取消选中', onclick: () => this.select(-1) }, '✕')),
+          h('button', { type: 'button', class: 'dfx park-insp-close bento-tile', 'aria-label': '取消选中', onclick: () => this.select(-1) }, parkToolLabel('×', '取消'))),
         isTrigger(id) ? this.bindControls(i, bound) : null,
         radTip,
         shellHost,

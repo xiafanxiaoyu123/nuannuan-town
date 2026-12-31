@@ -1,10 +1,12 @@
 {
   "name": "nikki-block-town-local",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "private": true,
   "description": "暖暖的方块小镇 · 桌面版（Electron）",
   "main": "main.js",
-  "scripts": { "start": "electron ." },
+  "scripts": {
+    "start": "electron ."
+  },
   "devDependencies": {
     "@electron/packager": "^20.3.0",
     "electron": "^44.5.1"

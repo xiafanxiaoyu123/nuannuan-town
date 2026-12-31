@@ -114,7 +114,8 @@
   transition: transform 0.15s var(--ease-pop, ease-out), box-shadow 0.15s, background 0.15s;
 }
 :is(.ghud, .dye-hud, .park-hud) .gquit .gquit-ic { font-style: normal; font-weight: 900; font-size: 1.05rem; letter-spacing: -0.05em; line-height: 1; color: var(--n-heading-ink, #912d58); }
-:is(.ghud, .dye-hud, .park-hud) .gquit .gquit-lbl { position: absolute; top: calc(100% + 2px); left: 50%; transform: translateX(-50%); font-size: 12px; font-weight: 700; white-space: nowrap; color: var(--ink2); text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; }
+:is(.ghud, .dye-hud, .park-hud) .gquit .gquit-lbl { font-size: 12px; font-weight: 700; white-space: nowrap; pointer-events: none; }
+.ghud .game-key-caption { position: relative; pointer-events: none; }
 .ghud .gmomo-skill {
   background: linear-gradient(180deg, rgba(255, 253, 249, 0.98) 0%, rgba(252, 238, 242, 0.96) 100%);
   backdrop-filter: none;
@@ -353,18 +354,8 @@
 .mcell.spring {
   box-shadow: inset 0 0 0 1.5px rgba(127, 196, 245, 0.7);
 }
-.fpk-head .fpk-streak {
-  padding: 0.12rem 0.45rem;
-  border-radius: 99rem;
-  font-size: 0.72rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-  color: var(--n-butter-ink, #9c3b4e);
-  background: linear-gradient(135deg, #fff5cc, #ffd89b);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75), inset 0 0 0 1px #f0b44c;
-}
-
 /* 新手局内「下一步」提示：顶栏下方居中一条，告诉玩家现在点哪里；被点名的按钮/气泡呼吸发光（不只靠颜色：同时有文字） */
+#ui .fpk-hud [data-fpk-act] { touch-action: none; }
 .ghud .gcoach {
   position: absolute; left: 50%; top: calc(max(0.6rem, env(safe-area-inset-top, 0px)) + 4.6rem); transform: translateX(-50%);
   max-width: min(34rem, calc(100vw - 2rem)); padding: 0.42rem 0.95rem; border-radius: 999px; border: 2px solid #fffdf9;

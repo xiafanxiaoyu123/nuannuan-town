@@ -143,9 +143,7 @@
 
 @media (max-height: 460px) and (min-aspect-ratio: 1/1) {
   .ghud.tailor .tailor-fever-badge { padding: 2px 8px; }
-  .ghud.tailor .gprog > div { width: 4rem; }
   .ghud.tailor .lanekey { min-height: 56px; gap: .2rem; padding: .25rem .15rem; }
-  .ghud.tailor:not(.tailor-touch) .lanekey .lane-name { display: none; }
   .tailor-board-title,
   .ghud.tailor .tailor-board-title { font-size: 12px; top: calc(var(--tailor-key-top, calc(100% - 76px)) - 47px); bottom: auto; gap: .24rem; padding: 0 .35rem; }
   .ghud.tailor .tailor-relay-badge,

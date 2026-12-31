@@ -130,12 +130,12 @@
 
 /* 出钓准备：钓位和改装用场景图选 */
 :root[data-ui="next"] #ui#ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) {
-  display: grid; grid-template-columns: 7.6rem minmax(0, 1fr); grid-template-rows: 1fr auto auto 1fr; column-gap: .75rem; row-gap: .15rem; padding: 6px; text-align: left; overflow: hidden;
+  display: grid; grid-template-columns: 7.6rem minmax(0, 1fr); grid-template-rows: auto auto; column-gap: .75rem; row-gap: 1px; padding: 6px; text-align: left; overflow: hidden;
   border: 2.5px solid #fffefa; border-radius: 1rem; background: #fffefa; color: var(--n-ink); box-shadow: 0 3px 0 #b9dcf1, 0 0 0 1.5px #cfe8f6;
 }
-:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > .panel-art { grid-row: 1 / -1; aspect-ratio: 16/9; }
-:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > b { grid-area: 2 / 2; font: 400 max(15px, 1.05rem)/1.2 var(--n-display); }
-:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > span { grid-area: 3 / 2; padding-right: 1.3rem; }
+:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > .panel-art { grid-area: 1 / 1; width: 100%; align-self: end; aspect-ratio: 16/9; }
+:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > b { grid-area: 2 / 1; text-align: center; align-self: start; font: 400 max(14px, 1.05rem)/1.1 var(--n-display); }
+:root[data-ui="next"] #ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) > span { text-wrap: balance; grid-area: 1 / 2 / -1; align-self: center; padding-right: 1.3rem; }
 :root[data-ui="next"] #ui#ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool).on { background: #fff0f5; box-shadow: 0 3px 0 #cf5f88, 0 0 0 3px #f0739f; }
 
 /* 咖啡屋备货：两种时段用图选 */
@@ -150,7 +150,7 @@
   :root[data-ui="next"] #ui .tailor-songpanel .tailor-songlist { grid-template-columns: none; grid-auto-columns: 25.5%; padding: 3px 3px 5px; }
   :root[data-ui="next"] #ui#ui .ghud.tailor .tailor-songcard > .panel-art { height: 44px; }
   :root[data-ui="next"] #ui#ui .fish-prep { padding-top: 1.35rem; }
-  :root[data-ui="next"] #ui#ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) { grid-template-columns: 5rem minmax(0, 1fr); padding: 4px; }
+  :root[data-ui="next"] #ui#ui .fish-prep :is(.fish-prep-spot, .fish-prep-tool) { grid-template-columns: 5rem minmax(0, 1fr); padding: 2px 4px; }
   :root[data-ui="next"] #ui#ui .cafe-style-choice { grid-template-columns: 5rem minmax(0, 1fr); padding: 4px; }
 }
 :root[data-ui="next"] #ui .cafe-preparation :is(.cafe-prep-header p, .cafe-style-choice span, .cafe-prep-label small, .cafe-recipe-choice :is(span, small, strong), .cafe-prep-note) { font-size: max(11.5px, .78rem); }

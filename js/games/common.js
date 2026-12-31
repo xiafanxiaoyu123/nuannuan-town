@@ -42,6 +42,7 @@ function closingWords(game, stars, receipt) {
   return stageBrief(game.id, game.stage || 1).learn;
 }
 
+const MOMO_ACTIONS = { cafe: '补货', bakery: '控温', flower: '绽放', fish: '绞盘', tailor: '快缝', bistro: '帮厨' };
 const MOMO_HINTS = {
   cafe: '补满备货与黄金咖啡、收取柜台噗灵、恢复客人耐心',
   bakery: '把现有未烤焦面包调至完美火候，并恢复客人耐心',
@@ -415,7 +416,8 @@ export class MiniGame {
         if (e?.detail && performance.now() - (this._momoTouchAt ?? -Infinity) < 700) return;
         this.triggerMomoSkill();
       },
-    }, this.momoSkillFill, h('b', {}, '🐾'), this.momoSkillText);
+    }, this.momoSkillFill, h('b', {}, '🐾'),
+    h('small', { class: 'game-key-caption', 'aria-hidden': 'true' }, MOMO_ACTIONS[this.id] || '应援'), this.momoSkillText);
     this.on(this.momoSkillBtn, 'pointerdown', (e) => {
       if (e.pointerType !== 'touch') this._momoTouchAt = -Infinity;
     });

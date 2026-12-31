@@ -1,4 +1,4 @@
-// 奇妙料理屋 · 无尽模式的无标签台面：从左到右是做菜的顺序，物件本身就是按钮，火候、耐心、缺料只用颜色、图案和动作表示。
+// 奇妙料理屋 · 无尽模式的餐台从左向右备菜，操作名贴在对应实物下。
 // 布局从后到前：客人 → 出餐架（铃铛、糖罐、盘子、外卖车）→ 两口锅 → 前台（五盘食材、两块案板、酱壶、回收桶、水槽）。
 // 规则仍在 bistro.js；镜头和指针复用 touch-stations.js。显式接收 bistro 实例，不反向 import ./bistro.js。
 import { THREE, cbox, box, cyl, sph, torus, group, glow, mat, disposeSceneResources } from '../core/kit.js';
@@ -13,7 +13,7 @@ import { Character, Momo, outfitToLook, randomNpcLook } from '../models/characte
 import { openCyl, stackMesh } from '../models/kitchen-rush-items.js';
 import { roomLights } from './common.js';
 import { buildShopStage } from './shop-stage.js';
-import { ingredientModel } from './bistro-decor.js';
+import { dishModel, ingredientModel, plate } from './bistro-decor.js';
 import { BISTRO_AUTO_COST, BISTRO_REROLL_COST } from './bistro-rogue.js';
 import { mountWorldLayer, addWorldTag, layoutWorldTags, fitStationCamera, pickAt, attachTouchPointer, objectScreenPoint } from './touch-stations.js';
 
@@ -25,33 +25,7 @@ const HIT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }
 const hitBox = (w, hgt, d, y = hgt / 2, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hgt, d), HIT); m.position.set(0, y, z); return m; };
 const empty = (g) => { while (g.children.length) g.remove(g.children[0]); };
 
-// —— 菜品模型：没有菜名，所以每道菜必须一眼认得出 ——
-const plate = (rim = '#f1dfcc') => [cyl(0.4, 0.3, 0.05, '#ffffff', 0, 0, 0, { seg: 22, cast: false }), torus(0.36, 0.022, rim, 0, 0.05, 0, { rx: Math.PI / 2, cast: false })];
-const bowl = (liquid) => [
-  cyl(0.38, 0.29, 0.05, '#ffffff', 0, 0, 0, { seg: 20, cast: false }), cyl(0.33, 0.2, 0.22, '#fffaf2', 0, 0.04, 0, { seg: 20 }), torus(0.32, 0.03, '#ffc2d4', 0, 0.26, 0, { rx: Math.PI / 2, cast: false }),
-  cyl(0.29, 0.29, 0.03, mat(liquid, { rough: 0.25 }), 0, 0.245, 0, { seg: 20, cast: false })];
-const steak = (x, z, s = 1) => group(x, 0.06, z,
-  cbox(0.36 * s, 0.13, 0.27 * s, '#9c4a34', 0, 0.06, 0, { r: 0.06, ry: 0.3 }), cbox(0.3 * s, 0.02, 0.21 * s, '#c26a4c', 0, 0.13, 0, { r: 0.01, ry: 0.3, cast: false }),
-  ...[-0.07, 0.03].map((d) => cbox(0.24 * s, 0.022, 0.028, '#6b2c20', d * 0.4, 0.14, d, { r: 0.008, ry: 0.75, cast: false })));
-const prawn = (x, y, z, ry = 0) => group(x, y, z, torus(0.1, 0.05, '#ff8f55', 0, 0, 0, { rx: Math.PI / 2, cast: false }), cbox(0.08, 0.03, 0.09, '#ff6a3d', -0.1, 0, 0.07, { r: 0.01, ry, cast: false }), sph(0.045, '#ffe0c4', 0.1, 0, 0, { cast: false }));
-const leaf = (x, z, s = 1) => sph(0.1 * s, s > 0.9 ? '#63c98a' : '#8fdcae', x, 0.1, z, { seg: 10, cast: false });
-const slice = (x, z, ry = 0) => group(x, 0.09, z, cyl(0.1, 0.1, 0.035, '#f0544f', 0, 0, 0, { seg: 14, cast: false }), cyl(0.07, 0.07, 0.04, '#ff8b7a', 0, 0, 0, { seg: 12, cast: false }));
-const DISH = {
-  tomato_soup: () => [...bowl('#ef5148'), group(0, 0.18, 0, leaf(-0.04, 0, 0.75), leaf(0.08, 0.05, 0.95)), sph(0.03, '#fff3e4', -0.14, 0.27, 0.09, { cast: false }), sph(0.025, '#fff3e4', 0.15, 0.27, -0.08, { cast: false })],
-  steak_plate: () => [...plate(), steak(-0.06, 0.03, 1.1), leaf(0.2, -0.12), leaf(0.25, 0.02, 0.8), leaf(0.1, -0.2, 0.8)],
-  shrimp_bisque: () => [...plate('#ffd98a'), sph(0.24, '#ffd36b', 0, 0.06, 0.02, { seg: 14 }), prawn(-0.1, 0.26, 0.06), prawn(0.12, 0.24, -0.04, 0.6), slice(0.22, 0.17), slice(-0.24, 0.16)],
-  surf_turf: () => [...plate('#e8c25a'), steak(-0.14, 0, 1), prawn(0.17, 0.14, 0.1), prawn(0.18, 0.14, -0.12, 0.6)],
-  garden_platter: () => [cyl(0.4, 0.3, 0.05, '#e6f6ff', 0, 0, 0, { seg: 22, cast: false }), torus(0.36, 0.028, '#7cc6f2', 0, 0.05, 0, { rx: Math.PI / 2, cast: false }), leaf(-0.14, -0.1), leaf(0.02, -0.17, 0.8), leaf(-0.2, 0.06, 0.8), leaf(0.16, -0.1),
-    ...[[0.1, 0.1], [-0.07, 0.13]].map(([x, z]) => cbox(0.17, 0.14, 0.13, '#ffd24a', x, 0.13, z, { r: 0.02, ry: x * 4 })), cbox(0.08, 0.08, 0.08, mat('#cfeeff', { opacity: 0.8, transparent: true }), 0.27, 0.1, 0.05, { r: 0.015, ry: 0.4, cast: false })],
-  sauce_roast: () => [...plate('#c98a5a'), steak(0, -0.04, 1.25), slice(-0.2, 0.17), slice(0.02, 0.22), slice(0.23, 0.13)],
-  truffle_soup: () => [...bowl('#a98566'), ...[[-0.06, 0.02], [0.1, -0.06]].map(([x, z]) => group(x, 0.26, z, cyl(0.035, 0.04, 0.08, '#fff3e0', 0, 0, 0, { seg: 8, cast: false }), sph(0.075, '#7a5138', 0, 0.09, 0, { cast: false })))],
-};
-export function dishModel(recipe, sauced = false) {
-  const id = String(recipe?.id || '').replace(/^dish_/, '');
-  const parts = DISH[id] ? DISH[id]() : [...bowl(recipe?.color || '#ff9a62'), ...(recipe?.ings || []).slice(0, 2).map((ing, i) => { const m = ingredientModel(ing); m.scale.setScalar(0.5); m.position.set(i ? 0.11 : -0.11, 0.22, 0.02); return m; })];
-  if (sauced && recipe?.craft === 'sauce') parts.push(cbox(0.36, 0.04, 0.28, mat('#5b2412', { rough: 0.15 }), 0, 0.23, -0.04, { r: 0.02, ry: 0.3, cast: false }), cyl(0.05, 0.06, 0.03, mat('#5b2412', { rough: 0.15 }), 0.2, 0.09, 0.03, { seg: 10, cast: false }));
-  return group(0, 0, 0, ...parts);
-}
+const caption = (text) => h('small', { class: 'bc-caption', 'aria-hidden': 'true' }, text);
 const img = (src) => h('img', { src, alt: '', draggable: 'false' });
 const dishImg = (r) => img(icon('bistro:dish:' + r.id, () => dishModel(r), { yaw: 0.35, pitch: 0.72 }));
 const ingImg = (id) => img(icon('bistro:ing:' + id, () => ingredientModel(id), { yaw: 0.45, pitch: 0.5 }));
@@ -177,22 +151,32 @@ export function buildBistroCounter(bistro) {
 }
 
 // —— 界面层：客人气泡、锅圈、急单圈、开店前选卡 ——
+function labelCounterStations(bistro) {
+  const dishes = bistro.ings.map((ing, i) => [TRAY_X[i], ing.short]);
+  const stations = [...dishes, ...BOARD_X.map(x => [x, '切菜']), [SAUCE_X, '淋酱'], [BIN_X, '丢弃'], [SINK_X, '洗碗']];
+  for (const [x, action] of stations) {
+    const label = h('small', { class: 'bc-station-name' }, action);
+    addWorldTag(bistro, label, [x * bistro.sx, TOP, BENCH_Z + .67], 'below');
+  }
+}
+
 export function mountBistroCounter(bistro) {
   bistro.hudEl.classList.add('bistro-counter');
   mountWorldLayer(bistro);
   bistro.hudEl.append(bistro.worldEl);
+  labelCounterStations(bistro);
   bistro.potRings = POT_X.map((x) => { const el = h('div', { class: 'bc-ring', 'aria-hidden': 'true' }, h('i', { class: 'arc' }), h('span', { class: 'chips' })); addWorldTag(bistro, el, [x * bistro.sx, 1.6, STOVE_Z], 'mid'); return el; });
   bistro.rushEl2 = h('button', { type: 'button', class: 'bc-rush', 'aria-label': '闪送急单', onclick: () => tapBistroCounter(bistro, { kind: 'scooter' }) });
   addWorldTag(bistro, bistro.rushEl2, [3.95 * bistro.sx, SHELF_Y + 1.02, SERVE_Z], 'above');
   const orderFloor = el => (bistro.topBar || 52) + 4 + el.offsetHeight;
   bistro.guestEls = [0, 1, 2].map((i) => {
-    const pic = h('div', { class: 'pics' }), ings = h('div', { class: 'ings' }), bar = h('i');
-    const el = h('button', { type: 'button', class: 'bc-order', 'data-bistro-guest': i, onclick: () => tapBistroCounter(bistro, { kind: 'customer', index: i }) }, pic, ings, h('span', { class: 'cue' }), h('div', { class: 'bar' }, bar));
+    const pic = h('div', { class: 'pics' }), ings = h('div', { class: 'ings' });
+    const el = h('button', { type: 'button', class: 'bc-order', 'data-bistro-guest': i, onclick: () => tapBistroCounter(bistro, { kind: 'customer', index: i }) }, pic, ings, h('span', { class: 'cue' }), caption('上菜'));
     addWorldTag(bistro, el, [(i - 1) * 2.75 * bistro.sx, 3.5, QUEUE_Z], 'above', orderFloor);
-    return { el, pic, ings, bar, cue: el.querySelector('.cue'), sig: '' };
+    return { el, pic, ings, action: el.querySelector('.bc-caption'), cue: el.querySelector('.cue'), sig: '' };
   });
   bistro.prepEl = h('div', { class: 'card bc-prep', role: 'dialog', 'aria-label': '开店准备' });
-  bistro.cardBtn = h('button', { type: 'button', class: 'bc-cards', 'aria-label': '蓝图卡和设备', onclick: () => openPrep(bistro) }, svg('ticket'));
+  bistro.cardBtn = h('button', { type: 'button', class: 'bc-cards', 'aria-label': '蓝图卡和设备', onclick: () => openPrep(bistro) }, svg('ticket'), caption('店务'));
   bistro.hudEl.append(bistro.cardBtn, bistro.prepEl);
   bistro.statEl = h('span', { class: 'bc-stat' });
   bistro.hudEl.querySelector('.gtop')?.append(bistro.statEl);
@@ -275,7 +259,7 @@ export function syncPrep(bistro) {
   const device = (kind) => {
     const has = kind === 'chop' ? bistro.upgrades.autoChop : bistro.upgrades.turboSink, off = !!bistro.autoChoice || budget < BISTRO_AUTO_COST;
     return btn('dev-' + kind, 'dev' + (has ? ' on' : off ? ' off' : ''), DEVICE[kind][0] + (has ? '，已装' : `，${BISTRO_AUTO_COST} 本局预算`), () => bistro.chooseAuto(kind), { 'data-bistro-auto': kind, 'aria-pressed': String(!!has), ...(off || has ? { disabled: true } : {}) },
-      img(icon('bistro:dev:' + kind, DEVICE[kind][1], { yaw: 0.4, pitch: 0.45 })), h('em', {}, has ? svg('check') : [svg('coin'), BISTRO_AUTO_COST]));
+      img(icon('bistro:dev:' + kind, DEVICE[kind][1], { yaw: 0.4, pitch: 0.45 })), h('em', {}, has ? svg('check') : [svg('coin'), BISTRO_AUTO_COST]), caption(kind === 'chop' ? '切菜机' : '洗碗机'));
   };
   const card = (x, i) => {
     const locked = bistro.lockedCard?.id === x.id;
@@ -287,15 +271,15 @@ export function syncPrep(bistro) {
       btn('lock-' + x.id, 'lock', label, () => bistro.lockDraftCard(locked ? null : x.id),
         { 'data-bistro-lock': x.id, 'aria-pressed': String(locked) }, svg(locked ? 'check' : 'lock'), locked ? '已锁定' : '锁定'));
   };
-  const perks = Object.keys(PERK_LOOK).map((id) => btn('perk-' + id, 'bc-chip' + (perk === id ? ' on' : perk ? ' off' : ''), PERK_LOOK[id][1] + PERK_LOOK[id][2] + '，三选一', () => bistro.activateFranchisePerk(id), { 'data-bistro-perk': id, 'aria-pressed': String(perk === id), ...(perk ? { disabled: true } : {}) }, svg(PERK_LOOK[id][0]), PERK_LOOK[id][2]));
-  const day = btn('days', 'bc-chip trial' + (c ? ' on' : ''), c?.finished ? `三天挑战完成，奖金 ${c.bonus}` : c ? `三天挑战第 ${c.day} 天，点一下结束今天` : '三天挑战：每天重选设备，只留上一台，每天另发奖金', () => bistro.toggleChallenge(), { 'data-bistro-challenge': c ? String(c.day) : '0', 'aria-pressed': String(!!c), ...(c?.finished ? { disabled: true } : {}) }, svg('calendar'), dayPips(c));
+  const perks = Object.keys(PERK_LOOK).map((id) => btn('perk-' + id, 'bc-chip' + (perk === id ? ' on' : perk ? ' off' : ''), PERK_LOOK[id][1] + PERK_LOOK[id][2] + '，三选一', () => bistro.activateFranchisePerk(id), { 'data-bistro-perk': id, 'aria-pressed': String(perk === id), ...(perk ? { disabled: true } : {}) }, svg(PERK_LOOK[id][0]), PERK_LOOK[id][2], caption(id === 'vip_red_carpet' ? '耐心' : PERK_LOOK[id][1])));
+  const day = btn('days', 'bc-chip trial' + (c ? ' on' : ''), c?.finished ? `三天挑战完成，奖金 ${c.bonus}` : c ? `三天挑战第 ${c.day} 天，点一下结束今天` : '三天挑战：每天重选设备，只留上一台，每天另发奖金', () => bistro.toggleChallenge(), { 'data-bistro-challenge': c ? String(c.day) : '0', 'aria-pressed': String(!!c), ...(c?.finished ? { disabled: true } : {}) }, svg('calendar'), dayPips(c), caption(c?.finished ? '完成' : c ? '收工' : '挑战'));
   el.replaceChildren(
     h('div', { class: 'devs' }, device('chop'), device('wash')),
     h('div', { class: 'picks' }, ...draft.map(card)),
-    h('button', { type: 'button', class: 'start', 'data-key': 'start', 'data-bistro-start': '', 'aria-label': '开店', onclick: () => closePrep(bistro) }, svg('play')),
+    h('button', { type: 'button', class: 'start', 'data-key': 'start', 'data-bistro-start': '', 'aria-label': '开店', onclick: () => closePrep(bistro) }, svg('play'), caption('开店')),
     h('div', { class: 'extras' },
       h('span', { class: 'purse', 'aria-label': `本局预算 ${budget}`, 'data-bistro-budget': String(budget) }, svg('coin'), budget),
-      draft.length > 0 && btn('reroll', 'bc-chip reroll', `重抽蓝图卡，${BISTRO_REROLL_COST} 本局预算`, () => bistro.rerollDraft(), { 'data-bistro-reroll': '1', ...(budget < BISTRO_REROLL_COST ? { disabled: true } : {}) }, svg('reroll'), `−${BISTRO_REROLL_COST}`),
+      draft.length > 0 && btn('reroll', 'bc-chip reroll', `重抽蓝图卡，${BISTRO_REROLL_COST} 本局预算`, () => bistro.rerollDraft(), { 'data-bistro-reroll': '1', ...(budget < BISTRO_REROLL_COST ? { disabled: true } : {}) }, svg('reroll'), `−${BISTRO_REROLL_COST}`, caption('重抽')),
       ...perks, day,
       own.length > 0 && h('span', { class: 'own', 'aria-label': '已选：' + own.map((x) => x.name).join('、') }, ...own.slice(-5).map((x) => h('i', {}, firstIcon(x.icon))))));
   if (opened) el.querySelector('.start')?.focus?.({ preventScroll: true });
@@ -426,7 +410,10 @@ function syncOrders(bistro) {
       v.el.setAttribute('aria-label', `${need.name}：${need.ings.map((id) => bistro.ings.find((x) => x.id === id)?.name).join('、')}${need.craft === 'sauce' ? '，要淋酱' : need.craft === 'cold' ? '，不用下锅' : ''}`);
     }
     const k = clamp(o.patience / o.max), prio = bistro.prioritySlot === i, cue = ready ? 'ok' : prio ? 'star' : o.guestTitle ? 'vip' : '';
-    v.bar.style.transform = `scaleX(${k.toFixed(3)})`;
+    const needsSauce = need.craft === 'sauce' && bistro.platedDishes.some((d) => d.recipe.id === need.id && !d.sauce);
+    const action = ready ? '上菜' : needsSauce ? '淋酱' : prio ? '取消' : '优先';
+    if (v.action.textContent !== action) v.action.textContent = action;
+    v.pic.style.setProperty('--patience', `${Math.round(k * 360)}deg`);
     v.el.classList.toggle('ready', ready); v.el.classList.toggle('prio', prio); v.el.dataset.mood = k > 0.58 ? 'good' : k > 0.3 ? 'mid' : 'low';
     if (v.cue.dataset.cue !== cue) { v.cue.dataset.cue = cue; v.cue.replaceChildren(...(cue ? [svg(cue === 'ok' ? 'check' : cue === 'vip' ? 'crown' : 'star')] : [])); }
   });
@@ -485,7 +472,7 @@ export function updateBistroCounter(bistro, dt = 0) {
   for (const o of bistro.shaking || []) { o.userData.shake -= dt; o.rotation.y = o.userData.shake > 0 ? Math.sin(o.userData.shake * 45) * 0.12 : 0; if (o.userData.shake <= 0) bistro.shaking.delete(o); }
   // 急单圈
   const r = bistro.deliveryRecipe, el = bistro.rushEl2; el.classList.toggle('hide', !r);
-  if (r) { if (el.dataset.id !== r.id) { el.dataset.id = r.id; el.replaceChildren(dishImg(r)); } const k = bistro.deliveryOrder.left / (bistro.deliveryOrder.timeLimit || 18); el.style.setProperty('--k', k.toFixed(3)); el.classList.toggle('low', k < 0.34); el.classList.toggle('ready', bistro.platedDishes.some((d) => d.recipe.id === r.id)); }
+  if (r) { if (el.dataset.id !== r.id) { el.dataset.id = r.id; el.replaceChildren(dishImg(r), caption('闪送')); } const k = bistro.deliveryOrder.left / (bistro.deliveryOrder.timeLimit || 18); el.style.setProperty('--k', k.toFixed(3)); el.classList.toggle('low', k < 0.34); el.classList.toggle('ready', bistro.platedDishes.some((d) => d.recipe.id === r.id)); }
   bistro.cardBtn.classList.toggle('new', !bistro.rogueliteCardObjs?.length || (!bistro.autoChoice && bistro.kitchenBudget >= BISTRO_AUTO_COST));
   // 头两单或停手 4 秒时，箭头指出下一步点哪里
   const rec = !bistro.prepPending && bistro.playing && ((bistro.served < 2 && bistro.idleT > 0.6) || bistro.idleT > 4) ? bistro.nextRecommendation()?.at : null;

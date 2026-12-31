@@ -1,0 +1,294 @@
+/* 面包房 · 早班选品直接放到试吃盘；客人的小托盘和炉门温度计跟随 3D 工位。 */
+:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-hd {
+  color: #793d2e; justify-content: center; background: none; box-shadow: none; border: 0;
+  font: 400 clamp(16px, 2.65vh, 21px)/1.3 var(--n-display);
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-title {
+  display: inline-flex; align-items: center; gap: .3rem; text-align: center;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep :is(.prep-ups, .prep-picks) {
+  background: none; border: 0; box-shadow: none; padding: 0 2px;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card {
+  --trim: #d58f6d;
+  position: relative; gap: 2px; padding: 3px; color: #744121; min-height: 96px;
+  background: none; border: 0; box-shadow: none; transition: transform 80ms ease;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card .bk-saucer {
+  display: grid; place-items: center; width: min(100%, clamp(92px, 22vh, 146px)); aspect-ratio: 1.82;
+  border: 3px solid #fff; border-radius: 50%; transform: translateY(3px);
+  background: radial-gradient(ellipse, #ffecbb 2%, #fff9e6 52%, var(--trim) 54% 56%, #fff 58%);
+  box-shadow: 0 3px var(--trim), 0 6px 4px #984f312e;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .bk-saucer img {
+  width: 48%; height: auto; transform: translateY(-12%) scale(1.23); filter: drop-shadow(0 5px 2px #632e1f40);
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card b {
+  margin-top: 7px; padding: 0 .68em; border-radius: 1em; font: 400 clamp(14px, 2vh, 18px)/1.36 var(--n-display);
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card small {
+  font: 700 12px/1.1 var(--n-body); margin-left: .4em;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card .prep-guests { color: #955033; line-height: 0; }
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card em.craft { color: #a44635; }
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card.on b { background: #267258; color: #fff; }
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-card.on::after {
+  content: '✓'; position: absolute; top: 2px; right: 4%; border-radius: 50%; background: #267258;
+  width: 24px; height: 24px; border: 2px solid white; color: white; font: 800 17px/24px sans-serif;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .prep-ups { gap: 9px; }
+:root[data-ui="next"] #ui .ghud .bake-prep .btn {
+  position: relative; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1px; line-height: 1.1; min-width: clamp(104px,13vw,142px);
+  border: 2px solid white; border-radius: 14px; min-height: 46px; padding: 0 max(13px, 1.4rem);
+  background: linear-gradient(#fffdf9, #ffdfaf); color: #723d2c; font-family: var(--n-body); font-weight: 700;
+  box-shadow: 0 2px #c68750, inset 0 0 0 1px #e9b76b; text-shadow: none;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep .btn.on {
+  box-shadow: 0 2px #326d50; background: #c6edcf; color: #185745;
+}
+:root[data-ui="next"] #ui .ghud .bake-prep button:enabled:active { transform: translateY(2px); }
+:root[data-ui="next"] #ui .ghud .bake-prep button:focus-visible { outline: 3px solid #227480; }
+
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble {
+  --tray: #c67c46;
+  gap: 1px 5px; padding: 4px 9px 5px; border-radius: 22px 22px 18px 18px; color: #682c1a;
+  background: linear-gradient(180deg,#fffefa,#ffedc4);
+  box-shadow: 0 2px 0 var(--tray), inset 0 0 0 2px #fff, inset 0 0 0 3px var(--tray), 0 4px 6px #84441c47;
+}
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .its {
+  padding: 0; gap: 0; border: 0; background: radial-gradient(ellipse 49% 13% at 50% 84%, #c8885060,transparent);
+}
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .bk-order-caption {
+  grid-column: 1/-1; text-align: center; white-space: nowrap;
+  font: 800 clamp(11px,1.82vh,15px)/1.1 var(--n-body); color: #713927;
+}
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble.ready .bk-order-caption { color: #185543; }
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .viptag {
+  padding: 0; border: 2px solid #fffdf9; border-radius: 50%; font-size: 14px;
+}
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .pt {
+  mask-image: radial-gradient(ellipse at center,black 55%, transparent 65%);
+  mask-size: 10% 100%; border-radius: 0; background: #cdab8f; height: 6px;
+}
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .pt i { background: #23785c; }
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble[data-low="1"] .pt i { background: #bc3a34; }
+:root[data-ui="next"] #ui .ghud .bakery-orders .bubble.ready:not(.shake) {
+  --tray: #23785c; animation-name: bakery-order-ready;
+}
+@keyframes bakery-order-ready {
+  from { outline: 2px solid transparent; }
+  to { outline: 2px solid var(--n-mint); outline-offset: 1px; }
+}
+:root[data-ui="next"] #ui .ghud .bake-preorder:not(:empty) {
+  background:
+    linear-gradient(#fffcf1 35%, transparent 40%),
+    repeating-linear-gradient(65deg, #e6ad69 0 4px, #fedfab 4px 9px);
+  border-radius: 17px 17px 26px 26px; box-shadow: 0 3px 0 #af6937, inset 0 0 0 2px #fff5d7;
+}
+:root[data-ui="next"] #ui .ghud .bake-preorder :is(.pre-btn,.pre-deliver) { font: 800 12px/1.05 var(--n-body); }
+:root[data-ui="next"] #ui .ghud .bake-preorder .pre-btn {
+  align-content: center; border-radius: 15px; color: white; background: #8a4546;
+}
+:root[data-ui="next"] #ui .ghud .bake-preorder .pre-btn.ok { background: #1a7351; }
+:root[data-ui="next"] #ui .ghud .bake-preorder .pre-deliver { background-color: #fff5d7; color: #713927; }
+:root[data-ui="next"] #ui .ghud .bake-preorder .pre-deliver.ready { background-color: #b4eabe; }
+:root[data-ui="next"] #ui .ghud .bake-preorder :is(.pre-btn, .pre-end) .i-svg { width: 22px; height: 22px; }
+:root[data-ui="next"] #ui .ghud .bake-preorder .pre-time { background: #fff4dc; }
+
+/* 点击仍发生在 3D 工具上，短动词紧跟工位，长说明沿用每件工具的读屏标签。 */
+.ghud .bk-caption {
+  display: block; position: absolute; z-index: 2; pointer-events: none;
+  color: #fffaf0; background: #67311fed; border-radius: 9px;
+  padding: 1px clamp(3px,.42vw,7px) 2px; font: 700 clamp(11px,1.95vh,15px)/1.13 var(--n-body);
+  box-shadow: 0 1px 1px #40180c36; white-space: nowrap;
+}
+.ghud .bk-caption[hidden], .bakery-controls:has([data-bake-prep="pick"]) .bk-caption { display: none; }
+.ghud .bk-caption.resting { background: #735f57; }
+.ghud .bk-caption:is([data-bake-tool="tasting"],[data-bake-tool="warmer"],[data-bake-tool="bread"]) {
+  background: #fff4ce; color: #6a2f19;
+}
+.ghud .bk-caption[data-bake-tool="partner"] { background: #623350; }
+.ghud .oven .ov-caption {
+  visibility: visible; top: 91%; left: 50%; transform: translateX(-50%);
+}
+.ghud .oven:not([data-st]) .ov-caption, .ghud .oven[data-st=""] .ov-caption { top: 60%; }
+.ghud .oven[data-st="good"] .ov-caption { background: #126344; }
+.ghud .oven:is([data-st="over"],[data-st="burnt"]) .ov-caption { background: #802339; }
+.icing-objects { position: absolute; inset: 0; }
+.icing-objects .bk-caption { top: 0; left: 0; }
+
+/* 用金属包边、焗烤刻度和指示针把火候圈接在炉门上。 */
+.ghud .bakery-controls .ovring {
+  position: relative; border-color: #fff2c5; outline: 2px solid #93512b;
+  background:
+    radial-gradient(circle closest-side, #fff5d9 62%, #b97948 64%, transparent 68%),
+    repeating-conic-gradient(#7d352967 0 2deg, transparent 2deg 15deg),
+    conic-gradient(#f4e1bc calc(var(--lo) * 1turn),#ffb617 calc(var(--lo) * 1turn) calc(var(--hi) * 1turn),#ef7064 calc(var(--hi) * 1turn));
+}
+.ghud .bakery-controls .ovring::before {
+  position: absolute; content: ''; inset: -5px 38%; transform: rotate(calc(var(--k) * 1turn));
+  background: #5d2534; clip-path: polygon(0 0, 100% 0, 50% 24%);
+}
+.ghud .bakery-controls .ovpic { z-index: 1; }
+.ghud .bakery-controls .ovcue { z-index: 2; }
+.ghud .bakery-controls .oven:focus-visible { outline: 3px solid #154e62; outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ui="next"] #ui .ghud .bakery-orders .bubble.ready:not(.shake) { animation-name: none; }
+}
+
+/* 搭档 · 甜点转台、糖霜盘与蜡封。可点部件之外的区域交还台面，让拖动能从 3D 物件起手。 */
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="bakery"] .gtop {
+  border: 2px solid #ffe8b3; border-radius: 12px 12px 23px 23px;
+  background: #743831; box-shadow: 0 3px 0 #4b241f6b;
+}
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="bakery"] .gtop .name {
+  padding: 0 4px; color: #fff6df; background: transparent; border: none; box-shadow: none;
+}
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="bakery"] .gtimer {
+  min-width: 62px; width: auto; height: 30px; padding: 0 10px; background: #ffedc0; border-radius: 15px;
+}
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="bakery"] .gtimer > i { display: none; }
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="bakery"] .gtimer > b {
+  position: static; color: #723229; font-weight: 800; font-size: 17px;
+}
+.icing-hud {
+  --cocoa: #5d2c29; --rose: #af354f; --cream: #fff7e2;
+  --bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --left: max(2.2vw, env(safe-area-inset-left, 0px));
+  --right: max(2.3vw, env(safe-area-inset-right, 0px));
+  position: absolute; inset: 0; pointer-events: none; color: var(--cocoa); font-weight: 800;
+  background: radial-gradient(ellipse at 50% 46%, transparent 43%, #9f532630);
+  font-size: clamp(13px, 2.15vh, 18px); font-variant-numeric: tabular-nums;
+}
+.icing-hud [hidden] { display: none; }
+.icing-hud button {
+  position: relative; font: inherit; font-weight: 700; color: inherit; pointer-events: auto; cursor: pointer;
+  transition: transform 75ms ease-out, filter 75ms ease-out; -webkit-tap-highlight-color: transparent;
+}
+/* 圆角按钮保留完整的方形热区。 */
+.icing-hud button::after { content: ''; position: absolute; inset: -2px; }
+.icing-hud button:focus-visible { outline: 3px solid #20667e; outline-offset: 3px; }
+.icing-hud button:disabled { cursor: default; filter: saturate(.32); color: #835955; }
+.icing-hud button:enabled:active { transform: translateY(3px) scale(.96); }
+.icing-art, .icing-hud .hud-art { flex: none; display: block; line-height: 0; }
+.icing-art svg, .icing-hud .hud-art svg { display: block; width: 100%; height: 100%; stroke: none; }
+.icing-docket {
+  position: absolute; left: var(--left); top: max(60px, 12vh); display: flex;
+  align-items: flex-start; flex-direction: column; gap: 6px;
+}
+.icing-docket > span:empty { display: none; }
+.icing-docket > span {
+  background: var(--cocoa); padding: 3px 10px; border-radius: 5px 14px 14px 5px; color: var(--cream);
+}
+.icing-order {
+  position: relative; display: flex; align-items: center; gap: 7px;
+  padding: 6px 16px 7px 10px; border-radius: 8px 32px 32px 8px; border: 2px solid #fff;
+  background: linear-gradient(#fff8ea, #ffe9bd); box-shadow: 0 3px 0 #bc7147, 0 6px 10px #672e2630;
+}
+.icing-order::before {
+  content: ''; position: absolute; left: 3px; top: 4px; bottom: 4px; border-left: 2px dashed #d36757;
+}
+.icing-order img {
+  width: clamp(38px, 7.4vh, 68px); aspect-ratio: 1; background: #fff9e9; border-radius: 50%;
+  box-shadow: inset 0 -2px 0 #be8159, inset 0 0 0 2px white;
+}
+.icing-order b, .icing-order span { display: block; line-height: 1.35; }
+.icing-order span { font-size: max(12px,.9em); color: var(--rose); }
+.icing-order em {
+  color: var(--cream); background: var(--rose); font-size: 12px; font-style: normal;
+  border-radius: 6px; margin-left: 4px; padding: 1px 3px;
+}
+.icing-tools {
+  display: flex; flex-direction: column; gap: clamp(8px,1.8vh,13px);
+  position: absolute; right: var(--right); top: max(62px, 18%); align-items: center;
+}
+.icing-hud .icing-assist {
+  display: grid; place-items: center; padding: 3px 0 4px; width: clamp(68px,11vh,94px);
+  min-height: 46px; border-radius: 45% 45% 13px 13px; background: linear-gradient(#fff9e9,#ffebba);
+  border: 2px solid #fffaf3; box-shadow: 0 3px #ab6541, inset 0 -1px #ffd499;
+  font-size: clamp(12px,1.9vh,16px); line-height: 1.2;
+}
+.icing-assist .hud-art { width: clamp(23px,5.5vh,38px); aspect-ratio: 1; }
+.icing-hud .icing-assist[data-fpk-shears] { background: linear-gradient(#f7ffff,#b8ece6); box-shadow: 0 3px #5e9297; }
+.icing-rail {
+  position: absolute; inset: auto 0 0; display: flex; align-items: center; justify-content: center;
+  min-height: 17vh; padding: max(10px,1.5vh) var(--right) var(--bottom) var(--left); gap: clamp(14px,3.6vw,56px);
+  background:
+    repeating-linear-gradient(0deg,transparent 0 9px,#8d422b2c 10px 11px,transparent 12px 16px),
+    linear-gradient(#934929,#be6f40 13%,#874126);
+  box-shadow: 0 -5px #fcc783, 0 -7px #b46b35, inset 0 -5px #753114;
+}
+.icing-prompt {
+  display: grid; gap: 4px; color: #fff4db; text-shadow: 0 2px 1px #542118;
+  text-align: left; max-width: min(29vw, 19em); line-height: 1.3;
+}
+.icing-prompt strong { font: 400 clamp(18px,3.8vh,29px)/1.08 var(--n-display); }
+.icing-prompt span { font-size: clamp(12px, 1.92vh, 16px); color: #fff5d8; }
+.icing-actions {
+  display: flex; gap: clamp(9px,1.7vw,24px); align-items: center; justify-content: center;
+}
+.icing-pipe:empty, .icing-actions:empty { display: none; }
+.icing-hud .icing-step {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.12;
+  padding: 2px 9px 5px; gap: 1px; border: 2px solid white; border-radius: 22px 22px 14px 14px;
+  min-height: 50px; min-width: clamp(76px,9.6vw,130px); background: linear-gradient(#fffff2,#ffe5b4);
+  box-shadow: 0 4px 0 #b97541, 0 6px 7px #682c22ad, inset 0 -2px #f9cd8a; white-space: nowrap; touch-action: none;
+}
+.icing-step .icing-art { width: clamp(24px,5vh,40px); aspect-ratio: 1; }
+.icing-swatch {
+  display: grid; place-items: center; background: radial-gradient(#fff2df,var(--taste) 65%);
+  width: clamp(32px,7vh,54px); aspect-ratio: 1; border-radius: 50%;
+  box-shadow: 0 1px 0 #8c452832, inset 0 0 0 2px #fff, inset 0 -5px 4px var(--taste);
+}
+.icing-want {
+  position: absolute; top: -11px; left: -4px; width: 22px; height: 22px; border-radius: 50%; font: 800 17px/21px sans-serif;
+  color: #fff59a; background: #cf4357; box-shadow: 0 1px #912447,0 0 0 2px #fff7df;
+}
+.icing-step kbd { position: absolute; top: 6px; right: 7px; color: #92502f; font: 700 12px/1.2 var(--n-body); }
+.icing-hud .icing-step[data-fpk-act="go"] {
+  color: #fffdf0; background: linear-gradient(#e45160,#a22843); padding-inline: clamp(21px,3vw,46px);
+  border-radius: 26px; font-size: clamp(16px,2.75vh,23px); min-width: clamp(108px,11vw,136px);
+  box-shadow: 0 4px #6b1e2d, inset 0 -2px 0 #772534, inset 0 3px #fc8977;
+}
+.icing-hud.aligned .icing-step[data-fpk-act="go"] {
+  background: linear-gradient(#1e896e,#0b624b); box-shadow: 0 4px #2d4f32, 0 0 0 5px #ffdc8f;
+}
+.icing-step[data-fpk-act="go"] kbd { color: #fff6c8; }
+.icing-pipe { display: flex; align-items: center; gap: 4px; color: #ffe8af; }
+.icing-pipe > i { display: grid; place-items: center; width: clamp(29px,6vh,44px); aspect-ratio: 1; }
+.icing-pipe .icing-art { width: 75%; aspect-ratio: 1; }
+.icing-pipe .piped { color: #ffd2ab; opacity: .58; }
+.icing-pipe .now {
+  color: var(--cocoa); background: radial-gradient(circle closest-side, #fffbe2 78%, transparent 80%),
+    conic-gradient(#59e4c0 calc(var(--time) * 1turn), #8e3534 0);
+  box-shadow: 0 0 0 1px #fff; border-radius: 50%; transform: scale(1.13);
+}
+.icing-hud[data-stage="pipe"] .icing-step {
+  padding: 4px; border-radius: 20px 20px 13px 13px; width: clamp(49px,9vh,74px);
+  min-width: 0; min-height: 48px; font-size: clamp(12px,2vh,16px);
+}
+.icing-hud .icing-step.next { background: #bf2948; color: #fff6bd; box-shadow: 0 4px #7c2933,0 0 0 4px #ffe385; }
+.icing-hud :is([data-fpk-act="left"],[data-dir="left"]) svg { transform: rotate(-90deg); }
+.icing-hud :is([data-fpk-act="right"],[data-dir="right"]) svg { transform: rotate(90deg); }
+.icing-hud :is([data-fpk-act="down"],[data-dir="down"]) svg { transform: rotate(180deg); }
+
+.icing-aim {
+  position: absolute; transform: translateY(-50%); height: 21vh;
+  border-inline: 3px dashed #ffea86; filter: drop-shadow(0 1px 2px #672c26);
+}
+.icing-aim i {
+  position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
+  border: 10px solid transparent; border-bottom: 0; border-top: 12px solid #ffdc5e;
+}
+.icing-hud.aligned .icing-aim { border-color: #68f4cf; border-style: solid; }
+.icing-hud.aligned .icing-aim i { border-top-color: #68f4cf; }
+@media (hover:hover) { .icing-hud button:enabled:hover { filter: brightness(1.06); } }
+@media (max-width: 1000px), (max-height: 540px), (pointer:coarse) {
+  .icing-hud kbd { display: none; }
+  .icing-rail { gap: 16px; }
+  .icing-hud[data-stage="glaze"] .icing-prompt { max-width: 24vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .icing-hud button, :root[data-ui="next"] #ui .ghud .bake-prep .prep-card { transition: none; }
+}

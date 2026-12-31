@@ -14,6 +14,7 @@ import { MAX_BUILD_LEVEL, MAX_BUILD_FLOOR } from '../world/build-constants.js';
 import { cropIco } from '../core/icons.js';
 import { farmDuration } from '../world/farm.js';
 import { listTasks, trackedTask, taskPanel } from './tasks.js';
+import { clearMorningBrief } from './calendar.js';
 import { openRoomAlbum } from './room-album.js';
 import { coinIco, seedIco, avatarIcon } from '../core/icons.js';
 import { controls } from '../core/preferences.js';
@@ -564,6 +565,7 @@ export function showHUD(on) {
   // .hud.off 只是 opacity:0，按钮仍可持有焦点：进店玩法后按 Space/Enter 会被派发给
   // 残留焦点的头像键而弹出主菜单（世界键失效）。隐藏时释放 HUD 内的焦点，键还给世界。
   if (!on) {
+    clearMorningBrief(this);
     this._promptExpanded = false;
     if (this.hud.contains?.(document.activeElement)) document.activeElement?.blur?.();
     if (this.hudTr?.classList.contains('open')) {

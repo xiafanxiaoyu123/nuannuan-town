@@ -1,6 +1,6 @@
-# 从源码运行 4.1.0
+# 从源码运行 4.1.1
 
-[返回首页](../README.md)　·　[账号与联机](ACCOUNT_SERVICE.md)　·　[玩家下载](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/tag/v4.1.0)
+[返回首页](../README.md)　·　[账号与联机](ACCOUNT_SERVICE.md)　·　[玩家下载](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/tag/v4.1.1)
 
 想直接玩可以用 Release 的安装包。这里介绍开发用的本地版。它有独立的应用标识和数据目录，默认不连接玩家版账号、支付和资源更新服务。构建结果与玩家包的哈希不同。
 
@@ -9,7 +9,7 @@
 使用 Node.js 24 或更高版本和随附的 npm。第一次安装会下载依赖。请在有写权限的新目录中执行命令。Windows 推荐较短的英文路径，便于后续编译 Android。
 
 ```sh
-git clone --branch v4.1.0 --depth 1 https://github.com/xiafanxiaoyu123/nuannuan-town.git
+git clone --branch v4.1.1 --depth 1 https://github.com/xiafanxiaoyu123/nuannuan-town.git
 cd nuannuan-town
 npm ci
 npm test

@@ -1,4 +1,5 @@
 import { h } from '../../core/util.js';
+import { parkToolLabel } from './park-tool-label.js';
 import { moveNode } from '../../shared/park-tracks.js';
 
 // 所有轨道编辑函数都返回新节点数组。撤销保留整次手势前的曲线、所选桩和对应试车结果。
@@ -19,8 +20,14 @@ export function createTrackControls(editor) {
   const previous = button('previous', '上一桩', () => select(-1));
   const next = button('next', '下一桩', () => select(1));
   const number = h('output', { 'aria-live': 'polite' });
-  const moves = [['west', 'X −1', -1, 0], ['east', 'X +1', 1, 0], ['north', 'Z −1', 0, -1], ['south', 'Z +1', 0, 1]]
-    .map(([id, label, dx, dz]) => button(id, label, () => shift(dx, dz)));
+  const moves = [
+    ['west', 'X −1', '向西', -1, 0], ['east', 'X +1', '向东', 1, 0],
+    ['north', 'Z −1', '向北', 0, -1], ['south', 'Z +1', '向南', 0, 1],
+  ].map(([id, axis, label, dx, dz]) => {
+    const move = button(id, parkToolLabel(axis, label), () => shift(dx, dz));
+    move.setAttribute('aria-label', label + '移动一米，' + axis);
+    return move;
+  });
   const panel = h('div', { class: 'park-track-controls' },
     h('div', { class: 'park-row' }, back, forward),
     h('details', { class: 'park-fine-tune' },

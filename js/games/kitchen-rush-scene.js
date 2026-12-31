@@ -216,10 +216,10 @@ const candyStage = SHOP_STAGE_TOOLS.bistro.find(tool => tool.key === 'candy').st
 
 function candyLabel(game, stock, seconds) {
   if (game.partnerTickets) {
-    if (game.partnerTickets.phase !== 'play') return '等主厨';
-    if (game.toolLocked('candy')) return '第' + candyStage + '关解锁';
+    if (game.partnerTickets.phase !== 'play') return '送糖 · 等主厨';
+    if (game.toolLocked('candy')) return '送糖 · 第' + candyStage + '关解锁';
     if (!stock) return '等补糖';
-    if (game._askingCandy) return '请求中';
+    if (game._askingCandy) return '送糖 · 请求中';
     if (seconds) return `送糖 ${seconds}秒`;
     return `请主厨送糖 ×${stock}${game.touchMode ? '' : ' (C)'}`;
   }
@@ -332,7 +332,7 @@ function wireAyceGadgetHud(game) {
       ? k.tiles.reduce((acc, t) => acc + ((t.kind === 'plates' || t.kind === 'sink') ? (Number(t.dirty) || 0) : 0), 0)
       : (Number(k.dirtyPlates) || 0);
     const stateStr = cd > 0 ? String(cd) : 'ready';
-    const labelStr = cd > 0 ? cd + '秒' : '洗盘' + Math.min(3, dirtyCount);
+    const labelStr = cd > 0 ? '洗盘' + cd + 's' : '洗盘' + Math.min(3, dirtyCount);
     if (game.dishwasherBtn.getAttribute('data-kr-dishwasher') !== stateStr) game.dishwasherBtn.setAttribute('data-kr-dishwasher', stateStr);
     setPillIconText(game.dishwasherBtn, 'bubbles', labelStr);
     game.dishwasherBtn.disabled = cd > 0 || !dirtyCount;

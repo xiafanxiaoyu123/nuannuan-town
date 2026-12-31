@@ -11,7 +11,9 @@ import { DEFENSE_POSTS, GUARD_DUTY } from '../../shared/dye-patrol.js';
 import { dyeItem3dIcon } from '../../core/icons.js';
 import { gameQuitButton } from '../../ui/components/game-quit.js';
 import { svg } from '../../ui/components/svg.js';
+import { dyeArt, dyeToolNames } from './dye-hud-art.js';
 
+const itemActions = { bomb: '投球', boot: '跳跃', star: '喷彩', shield: '护盾' };
 const coarse = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 
 // 第 7 组第 3 项：8 种个人色不只靠颜色区分——每个玩家额外带一个固定符号与纹样，
@@ -67,11 +69,11 @@ export function createDyeHud(o) {
   els.chat = h('button', {
     type: 'button', class: 'ig-chat-pill dye-chat-pill', 'data-dye-chat': '', title: '局内对话', 'aria-label': '局内对话',
     onclick: () => o.onChat?.(),
-  }, h('span', { class: 'ig-chat-ico', 'aria-hidden': 'true' }, svg('chat')));
+  }, h('span', { class: 'ig-chat-ico', 'aria-hidden': 'true' }, svg('chat')), h('small', { class: 'dye-caption' }, '聊天'));
   els.tactical = h('button', {
     type: 'button', class: 'dye-icon-btn bento-tile', title: '战术视角（Tab）', 'aria-label': '战术视角', 'aria-pressed': 'false',
     onclick: () => o.onTactical?.(),
-  }, h('span', { class: 'dye-icon-glyph' }, '🗺️'), h('em', { class: 'dye-key-badge' }, 'Tab'));
+  }, dyeArt('map'), h('small', { class: 'dye-caption' }, '战术'), h('em', { class: 'dye-key-badge' }, 'Tab'));
   // 与店铺同款右上角「Ⅱ 暂停」：点或按 Esc 先暂停再确认离开（联机时对局继续，文案在确认卡里说明）
   els.quit = gameQuitButton({ label: '暂停', ariaLabel: '暂停 / 离开染坊', title: '暂停 / 离开染坊（Esc）', onClick: () => o.onQuit?.() });
   const initMapDef = dyeMapOf(typeof o.mapTheme === 'function' ? o.mapTheme() : o.mapTheme);
@@ -125,7 +127,7 @@ export function createDyeHud(o) {
       onclick: () => o.onPen('brush'),
     }, els.weaveLabel, els.weaveHint);
   }
-  els.scores = h('div', { class: 'dye-scores bento-row-card' }, els.bar, els.legend, els.gap, els.objective,
+  els.scores = h('div', { class: 'dye-scores' }, els.bar, els.legend, els.gap, els.objective,
     els.credit ? h('div', { class: 'dye-field-skills' }, els.changePost, els.backup, els.credit) : null,
     o.skills ? h('div', { class: 'dye-field-skills' }, els.toolSkill, els.signal) : null,
     els.pens ? h('div', { class: 'dye-field-skills' }, ...els.pens, els.weave) : null);
@@ -133,8 +135,10 @@ export function createDyeHud(o) {
   // —— 顶部右上：布料雷达小地图 ——
   // DH-3：布面本身就是 64×44 网格，小地图直接按原网格绘制，避免 16×12 压缩后丢掉窄桥和机关格。
   els.map = h('canvas', { class: 'dye-map', width: FIELD.cols, height: FIELD.rows, 'aria-label': '布料染色小地图' });
+  const mapCaption = h('span', { class: 'dye-map-label' }, '放大');
   const toggleMapBig = () => {
     const big = els.mapWrap.classList.toggle('big');
+    mapCaption.textContent = big ? '缩小' : '放大';
     els.mapWrap.setAttribute('aria-expanded', String(big)); audio.sfx('tab');
   };
   els.mapWrap = h('div', {
@@ -151,19 +155,17 @@ export function createDyeHud(o) {
         toggleMapBig();
       }
     },
-  },
-    els.map,
-    h('span', { class: 'dye-map-label', hidden: true }, '布料全图'));
+  }, els.map, mapCaption);
 
   // —— 底部中央船坞：液态染料槽 + 机关互动键 + 工具切换栏 ——
   els.inkFill = h('i');
   els.inkNum = h('b', {}, String(MATCH.inkMax));
   els.inkLabel = h('span', {}, '染料已满');
   els.ink = h('div', {
-    class: 'dye-ink bento-stat-bar', role: 'meter', 'aria-label': '染料余量',
+    class: 'dye-ink', role: 'meter', 'aria-label': '染料余量',
     'aria-valuemin': '0', 'aria-valuemax': MATCH.inkMax, 'aria-valuenow': MATCH.inkMax,
     title: `停喷 ${MATCH.idleAfter} 秒回墨提速，松开喷涂站在己方颜色上可更快补给`,
-  }, els.inkLabel, els.inkFill, els.inkNum);
+  }, h('div', { class: 'dye-reservoir', 'aria-hidden': 'true' }, els.inkFill), els.inkLabel, els.inkNum);
   els.machine = h('button', {
     type: 'button', class: 'dye-machine btn alt bento-tile', disabled: true,
     onclick: () => o.onInteract?.(),
@@ -183,13 +185,13 @@ export function createDyeHud(o) {
   };
   window.addEventListener('pointerup', releaseMachineBtn, { signal: ac.signal });
   window.addEventListener('pointercancel', releaseMachineBtn, { signal: ac.signal });
-  els.dockStatus = h('div', { class: 'dye-dock-status bento-stat-bar' }, els.ink, els.machine);
+  els.dockStatus = h('div', { class: 'dye-dock-status' }, els.ink, els.machine);
   // 桌面道具栏：捡到东西才出现
   els.itemIcon = h('img', { alt: '', draggable: 'false' });
   els.itemName = h('span');
   els.itemSlot = h('div', { class: 'dye-itemslot bento-tile hide' }, els.itemIcon, els.itemName, h('kbd', {}, 'G'));
 
-  els.tools = h('div', { class: 'dye-tools bento-row-card', 'aria-label': '染色工具栏（数字键 1-4 切换）', onkeydown: (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const btns = [...els.tools.querySelectorAll('.dye-tool:not(.hide):not(:disabled)')]; const idx = btns.indexOf(e.target?.closest?.('.dye-tool')); if (idx < 0 || btns.length < 2) return; e.preventDefault(); const next = btns[(idx + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length]; next.focus({ preventScroll: true }); next.click(); } });
+  els.tools = h('div', { class: 'dye-tools', 'aria-label': '染色工具栏（数字键 1-4 切换）', onkeydown: (e) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; const btns = [...els.tools.querySelectorAll('.dye-tool:not(.hide):not(:disabled)')]; const idx = btns.indexOf(e.target?.closest?.('.dye-tool')); if (idx < 0 || btns.length < 2) return; e.preventDefault(); const next = btns[(idx + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length]; next.focus({ preventScroll: true }); next.click(); } });
   els.toolBtns = {};
   for (const id of [...PLAYER_TOOLS, 'stamp']) {
     const def = TOOLS[id];
@@ -197,18 +199,18 @@ export function createDyeHud(o) {
       type: 'button', class: 'dye-tool bento-tile' + (id === 'stamp' ? ' stamp hide' : ''), 'data-tool': id,
       'aria-label': `${def.name}：${def.hint}`, title: `${def.name}（按键 ${def.key}）\n${def.hint}${TOOL_COUNTERS[id] ? `\n克制：${TOOLS[TOOL_COUNTERS[id]].name}` : ''}`,
       onclick: () => o.onTool?.(id),
-    }, h('b', {}, def.icon), h('span', {}, def.name), h('em', {}, def.key));
+    }, dyeArt(id), h('span', {}, dyeToolNames[id]), h('em', {}, def.key));
     els.toolBtns[id] = btn;
     els.tools.append(btn);
   }
   // DI-6：PC 底部只显示当前可用的 2–3 个键：常驻“左键喷染”，靠近可用机关时换成 F、涌动攒满时换成空格，平时显示移动与换工具
-  const pcKey = (k, key, label) => h('span', { class: 'bento-tile', 'data-pc-key': k }, h('kbd', {}, key), label);
+  const pcKey = (k, key, label) => h('span', { 'data-pc-key': k }, h('kbd', {}, key), label);
   els.pcKeys = {
     move: pcKey('move', 'WASD', '移动'), paint: pcKey('paint', '左键', '喷染'), sprint: pcKey('sprint', 'Shift', '冲刺'),
     tool: pcKey('tool', '1-3', '工具'), machine: pcKey('machine', '按住F', '机关'), surge: pcKey('surge', '空格', '爆发'),
     ping: pcKey('ping', '按住Q', '标点'), zoom: pcKey('zoom', '滚轮', '缩放'), stamp: pcKey('stamp', '4', '印章'),
   };
-  els.pcHint = h('div', { class: 'dye-pc-keys bento-stat-bar' }, ...Object.values(els.pcKeys));
+  els.pcHint = h('div', { class: 'dye-pc-keys' }, ...Object.values(els.pcKeys));
   const pcCtx = { machine: false, surge: false, stamp: false };
   const syncPcKeys = () => {
     const show = new Set(['paint']);
@@ -228,15 +230,15 @@ export function createDyeHud(o) {
   // 不再把手指落点当成第二个随手摇杆，避免两个摇杆的手感冲突。
   // 所有按键由同一触控层按 pointerId 分开跟踪，不依赖 setPointerCapture：一根手指松开或被系统打断只影响它自己按着的那个键。
   const pbtn = (cls, act, icon, label, extra = {}) => h('button', { type: 'button', class: 'dye-pbtn bento-tile ' + cls, 'data-act': act, 'aria-label': extra.aria || label, ...extra.attrs },
-    h('b', {}, icon), label ? h('small', {}, label) : null, h('i', { class: 'dye-cd', 'aria-hidden': 'true' }), h('s', { class: 'dye-ripple', 'aria-hidden': 'true' }));
+    typeof icon === 'string' ? h('b', { 'aria-hidden': 'true' }, icon) : icon, h('small', {}, label), h('i', { class: 'dye-cd', 'aria-hidden': 'true' }), h('s', { class: 'dye-ripple', 'aria-hidden': 'true' }));
   els.stickKnob = h('i');
-  els.stick = h('div', { class: 'dye-stick', 'aria-hidden': 'true' }, els.stickKnob);
+  els.stick = h('div', { class: 'dye-stick', 'aria-hidden': 'true' }, els.stickKnob, h('small', { class: 'dye-caption' }, '移动'));
   els.moveZone = h('div', { class: 'dye-movezone', 'data-act': 'move', 'aria-hidden': 'true' }, els.stick);
   els.aimArrow = h('em', { class: 'dye-aim-arrow', 'aria-hidden': 'true' });
   els.fire = pbtn('dye-fire', 'fire', '喷！', '按住连染', { aria: '按住连续喷射染料，按住拖动可瞄准' });
   els.fire.append(els.aimArrow);
-  els.sprint = pbtn('dye-sprint', 'sprint', '⚡', '冲刺', { aria: '按住冲刺，消耗染料' });
-  els.tswap = pbtn('dye-tswap', 'swap', TOOLS.spray.icon, '换工具', { aria: '切换工具' });
+  els.sprint = pbtn('dye-sprint', 'sprint', dyeArt('sprint'), '冲刺', { aria: '按住冲刺，消耗染料' });
+  els.tswap = pbtn('dye-tswap', 'swap', dyeArt('spray'), '换工具', { aria: '切换工具' });
   els.padMachine = pbtn('dye-pmachine', 'machine', '⚙️', '机关', { aria: '按住使用附近机关' });
   // 道具键：捡到才出现。水球按住瞄准、拖动改方向，松手投出；其余按一下就用
   els.padItem = pbtn('dye-pitem hide', 'item', '', '道具', { aria: '使用道具' });
@@ -248,7 +250,7 @@ export function createDyeHud(o) {
   if (!o.surgeAvailable) els.padSurge.classList.add('hide');
   els.pingBtn = pbtn('dye-pingbtn', 'ping', '📍', '标点', { aria: '给队友标点：点按=来这里染，按住拖动可选守这里/去过河' });
   // 进入狂欢阶段后开放，盖完切回原工具。
-  els.padStamp = pbtn('dye-pstamp hide', 'stamp', TOOLS.stamp.icon, '印章', { aria: '巨型印章：在面前盖一大块' });
+  els.padStamp = pbtn('dye-pstamp hide', 'stamp', dyeArt('stamp'), '印章', { aria: '巨型印章：在面前盖一大块' });
   els.pad = h('div', { class: 'dye-pad' }, els.pingBtn, els.padStamp, els.padItem, els.sprint, els.tswap, els.padMachine, els.padSurge, els.fire);
   els.touch = h('div', { class: 'dye-touch' + (initTouch ? ' on' : '') }, els.moveZone, els.pad);
 
@@ -256,7 +258,8 @@ export function createDyeHud(o) {
   els.count = h('div', { class: 'dye-count' });
   els.toast = h('div', { class: 'dye-toast hide' });
 
-  root.append(els.lostPulse, els.scores, els.top, els.event, els.mapWrap, els.quit, els.chat, els.bottom, els.touch, els.count, els.toast, els.skill, els.pingLayer, els.pwheel);
+  const announcements = h('div', { class: 'dye-announcements' }, els.top, els.event, els.toast);
+  root.append(els.lostPulse, els.scores, announcements, els.mapWrap, els.quit, els.chat, els.bottom, els.touch, els.count, els.skill, els.pingLayer, els.pwheel);
   document.getElementById('ui')?.append(root);
 
   // —— 统一触控层：每根手指一个记录 { act, x0, y0 }，move/up 在 window 上按 pointerId 分发 ——
@@ -397,7 +400,8 @@ export function createDyeHud(o) {
       pm.classList.toggle('off', !ready);
       pm.classList.toggle('ready', !!ready);
       pm.classList.toggle('far', !info?.near);
-      pm.querySelector('small').textContent = info?.near ? String(info.name || '机关').slice(0, 4) : '机关';
+      const action = info?.near ? info.name || '机关' : '机关';
+      pm.querySelector('small').textContent = action === '点按跳下' ? '跳下' : action;
       pm.querySelector('b').textContent = info?.verb || '⚙️';
       pm.classList.toggle('verb', !!info?.verb);
       pm.classList.toggle('riding', !!info?.riding);
@@ -414,7 +418,7 @@ export function createDyeHud(o) {
       const src = dyeItem3dIcon(kind);
       els.padItemIcon.src = src;
       els.itemIcon.src = src;
-      const label = def?.verb + (uses > 1 ? ` ×${uses}` : '');
+      const label = (itemActions[kind] || '使用') + (uses > 1 ? `×${uses}` : '');
       els.padItem.querySelector('small').textContent = label;
       els.padItem.setAttribute('aria-label', `使用${def?.name || '道具'}`);
       els.itemName.textContent = def?.name + (uses > 1 ? ` ×${uses}` : '');
@@ -639,7 +643,7 @@ export function createDyeHud(o) {
         els.ink.setAttribute('aria-valuenow', amount);
         els.ink.setAttribute('aria-valuetext', amount + ' / ' + MATCH.inkMax + '，' + label);
       }
-      els.inkFill.style.transform = `scaleX(${k})`;
+      els.inkFill.style.transform = `scaleY(${k})`;
       els.ink.classList.toggle('low', state === 'low');
       els.ink.classList.toggle('resting', state === 'refill');
       els.fire.style.setProperty('--ink', String(k));
@@ -670,7 +674,11 @@ export function createDyeHud(o) {
       els.fire.setAttribute('aria-label', id === 'spray' ? '按住连续喷射染料，按住拖动可瞄准' : action);
     },
     setTool(id) {
-      if (TOOLS[id] && els.tswap) { els.tswap.firstChild.textContent = TOOLS[id].icon; els.tswap.querySelector('small').textContent = TOOLS[id].name.slice(0, 4); }
+      if (dyeToolNames[id] && els.tswap.dataset.equipped !== id) {
+        els.tswap.dataset.equipped = id;
+        els.tswap.firstChild.replaceWith(dyeArt(id));
+        els.tswap.setAttribute('aria-label', `切换工具，当前为${TOOLS[id].name}`);
+      }
       for (const [key, btn] of Object.entries(els.toolBtns)) { btn.classList.toggle('on', key === id); btn.setAttribute('aria-pressed', String(key === id)); }
     },
     // 剩余时间跟随对局，暂停时也暂停扫光。
@@ -692,7 +700,11 @@ export function createDyeHud(o) {
       els.padStamp.classList.toggle('hide', !on);
       if (pcCtx.stamp !== !!on) { pcCtx.stamp = !!on; syncPcKeys(); }
     },
-    setTactical(on) { els.tactical.classList.toggle('on', !!on); els.tactical.setAttribute('aria-pressed', String(!!on)); },
+    setTactical(on) {
+      els.tactical.classList.toggle('on', !!on);
+      els.tactical.setAttribute('aria-pressed', String(!!on));
+      els.tactical.querySelector('small').textContent = on ? '跟随' : '战术';
+    },
     setCount(text) { els.count.replaceChildren(...(text ? [h('span', {}, text)] : [])); },
     // prio：机关开启、站上高台等重要提示传 2，期间普通消息（拾取道具等）不覆盖它
     toast(text, ms = 2600, prio = 0) {

@@ -8,7 +8,7 @@ import { fx } from '../../core/fx.js';
 import { S, bus, save, stat, addCoins, FRIEND_AT } from '../../core/state.js';
 import { CLOTH, SETS, STYLES } from '../../data.js';
 import { RESIDENTS as NPCS, RESIDENT_LAYOUT } from '../../live/people.js';
-import { reqOf } from '../../core/requests.js';
+import { peekRequest } from '../../core/requests.js';
 import { rand, pick, angleLerp } from '../../core/util.js';
 import { outfitFx } from '../../live/effects.js';
 import { festivalDialogue } from '../../live/festival-dialogue.js';
@@ -224,7 +224,7 @@ export function talk(town, n) {
 
 export function refreshReqMarks(town) {
   for (const n of town.npcs) {
-    const s = (n.rs = reqOf(n.def.id).state);
+    const s = (n.rs = peekRequest(n.def.id).state);
     n.mk.visible = s === 'offer' || s === 'ready';
     n.mm.color.setHex(s === 'ready' ? 0x5fd08f : 0xffc94d);
     n.mm.emissive.setHex(s === 'ready' ? 0x5fd08f : 0xffc94d);

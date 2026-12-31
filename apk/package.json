@@ -1,6 +1,6 @@
 {
   "name": "nikki-block-town-apk",
-  "version": "4.1.0",
+  "version": "4.1.1",
   "private": true,
   "description": "暖暖的方块小镇 · Android 打包工程（Capacitor）",
   "dependencies": {

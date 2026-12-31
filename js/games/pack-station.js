@@ -205,54 +205,10 @@ export class PackStationGame extends MiniGame {
     this.on(window, 'blur', end);
   }
 
+  // 子类提供本店的工作台视图，房间快照和按键仍由搭档端统一管理。
   mountStation() {
     const c = this.cfg;
-    this.waitEl = h('div', { class: 'fpk-wait bento-stat-bar', 'data-fpk-wait': '' }, c.waitText);
-    this.jobEl = h('div', { class: 'fpk-job bento-row-card', 'data-fpk-job': '' });
-    this.stepsEl = h('div', { class: 'fpk-steps bento-stat-bar' }, ...this.stepInfo.map((s, i) => h('span', { class: 'fpk-step bento-tile', 'data-fpk-step': s.id }, `${i + 1} ${s.name}`)));
-    this.hintEl = h('div', { class: 'fpk-hint bento-row-card', 'data-fpk-hint': '' });
-    this.meterFill = h('i', { class: 'fpk-needle' });
-    this.meterEl = h('div', { class: 'fpk-meter bento-stat-bar', hidden: true }, h('span', { class: 'fpk-zone' }), this.meterFill);
-    this.actionsEl = h('div', {
-      class: 'fpk-actions bento-row-card', 'data-fpk-actions': '',
-      onkeydown: (e) => {
-        if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || e.currentTarget.querySelector('[data-fpk-act="left"]')) return;
-        const btns = [...e.currentTarget.querySelectorAll('button:not(:disabled)')];
-        const idx = btns.indexOf(e.target?.closest?.('button'));
-        if (idx >= 0 && btns.length > 1) {
-          e.preventDefault(); e.stopPropagation();
-          btns[(idx + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length]?.focus?.({ preventScroll: true }); audio.sfx('tab');
-        }
-      },
-    });
-    this.prepBtn = h('button', {
-      type: 'button', class: 'btn sm fpk-prep bento-tile', 'data-fpk-prep': '',
-      title: '空闲时按 P 预备耗材攒极速签；有活时按 P 消耗极速签直接满分完成当前步骤',
-      onclick: () => this.onPrepAction(),
-    }, '⚡备料 0/2');
-    this.bellBtn = h('button', {
-      type: 'button', class: 'btn sm fpk-bell bento-tile', 'data-fpk-bell': '',
-      title: '按 V 摇响铜铃提醒房主，或隔空击掌触发 5s 默契加速',
-      onclick: () => this.ringBell(),
-    }, '🔔叮铃');
-    this.shearsBtn = h('button', { type: 'button', class: 'btn sm fpk-shears bento-tile', 'data-fpk-shears': '', onclick: () => this.useAbility() }, c.ability);
-    this.streakEl = h('span', { class: 'fpk-streak bento-tile', 'data-fpk-streak': '', hidden: true }, '✨连携×0');
-    this.queueEl = h('div', { class: 'fpk-queue bento-stat-bar', 'data-fpk-queue': '' });
-    this.panelEl = h('div', { class: 'fpk-panel card bento-row-card', 'data-fpk-panel': c.shopId },
-      h('div', {
-        class: 'fpk-head bento-stat-bar',
-        onkeydown: (e) => {
-          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-          const btns = [...e.currentTarget.querySelectorAll('button:not(:disabled)')];
-          const idx = btns.indexOf(e.target?.closest?.('button'));
-          if (idx >= 0 && btns.length > 1) {
-            e.preventDefault(); e.stopPropagation();
-            btns[(idx + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length]?.focus?.({ preventScroll: true }); audio.sfx('tab');
-          }
-        },
-      }, h('b', {}, c.title), this.queueEl, this.streakEl, this.prepBtn, this.bellBtn, this.shearsBtn),
-      this.jobEl, this.stepsEl, this.hintEl, this.meterEl, this.actionsEl);
-    this.mountHUD([this.waitEl, this.panelEl]);
+    this.mountHUD(this.createStationPanel());
     this.hudEl.classList.add('fpk-hud');
     this.coopEl?.remove();
     this.goalEl?.remove();
@@ -429,70 +385,6 @@ export class PackStationGame extends MiniGame {
     this.renderPanel();
   }
 
-  // ——— 界面 ———
-  btn(label, key, extra = {}) {
-    const { class: extraCls = '', ...rest } = extra;
-    const cls = extraCls && extraCls !== 'bento-tile' ? `btn sm fpk-act bento-tile ${extraCls}` : 'btn sm fpk-act bento-tile';
-    return h('button', { type: 'button', class: cls, 'data-fpk-act': key, onclick: () => this.press(key), ...rest }, label);
-  }
-  renderPanel() {
-    if (!this.panelEl) return;
-    const host = this.room.state?.host;
-    const waiting = this.pending().length - (this.job ? 1 : 0);
-    this.queueEl.textContent = `传送筐 ${Math.max(0, waiting)} 份待处理`;
-    if (this.prepBtn) {
-      this.prepBtn.textContent = this.job
-        ? `⚡极速签 ×${this.prepStamps}`
-        : (this.prepStamps >= 2 ? '⚡备料 2/2' : `⚡备料 ${this.prepStamps}/2`);
-      this.prepBtn.disabled = !this.playing || (!!this.job && this.prepStamps <= 0);
-    }
-    if (this.bellBtn) {
-      this.bellBtn.textContent = this.focusBuffT > 0 ? `🙌默契 ${Math.ceil(this.focusBuffT)}s` : (this.job ? '🙌击掌' : '🔔叮铃');
-      this.bellBtn.disabled = !this.playing || this.bellCd > 0;
-    }
-    if (this.streakEl) {
-      this.streakEl.hidden = (this.packStreak || 0) < 2;
-      if (this.packStreak >= 2) this.streakEl.textContent = `✨连携×${this.packStreak}`;
-    }
-    const cd = Math.ceil(host?.shearsCd || 0);
-    this.shearsBtn.disabled = !this.playing || cd > 0;
-    this.shearsBtn.textContent = cd > 0 ? `${this.cfg.abilityCd} 冷却${cd}s` : this.cfg.ability;
-    const headDisFocused = [this.prepBtn, this.bellBtn, this.shearsBtn].some((b) => b && document.activeElement === b && b.disabled);
-    this.waitEl.hidden = !!this.job || this.state !== 'play';
-    this.panelEl.classList.toggle('idle', !this.job);
-    if (!this.job) {
-      const hadActFocus = this.actionsEl.contains(document.activeElement);
-      this.jobEl.replaceChildren(h('span', { class: 'fpk-empty bento-row-card' }, `${this.cfg.emptyText}（可按 P 提前备料攒⚡极速签）`));
-      this.hintEl.textContent = ''; this.actionsEl.replaceChildren(); this.meterEl.hidden = true;
-      for (const el of this.stepsEl.children) el.className = 'fpk-step bento-tile';
-      if ((hadActFocus || headDisFocused) && this.playing && ui.modals === 0) {
-        ([this.prepBtn, this.bellBtn, this.shearsBtn].find((b) => b && !b.disabled))?.focus?.({ preventScroll: true });
-      }
-      return;
-    }
-    this.jobEl.replaceChildren(...this.jobLine(this.job));
-    [...this.stepsEl.children].forEach((el, i) => { el.className = 'fpk-step bento-tile' + (i < this.step ? ' done' : i === this.step ? ' on' : ''); });
-    const info = this.stepInfo[this.step];
-    if (!info) {
-      this.hintEl.textContent = '✨ 已完成全部工序，正在送往房主柜台…';
-      this.actionsEl.replaceChildren();
-      this.meterEl.hidden = true;
-      return;
-    }
-    this.hintEl.textContent = `${this.step + 1}/${this.stepInfo.length} ${info.name}：${info.hint}`;
-    const meter = this.meterFor(info.id);
-    this.meterEl.hidden = !meter;
-    if (meter) this.meterEl.querySelector('.fpk-zone').style.cssText = `left:${meter.zone[0] * 100}%;width:${(meter.zone[1] - meter.zone[0]) * 100}%`;
-    const activeAct = this.actionsEl.contains(document.activeElement) ? document.activeElement?.getAttribute?.('data-fpk-act') : null;
-    this.actionsEl.replaceChildren(...this.actionsFor(info.id));
-    if ((activeAct || headDisFocused) && ui.modals === 0) {
-      const nextBtn = (activeAct && this.actionsEl.querySelector(`[data-fpk-act="${activeAct}"]:not(:disabled)`))
-        || this.actionsEl.querySelector('button:not(:disabled)')
-        || [this.prepBtn, this.bellBtn, this.shearsBtn].find((b) => b && !b.disabled);
-      nextBtn?.focus?.({ preventScroll: true });
-    }
-  }
-
   // ——— 帧更新：计时跟房主走，不自己倒数 ———
   update(dt, time) {
     if (this.paused || this.dead) return;
@@ -528,7 +420,7 @@ export class PackStationGame extends MiniGame {
     this.stepT += dt * speedMul;
     const id = this.stepInfo[this.step]?.id;
     const meter = this.meterFor(id);
-    if (meter) this.meterFill.style.left = `${pingPong(this.stepT, meter.speed) * 100}%`;
+    if (meter) this.setMeterPosition(pingPong(this.stepT, meter.speed), meter);
     this.tickStep(id, dt);
   }
 

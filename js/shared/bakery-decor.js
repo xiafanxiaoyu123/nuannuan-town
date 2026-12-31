@@ -31,7 +31,7 @@ export const scoreGlaze = (flavor, want) => (!want || flavor === want ? 1 : 0.4)
 export function pipeSequence(id) {
   let h = 11;
   for (const ch of String(id)) h = (h * 33 + ch.charCodeAt(0)) >>> 0;
-  return [0, 1, 2, 3].map((i) => PIPE_KEYS[(h >> (i * 2 + 1)) % 4]);
+  return [0, 1, 2, 3].map((i) => PIPE_KEYS[(h >>> (i * 2 + 1)) % PIPE_KEYS.length]);
 }
 export const scorePipe = (hits) => Math.round((Math.max(0, Math.min(4, hits)) / 4) * 100) / 100;
 // 装袋：熟客配礼盒、普通客配牛皮纸袋满分；熟客用纸袋 0.5，普通客用礼盒 0.7（包装过度）

@@ -1,6 +1,7 @@
 // 星梦海湾游乐园：四期扩建海上童话群岛场景、暖暖与大喵游园漫步、选项目 / 兑奖亭 / 岛域扩建、进舱玩法的计时与结算。
 // 由 main.js 的 openPark() 切入，run() 在玩家回小镇时结束；存档只经 shared/seaside-park.js 的规则改写。
 import { hudArt } from '../hud-art.js';
+import { parkToolLabel } from './park-tool-label.js';
 import { THREE, disposeSceneResources, cbox, sph, torus, group, mat, glow, mergeRigidParts } from '../../core/kit.js';
 import { DisposableScope } from '../../core/kernel.js';
 import { app } from '../../core/app.js';
@@ -41,6 +42,7 @@ const tmpFloat = new THREE.Vector3(), tmpCamPos = tmpFloat.clone(), tmpCamLook =
 
 const usesTouch = () => Boolean(window.NikkiNative || ui.touchControls || window.matchMedia?.('(pointer: coarse)')?.matches);
 // 设施动作键的图画；方向键本身就是箭头，不另配图
+const RIDE_SHORT = { left: '向左', right: '向右', pose: '摆姿势', boost: '加速', fly: '高飞', dash: '冲撞' };
 const RIDE_ART = { bell: 'bell', boost: 'horn', fly: 'wing', grab: 'ring', dash: 'dash', cheer: 'cheer', touch: 'wave', pose: 'camera', splash: 'splash', shoot: 'squirt' };
 
 export class ParkView {
@@ -501,8 +503,13 @@ export class ParkView {
     const touchUi = usesTouch();
     for (const a of ctl.actions) {
       const keyName = a.keys[0].replace('Key', '').replace('Space', '空格').replace('Arrow', '');
-      const btn = a.side === 'top' ? h('button', { class: 'btn alt sm', 'data-act': a.id }, touchUi ? a.label : a.label + ' ' + keyName)
-        : h('button', { class: 'park-act' + (a.main ? ' main' : ''), 'data-act': a.id, 'aria-label': a.label }, RIDE_ART[a.id] && hudArt(RIDE_ART[a.id]), h('span', {}, a.label), !touchUi && h('small', {}, keyName));
+      const label = RIDE_SHORT[a.id] || a.label;
+      const btn = a.side === 'top' ? h('button', { class: 'btn alt sm', 'data-act': a.id }, touchUi ? label : label + ' ' + keyName)
+        : h('button', {
+          type: 'button', class: 'park-act' + (a.main ? ' main' : ''), 'data-act': a.id,
+          'aria-label': a.hold ? label + '，长按' : label, title: a.label.includes(label) ? a.label : label,
+        }, parkToolLabel(RIDE_ART[a.id] ? hudArt(RIDE_ART[a.id]) : a.label, label),
+        !touchUi && h('kbd', { 'aria-hidden': 'true' }, keyName));
       const down = (e) => { e.preventDefault(); btn.setPointerCapture?.(e.pointerId); this.press(a, true); };
       const up = () => this.press(a, false);
       btn.addEventListener('pointerdown', down, { signal: this.ride.inputs.signal });
@@ -679,13 +686,13 @@ export class ParkView {
     let label = '';
     if (best) {
       const access = this.rideAccess(best);
-      if (access.id === 'ready') label = touchUi ? `🎠 点击上座游玩：${best.name}` : `🎠 按 E 上座 / 点设施调收费：${best.name}`;
-      else if (access.id === 'test') label = `🛠️ ${best.name} · 先去试车`;
-      else label = `🔒 ${best.name} · ${access.reason}`;
+      if (access.id === 'ready') label = touchUi ? `点击上座游玩：${best.name}` : `按 E 上座 / 点设施调收费：${best.name}`;
+      else if (access.id === 'test') label = `${best.name} · 先去试车`;
+      else label = `${best.name} · ${access.reason}`;
     } else if (Math.abs(p.x) < 3.2 && p.z > 19.2) {
-      label = touchUi ? '🌈 点击返回花愿小镇' : '🌈 走上彩虹栈桥返回小镇';
+      label = touchUi ? '点击返回花愿小镇' : '走上彩虹栈桥返回小镇';
     } else if (!getStat('park_rides')) {
-      label = touchUi ? '🎠 带我去设施旁边，再点坐上去玩 ›' : '🎠 带我去设施旁边，按 E 坐上去玩 ›';
+      label = touchUi ? '带我去设施旁边，再点坐上去玩 ›' : '带我去设施旁边，按 E 坐上去玩 ›';
     }
     if (label !== this.nearEl.textContent) {
       this.nearEl.textContent = label;

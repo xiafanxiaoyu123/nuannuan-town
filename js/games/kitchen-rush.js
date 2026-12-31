@@ -101,7 +101,7 @@ export class KitchenRushGame extends MiniGame {
 
   // ---------- HUD 与输入 ----------
   mount() {
-    this.orderBar = h('div', { class: 'kr-orders', 'data-kr-orders': '1' });
+    this.orderBar = h('div', { class: 'kr-orders', 'data-kr-orders': '1', role: 'group', 'aria-label': this.isCamp ? '练习菜谱' : '菜票夹，点选优先制作的订单' });
     this.ticketEls = new Map();
     this.handEls = [0, 1].map((i) => h('span', { class: 'kr-hand', style: { '--c': P_COLORS[i] } }));
     this.throwPillBtn = h('button', { type: 'button', class: 'kr-action-pill', 'data-kr-throw': '1', onclick: (e) => { e.stopPropagation(); this.throwItem('p1'); } }, icEl('up'), h('span', {}, '抛投 (R)'));
@@ -118,9 +118,9 @@ export class KitchenRushGame extends MiniGame {
     this.gadgets = h('div', { class: 'kr-gadgets', role: 'group', 'aria-label': '厨房设备' });
     createKitchenService(this);
     if (this.isCamp) {
-      this.campStepEls = (this.level.steps || []).map((text, idx) => h('div', { class: 'kr-camp-step bento-tile', 'data-camp-step': String(idx + 1) },
+      this.campStepEls = (this.level.steps || []).map((text, idx) => h('div', { class: 'kr-camp-step', 'data-camp-step': String(idx + 1) },
         h('i', { class: 'kr-camp-ic' }, String(idx + 1)), h('span', {}, text)));
-      this.campHudEl = h('div', { class: 'kr-camp-hud bento-row-card', 'data-kr-camp': String(this.campId) },
+      this.campHudEl = h('div', { class: 'kr-camp-hud', 'data-kr-camp': String(this.campId) },
         h('div', { class: 'kr-camp-hd' },
           h('span', { class: 'kr-camp-badge' }, icEl('chef'), `主厨训练营 · 第 ${this.campId}/${KR_CAMP_LESSONS.length} 课`),
           h('strong', { class: 'kr-camp-title' }, this.level.name),

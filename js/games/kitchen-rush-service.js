@@ -1,21 +1,17 @@
 import { kitchenHeading } from './kitchen-rush-guide.js';
+import { kitchenSlip, chefCallout, kitchenCall } from './kitchen-rush-hud.js';
 import { h } from '../core/util.js';
 import { audio } from '../core/audio.js';
 import { ui } from '../ui/ui.js';
 import { svg } from '../ui/components/svg.js';
 import { KR, krServiceTask } from '../shared/kitchen-rush-core.js';
-import { KR_INGREDIENTS, KR_RECIPES, krLevel } from '../shared/kitchen-rush-levels.js';
+import { KR_RECIPES, krLevel } from '../shared/kitchen-rush-levels.js';
 import { focusedOrder, focusOrder, kitchenProgress } from '../shared/kitchen-rush-service.js';
 import { requestKitchenStep, kitchenStep, stopKitchenStep } from '../shared/kitchen-rush-routing.js';
 
 const idText = order => '#' + String(order.id).replace(/^ord/, '');
 const write = (el, value) => { if (el.textContent !== value) el.textContent = value; };
 const safe = g => g.playing && !g.isCamp && !ui.modals;
-const describe = rec => {
-  const first = rec.plate[0];
-  if (first.startsWith('soup_')) return KR_INGREDIENTS[first.slice(5)].icon + '×3🍲 切好同锅';
-  return rec.id === 'salad' ? '🥬切 + 🍅切 · 同盘' : '🐟切 + 🍚煮 · 同盘';
-};
 
 function selectTicket(g, order) {
   if (!safe(g) || !focusOrder(g.k, order.id)) return;
@@ -27,22 +23,20 @@ function selectTicket(g, order) {
 
 function ticket(g, o) {
   const recipe = KR_RECIPES[o.recipe];
-  const time = h('span', { class: 'kr-ticket-eta' });
-  const fill = h('i');
+  const time = h('span', { class: 'kr-ticket-eta' + (g.isCamp || g.partnerTickets ? ' kr-stamp' : '') });
   const name = (o.vip ? '👑' : '') + recipe.name;
   const detail = [idText(o), name, o.resident, o.wish, recipe.steps].filter(Boolean).join(' · ');
   const el = h(g.isCamp ? 'div' : 'button', {
-    class: 'kr-ticket in bento-row-card' + (o.vip ? ' vip' : ''),
+    class: 'kr-ticket in' + (o.vip ? ' vip' : ''),
     'data-kr-order': o.recipe, 'data-kr-order-id': String(o.id),
     ...(o.vip && { 'data-kr-vip': '1' }),
     ...(o.resident && { 'data-kr-resident': o.resident }),
     'aria-label': (g.isCamp ? '' : '优先做 ') + detail,
     title: detail + (g.isCamp ? '' : ' · 点票优先做这单'),
     ...(!g.isCamp && { type: 'button', onclick: e => { e.stopPropagation(); selectTicket(g, o); } }),
-  }, h('b', {}, h('span', { class: 'kr-ticket-no' }, idText(o)), name), time,
-    h('small', {}, describe(recipe)), h('div', { class: 'kr-ticket-t', hidden: !!g.partnerTickets }, fill));
+  }, ...kitchenSlip(recipe, idText(o), o.vip, time));
   g.orderBar.append(el);
-  return { el, time, fill };
+  return { el, time, detail };
 }
 
 export function renderKitchenTickets(g) {
@@ -54,24 +48,30 @@ export function renderKitchenTickets(g) {
   }
   for (const o of k.orders) {
     if (!g.ticketEls.has(o.id)) g.ticketEls.set(o.id, ticket(g, o));
-    const { el, time, fill } = g.ticketEls.get(o.id);
+    const { el, time, detail } = g.ticketEls.get(o.id);
     const focused = !g.isCamp && o === chosen;
     const fraction = Math.min(1, Math.max(0, o.left / (o.limit || o.maxTime || 80)));
     const secs = Math.ceil(o.left);
-    if (!g.partnerTickets) fill.style.transform = `scaleX(${fraction.toFixed(3)})`;
     if (el._focused !== focused) {
       el._focused = focused;
       if (!g.isCamp) el.setAttribute('aria-pressed', String(focused));
     }
-    if (el._secs === secs && el._sugar === !!o.candySweetened && !g.partnerTickets) continue;
-    el._secs = secs;
+    const label = g.partnerTickets ? (focused ? '主做' : '可选') : g.isCamp ? '练习' : secs;
+    const band = fraction < .33 ? 'warn' : fraction < .7 ? 'mid' : 'hot';
+    if (el._label === label && el._sugar === !!o.candySweetened && el._band === band) continue;
+    el._label = label;
+    el._band = band;
     el._sugar = !!o.candySweetened;
-    write(time, g.partnerTickets ? (focused ? '主做' : '可选') : g.isCamp ? '练习' : secs + '秒');
+    write(time, String(label));
+    const eta = typeof label === 'number' ? '剩余 ' + label + ' 秒' : label;
+    el.setAttribute('aria-label', (g.isCamp ? '' : '优先做 ') + detail + ' · ' + eta);
+    // 联机副厨没有主厨的耐心计时，练习不会超时，两者只盖章。
+    if (!g.partnerTickets && !g.isCamp) time.style.setProperty('--remaining', fraction.toFixed(3) + 'turn');
     el.dataset.krTip = g.partnerTickets ? '0' : String(krLevel.calcOrderTip(KR.tipMax * k.mod.tip, fraction));
     el.classList.toggle('sweetened', !!o.candySweetened);
-    el.classList.toggle('hot', fraction >= .7);
-    el.classList.toggle('mid', fraction >= .33 && fraction < .7);
-    el.classList.toggle('warn', fraction < .33);
+    el.classList.toggle('hot', band === 'hot');
+    el.classList.toggle('mid', band === 'mid');
+    el.classList.toggle('warn', band === 'warn');
   }
   if (!g.isCamp) syncService(g);
   g.syncHudPills?.();
@@ -107,16 +107,20 @@ function changeRole(g) {
 }
 
 function actionButton(kind, data, apply) {
-  const label = h('span'), job = h('strong');
+  const isRole = kind === 'kr-role';
+  const label = h('span'), job = h('strong'), who = h('b', {}, isRole ? '副厨' : '');
+  const badge = h('span', { class: 'kr-chef' }, chefCallout(), isRole ? who : label);
+  const call = h('span', { class: 'kr-call' }, isRole ? label : who, job);
   const el = h('button', {
     type: 'button', class: 'kr-task ' + kind, ...data,
     onclick: e => { e.stopPropagation(); apply(); },
-  }, label, job);
-  return { el, label, job };
+  }, badge, call);
+  return { el, who, label, job };
 }
 
 export function createKitchenService(g) {
-  const name = h('strong'), progress = h('span');
+  const number = h('span'), dish = h('span', { class: 'kr-speech-recipe' });
+  const name = h('strong', {}, number, dish), progress = h('span');
   const steps = [0, 1].map(i => actionButton('kr-step', { 'data-kr-step': String(i + 1) }, () => askKitchenStep(g, i)));
   const role = actionButton('kr-role', { 'data-kr-role': 'relay' }, () => changeRole(g));
   const heading = kitchenHeading(g, name, progress);
@@ -124,7 +128,7 @@ export function createKitchenService(g) {
     type: 'button', class: 'kr-tip-camp-btn', 'data-kr-go-camp': '1', title: '前往主厨训练营', 'aria-label': '前往主厨训练营',
     onclick: () => { if (safe(g)) g.switchToOpts(g.campOptions(1)); },
   }, svg('book', 'i-svg'), h('span', {}, '训练营'));
-  g.service = { heading, name, progress, steps, role, tasks: [], nextAt: -1 };
+  g.service = { heading, name, number, dish, progress, steps, role, tasks: [], nextAt: -1 };
   g.tipSubEl = steps[0].job;
   g.tipEl = h('div', {
     class: 'kr-service', 'data-kr-level': String(g.level.n), hidden: g.isCamp,
@@ -161,7 +165,9 @@ function syncStep(g, slot) {
   btn.el.disabled = wait && !active;
   btn.el.dataset.chef = String(i + 1);
   btn.el.classList.toggle('running', active);
-  write(btn.label, (i + 1) + 'P · ' + (active ? '点此停下' : wait ? '留意工位' : '点做一步' + key));
+  write(btn.who, (i + 1) + 'P' + key);
+  write(btn.label, active ? '停下' : wait ? '待命' : '跟做');
+  if (btn.el.getAttribute('aria-pressed') !== String(active)) btn.el.setAttribute('aria-pressed', String(active));
   write(btn.job, taskLabel(k, job, emptyTask(g, i), false));
 }
 
@@ -177,9 +183,10 @@ function syncService(g, force = false) {
   service.coop = g.coop;
   service.active = k.active;
   service.touch = g.touchMode;
-  const selected = order ? idText(order) + ' ' + KR_RECIPES[order.recipe].name : g.level.name;
-  write(service.name, selected);
-  const status = order ? kitchenProgress(k, order).label : (g.net ? emptyTask(g, k.active) : '开档备菜');
+  // 已选菜名由左侧票夹显示，口令保留单号和制作状态，读屏可听到完整菜名。
+  write(service.number, order ? idText(order) : '');
+  write(service.dish, order ? ' ' + KR_RECIPES[order.recipe].name : g.level.name);
+  const status = order ? kitchenCall(kitchenProgress(k, order)) : (g.net ? emptyTask(g, k.active) : '开档备菜');
   write(service.progress, status);
   service.tasks = k.chefs.map((_, i) => i === bot ? assignment : krServiceTask(k, i));
   syncStep(g, 0);
@@ -191,7 +198,7 @@ function syncService(g, force = false) {
   if (service.role.el.dataset.krRole !== role) service.role.el.dataset.krRole = role;
   service.role.el.title = prep ? '你装盘出餐。点击改为接力，副厨能替你完成亲手备过的菜。'
     : '副厨会接手你备过的菜。点击改为只备菜，留给你装盘出餐。';
-  write(service.role.label, prep ? '副厨 · 只备菜 ⇄' : '副厨 · 接力 ⇄');
+  write(service.role.label, prep ? '只备菜 ⇄' : '接力 ⇄');
   const waiting = k.chefs[bot].stun > 0 ? '撞晕恢复中' : prep ? '等你装盘' : '等你搭手';
   write(service.role.job, taskLabel(k, service.tasks[bot], waiting, true));
 }

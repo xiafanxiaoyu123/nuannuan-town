@@ -7,7 +7,7 @@ import { THREE, mat, cbox, box, cyl, sph, torus, group, glow } from '../core/kit
 import { app } from '../core/app.js';
 import { h } from '../core/util.js';
 import { bread } from '../live/props.js';
-import { mountWorldLayer, fitStationCamera, objectScreenPoint } from './touch-stations.js';
+import { mountWorldLayer, addWorldTag, layoutWorldTags, fitStationCamera, objectScreenPoint } from './touch-stations.js';
 
 export const QUEUE_Z = -3.2, SERVE_Z = -2.05, OVEN_Z = -0.72, BENCH_Z = 1.05, BENCH_TOP = 1.12, SHELF_Y = 1.98, BOARD_X = -1.28;
 // 宽屏把工位横向摊开（只摊位置，不拉伸模型）：16:10 左右不摊，越宽摊得越开，最多 1.2 倍
@@ -23,7 +23,7 @@ const makeHitBox = (w, hgt, d, y = hgt / 2) => {
   m.position.y = y;
   return m;
 };
-// 台面不写字：当前状态的文字只放进读屏区，画面上靠颜色、火苗、空盘和工具高低表示
+// 读屏区保留完整的状态说明，工位短标签只提示眼前能做的动作。
 const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
 function addState(bakery, cls, attrs = {}) {
   const el = h('span', { class: cls, ...attrs });
@@ -37,6 +37,68 @@ const setPick = (bakery, obj, kind, index = 0) => {
   bakery.stationPicks.push(obj);
   return obj;
 };
+
+// 文字贴在工位下沿。指针仍然由原网格拾取，标签不会拦截点按或拖动。
+function mountWorkCaptions(bakery, flavors) {
+  const labels = {};
+  const add = (kind, index, pos, text) => {
+    const el = h('span', { class: 'bk-caption', 'data-bake-tool': kind, 'aria-hidden': 'true' }, text);
+    const point = addWorldTag(bakery, el, pos, 'mid');
+    (labels[kind] ||= [])[index] = point;
+  };
+  const front = {
+    basin: ['面团', '面团'], board: ['放面团', '放面团'],
+    glaze: flavors.map(f => f.name.replace(f.icon, '').slice(0, 2)),
+    filler: ['注馅'], knife: ['割包'], mist: ['降温'],
+  };
+  for (const item of bakery.stationPicks) {
+    const { kind, index } = item.userData.pick;
+    if (!front[kind]) continue;
+    const x = item.getWorldPosition(new THREE.Vector3()).x;
+    add(kind, index, [x, BENCH_TOP, BENCH_Z + 0.78], front[kind][index]);
+  }
+  const sx = bakery.sx;
+  const knobX = bakery.stationPicks.find(o => o.userData.pick.kind === 'knob').position.x;
+  add('knob', 0, [knobX, 1.25, OVEN_Z + 0.64], '调火');
+  add('partner', 0, [4.45 * sx, 1.25, OVEN_Z + 0.64], '搭档');
+  add('warmer', 0, [3.98 * sx, SHELF_Y, SERVE_Z + 0.56], '保温');
+  add('tasting', 0, [-3.98 * sx, SHELF_Y, SERVE_Z + 0.56], '试吃');
+  bakery.workCaptions = labels;
+}
+
+export function syncShelfCaptions(bakery, titles) {
+  if (!bakery.workCaptions) return;
+  const items = bakery.workCaptions.bread ||= [];
+  const slots = Math.max(bakery.displayMax, titles.length);
+  while (items.length < titles.length) {
+    const el = h('span', { class: 'bk-caption', 'data-bake-tool': 'bread', 'aria-hidden': 'true' });
+    items.push(addWorldTag(bakery, el, [0, SHELF_Y, SERVE_Z + 0.56], 'mid'));
+  }
+  items.forEach(({ pos, el }, i) => {
+    el.hidden = i >= titles.length;
+    setText(el, titles[i] || '');
+    pos.x = (i - (slots - 1) / 2) * shelfGap(slots);
+  });
+  if (!titles.length || !bakery.controls?.isConnected) return;
+  layoutWorldTags(bakery);
+  positionPreorder(bakery);
+}
+
+function updateToolCaptions(bakery) {
+  const labels = bakery.workCaptions;
+  if (!labels) return;
+  for (const { el } of labels.glaze) {
+    el.hidden = !!bakery.net;
+    el.classList.toggle('resting', bakery.glazeCd > 0);
+  }
+  labels.knife[0].el.hidden = !!bakery.shapeUsed;
+  setText(labels.knob[0].el, bakery.flame.id === 'quick' ? '改慢烤' : '改快烤');
+  setText(labels.warmer[0].el, bakery.warmerActive ? '关保温' : '保温');
+  setText(labels.mist[0].el, bakery.coolCd > 0 ? '冷却中' : '降温');
+  const partner = labels.partner[0].el;
+  partner.hidden = !!bakery.net || bakery.coop;
+  setText(partner, bakery.aiPriority === 'oven' ? '守炉中' : '裱花中');
+}
 
 // 工位全部摆在一条前台上，从左到右就是做面包的顺序：面团盆 → 案板 → 三色糖霜 → 注馅 → 割包刀 → 水雾。
 // 盆沿颜色对应最合适的烤炉，悬着的刷子表示要刷蛋液，工具沉下去表示还在歇。
@@ -211,6 +273,7 @@ export function buildBakeryStations(bakery, sc, glazeFlavors) {
   };
   sc.add(bakery.partnerCue.oven, bakery.partnerCue.decor);
   bakery.mistTool = mist;
+  mountWorkCaptions(bakery, glazeFlavors);
   // 首关引导的箭头：悬在下一步要点的面团盆或案板上方
   bakery.coachArrow = group(0, 0, 0, cyl(0.34, 0.01, 0.4, '#ff5f93', 0, 0, 0, { seg: 18, cast: false }), cyl(0.15, 0.15, 0.34, '#ff5f93', 0, 0.38, 0, { seg: 12, cast: false }));
   bakery.coachArrow.rotation.x = -0.62; // 跟镜头俯角一致，箭头正对玩家
@@ -275,6 +338,8 @@ export function syncBakeryBasins(bakery, breadCraft) {
   bakery.basins.forEach((basin, mi) => {
     const b = bakery.menu[mi];
     const el = basin.tag.el;
+    const caption = bakery.workCaptions?.basin[mi].el;
+    if (caption) setText(caption, b?.name || '面团');
     while (basin.dough.children.length) basin.dough.remove(basin.dough.children[0]);
     basin.g.visible = true;
     if (!b) {
@@ -335,6 +400,10 @@ export function syncBakeryBoard(bakery) {
   const free = bakery.board.filter((x) => !x).length;
   const anyProofed = bakery.board.some((x) => x && ((x.proof || 0) >= 0.5 || x.proofed));
   const anyGolden = bakery.board.some((x) => x && isGoldenDough(x));
+  bakery.workCaptions?.board.forEach(({ el }, i) => {
+    const dough = bakery.board[i];
+    setText(el, !dough ? '放面团' : dough.brushed ? '入炉' : '刷蛋液');
+  });
   const needBrush = bakery.board.some((x) => x && !x.brushed);
   bakery.boardTag.el.dataset.proofed = anyProofed ? '1' : '';
   bakery.boardTag.el.dataset.goldenProof = anyGolden ? '1' : '';
@@ -766,6 +835,7 @@ export function syncBakeryTools(bakery, burn) {
   const canCool = bakery.coolCd <= 0 && bakery.ovens.some((o) => o && o.k > (bakery.ovenRange(o)[0] + bakery.ovenRange(o)[1]) / 2 && o.k < burn);
   for (const tool of bakery.glazeTools) tool.g.visible = !bakery.net;
   bakery.knifeMesh.visible = !bakery.shapeUsed;
+  updateToolCaptions(bakery);
   bakery.knobDial.rotation.y = quick ? -1.1 : 0.6;
   bakery.lampBulb.material = bakery.warmerActive ? bakery.lampOn : bakery.lampOff;
   syncBakeryPlates(bakery);
@@ -809,7 +879,12 @@ export function fitBakeryCamera(bakery) {
   const W = app.width || innerWidth, H = app.height || innerHeight;
   const pitch = H < 500 ? 0.62 : Math.min(0.86, Math.max(0.62, 1.16 - W / H * 0.28));
   const bar = bakery.hudEl?.querySelector?.('.gtop')?.getBoundingClientRect?.().bottom || 52;
-  fitStationCamera(bakery, framePoints(bakery), { pitch, bottom: 4, top: H < 500 ? bar + 34 : Math.max(bar + 100, H * 0.27) });
+  fitStationCamera(bakery, framePoints(bakery), { pitch, bottom: H < 500 ? 19 : 9, top: H < 500 ? bar + 34 : Math.max(bar + 100, H * 0.27) });
+  positionPreorder(bakery, bar);
+}
+Object.assign(fitBakeryCamera, SHARED_PUZZLE_API);
+
+function positionPreorder(bakery, bar = bakery.hudEl.querySelector('.gtop')?.getBoundingClientRect().bottom || 52) {
   // 预订单排在左上分数牌下面、左边对齐，给第一位客人的气泡让位；矮屏时不能钻到顶栏下面
   const card = bakery.preorderEl, edge = bakery.hudEl?.querySelector?.('.gcombo')?.offsetLeft;
   if (card?.offsetHeight) {
@@ -817,7 +892,6 @@ export function fitBakeryCamera(bakery) {
     if (edge > 0) card.style.left = edge + card.offsetWidth / 2 + 'px';
   }
 }
-Object.assign(fitBakeryCamera, SHARED_PUZZLE_API);
 
 // 测试与键盘焦点用：某个工位在屏幕上的中心点
 export function stationScreenPoint(bakery, kind, index = 0) {

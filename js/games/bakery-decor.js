@@ -1,20 +1,133 @@
 // 麦香面包房 · 两台设备联机的 P2 裱花台（3D）。通用的房间同步、面板、计时与结算在 pack-station.js。
 // P2 在自己设备上只看到房主（P1）刚出炉的面包，不看炉子；每份按五步处理：
 // 抹糖霜 → 挤花线 → 割刀口 → 装袋 → 封口贴，完成后交给房主，房主按品质给这份面包上糖霜倍率。
-import { THREE, cbox, box, cyl, group, sph } from '../core/kit.js';
-import { buildRoom, roomLights, wallWindow, shelf } from './common.js';
+import { THREE, cbox, cyl, group, sph, torus, mergeStatic } from '../core/kit.js';
+import { app } from '../core/app.js';
+import { roomLights } from './common.js';
 import { audio } from '../core/audio.js';
-import { h } from '../core/util.js';
-import { bread, breadIco } from '../live/props.js';
-import { BREADS } from '../live/data.js';
+import { bread } from '../live/props.js';
+import { BakeryDecorHud } from './bakery-decor-hud.js';
 import { PackStationGame } from './pack-station.js';
 import {
   DECOR_STEP_INFO, DECOR_FLAVORS, DECOR_BAGS, PIPE_TIME, CUT_SPEED, CUT_ZONE, SEAL_SPEED, SEAL_ZONE,
   scoreGlaze, pipeSequence, scorePipe, scoreBag, scoreZone, pingPong, decorPoints,
 } from '../shared/bakery-decor.js';
 
-const PIPE_ICON = { left: '←', right: '→', up: '↑', down: '↓' };
 const BENCH_Y = 0.95;
+const CENTER_Z = -0.66;
+const TOOL_SWING = 1.7;
+const HALF_TURN = Math.PI / 2;
+
+// 桌布只用一张可随场景释放的小纹理，折边、缝线和格纹都画进同一面。
+function gingham() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 768;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff6e2';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = 'rgba(228, 110, 97, .16)';
+  for (let i = 0; i < canvas.width; i += 48) {
+    ctx.fillRect(i, 0, 24, canvas.height);
+    ctx.fillRect(0, i, canvas.width, 24);
+  }
+  for (const z of [208, 568]) {
+    ctx.fillStyle = '#f0a490';
+    ctx.fillRect(0, z - 6, canvas.width, 12);
+    ctx.fillStyle = '#fff3c8';
+    for (let i = 0; i < canvas.width; i += 14) ctx.fillRect(i, z - 1, 8, 2);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 2);
+  map.offset.set(0.5, 0.5);
+  const cloth = new THREE.Mesh(new THREE.PlaneGeometry(20, 15), new THREE.MeshLambertMaterial({ map }));
+  cloth.rotation.x = -HALF_TURN;
+  cloth.position.set(0, BENCH_Y, CENTER_Z);
+  cloth.receiveShadow = true;
+  return cloth;
+}
+
+function turntable() {
+  const board = group(0, BENCH_Y, CENTER_Z);
+  board.add(
+    cyl(1.18, 1.14, 0.12, '#b86938', 0, 0, 0, { seg: 52 }),
+    cyl(1.17, 1.18, 0.06, '#f4bd78', 0, 0.12, 0, { seg: 52 }),
+    cyl(1.07, 1, 0.06, '#fff5da', 0, 0.18, 0, { seg: 52 }),
+    torus(1.01, 0.012, '#d29241', 0, 0.245, 0, { rx: HALF_TURN }),
+    torus(0.91, 0.01, '#f2aa92', 0, 0.245, 0, { rx: HALF_TURN }),
+  );
+  for (let i = 0; i < 36; i++) {
+    const a = Math.PI * i / 18;
+    board.add(sph(0.023, '#fffaf2', Math.cos(a) * 1.06, 0.232, Math.sin(a) * 1.06, { seg: 6, cast: false }));
+  }
+  mergeStatic(board, [], { bakeColors: true });
+  return board;
+}
+
+function frostingPot(x, z, flavor) {
+  const pot = group(x, BENCH_Y, z);
+  pot.add(
+    cyl(0.27, 0.2, 0.23, '#fff8e5'),
+    torus(0.254, 0.026, flavor.color, 0, 0.225, 0, { rx: HALF_TURN }),
+    cyl(0.225, 0.214, 0.03, flavor.color, 0, 0.205),
+    torus(0.13, 0.027, flavor.color, 0, 0.233, 0, { rx: HALF_TURN }),
+    sph(0.09, flavor.color, 0, 0.243),
+  );
+  const fruit = flavor.id === 'lemon' ? '#ffc737' : flavor.id === 'berry' ? '#f84351' : '#419751';
+  pot.add(sph(0.07, fruit, -0.045, 0.314, 0.02), sph(0.045, '#4da75d', 0.023, 0.329, -0.02));
+  mergeStatic(pot, [], { bakeColors: true });
+  return pot;
+}
+
+function pastryWrap(id, height) {
+  const pack = group();
+  if (id === 'kraft') {
+    pack.add(
+      cbox(1.32, height, 0.89, '#dfa262', 0, height / 2, 0, { r: 0.13 }),
+      cbox(1.27, 0.07, 0.42, '#f6c487', 0, height + 0.006, -0.19, { r: 0.035 }),
+      cbox(1.24, 0.03, 0.04, '#bd763e', 0, height + 0.032, 0.01, { r: 0.014 }),
+      cbox(0.12, height, 0.907, '#fff1bf', 0, height / 2, 0, { r: 0.035 }),
+      cbox(0.12, 0.05, 0.87, '#fff1bf', 0, height + 0.051, 0, { r: 0.024 }),
+    );
+    mergeStatic(pack, [], { bakeColors: true });
+    return pack;
+  }
+
+  pack.add(
+    cbox(1.28, height, 0.96, '#f48fa4', 0, height / 2, 0, { r: 0.07 }),
+    cbox(1.36, 0.15, 1, '#ffbdc6', 0, height, 0, { r: 0.04 }),
+    cbox(0.16, height, 0.98, '#c53351', 0, height / 2, 0, { r: 0.025 }),
+    cbox(0.16, 0.165, 1.02, '#c53351', 0, height, 0, { r: 0.03 }),
+    cbox(1.3, 0.029, 0.09, '#db5769', 0, height + 0.075, 0, { r: 0.014 }),
+  );
+  for (const s of [-1, 1]) {
+    const bow = torus(0.118, 0.036, '#c53351', 0.18 * s, height + 0.145, -0.25, { rx: HALF_TURN, rz: -s * 0.48 });
+    bow.scale.set(1.42, 0.66, 1);
+    pack.add(bow);
+  }
+  pack.add(sph(0.078, '#ffdd69', 0, height + 0.143, -0.18));
+  mergeStatic(pack, [], { bakeColors: true });
+  return pack;
+}
+
+function pastryKnife() {
+  return group(0, 0, 0,
+    cbox(0.09, 0.075, 0.88, '#7f939e', 0, 0, 0, { r: 0.032 }),
+    cbox(0.074, 0.043, 0.85, '#f0ffff', -0.015, 0.043, 0, { r: 0.018 }),
+    cbox(0.16, 0.18, 0.46, '#743040', 0, 0.052, 0.56, { r: 0.072 }),
+    cbox(0.17, 0.18, 0.078, '#febe61', 0, 0.052, 0.36, { r: 0.035 }),
+    sph(0.031, '#ffdf98', 0, 0.139, 0.62));
+}
+
+function waxStamp() {
+  return group(0, 0, 0,
+    cyl(0.15, 0.16, 0.07, '#edaa38'),
+    cyl(0.057, 0.09, 0.14, '#8b3c2e', 0, 0.07),
+    sph(0.112, '#b9424b', 0, 0.21),
+    sph(0.026, '#ffdbb8', -0.055, 0.285, 0.054));
+}
 
 // ——— 老爹烘焙店 (Papa's Bakeria) 四季节日限定糖霜 ———
 const HOLIDAY_FROSTING_LIST = Object.freeze([
@@ -97,118 +210,147 @@ export class BakeryDecorGame extends PackStationGame {
 
   build() {
     const sc = this.scene;
-    buildRoom(sc, { w: 18, d: 12, z0: -6.5, floorA: '#f6e3c8', floorB: '#fff4e0', wall: '#ffe9cf', trim: '#f6a56b', bg: '#ffe9cf' });
-    roomLights(sc, { ground: 0xffe6c9 });
-    const win = wallWindow(2.6, 2.2, '#f6a56b'); win.position.set(-4.2, 3.4, -6.45); sc.add(win);
-    const sh = shelf(3.4, BREADS.slice(0, 3).map((b) => { const m = bread(b.id); m.scale.setScalar(0.8); return m; }));
-    sh.position.set(3.4, 2.4, -6.2); sc.add(sh);
-    // 后景窑炉传递口与出炉木托盘：让 P2 能看到房主刚出炉递过来的热面包
-    this.ovenHatch = group(0, 0, -6.05);
-    this.ovenHatch.add(
-      box(2.8, 2.5, 0.9, '#e0a184', 0, 0, 0, { r: 0.1 }),
-      cbox(2.0, 1.35, 0.24, '#5b4252', 0, 1.25, 0.42, { r: 0.35 }),
-      cbox(1.6, 1.0, 0.16, '#ffb347', 0, 1.2, 0.48, { r: 0.28 }),
-    );
-    sc.add(this.ovenHatch);
-    // 裱花台：奶油色台面 + 左后角三瓶糖霜 + 左前包装袋/礼盒 + 右后角裱花袋 + 右前割包刀/封口贴 + 中央木砧板
-    sc.add(box(7.2, BENCH_Y, 2.6, '#e8b98d', 0, 0, -0.6, { r: 0.08 }));
-    sc.add(box(7.4, 0.1, 2.8, '#fff4e0', 0, BENCH_Y, -0.6, { r: 0.04 }));
+    roomLights(sc, { ground: 0xffe1cf, hemi: 1.18, sun: 2.1 });
+    sc.background = new THREE.Color('#ffe9cf');
+    sc.add(gingham());
     const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-    const addHit = (g, w, hgt, d, y = 0.25) => {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, hgt, d), hitMat);
+    const addHit = (g, w, height, depth, y = 0.25) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, height, depth), hitMat);
       m.position.y = y;
       g.add(m);
-    };
-    this.glazeProps = DECOR_FLAVORS.map((f, i) => {
-      const g = group(-2.85 + i * 0.56, BENCH_Y + 0.1, -1.45);
-      g.add(cyl(0.16, 0.18, 0.42, f.color, 0, 0, 0, { seg: 14 }), cyl(0.07, 0.07, 0.12, '#ffffff', 0, 0.42, 0, { seg: 10 }));
-      addHit(g, 0.52, 0.72, 0.52, 0.28);
       sc.add(g);
-      return this.tagStationPick(g, 'glaze', i, { icon: f.icon, id: f.id });
+    };
+
+    this.glazeProps = DECOR_FLAVORS.map((f, i) => {
+      const pot = frostingPot(-2.02 + (i === 1 ? -0.255 : 0), -1.63 + i * 0.64, f);
+      addHit(pot, 0.69, 0.48, 0.635);
+      return this.tagStationPick(pot, 'glaze', i, { icon: f.icon, id: f.id });
     });
     this.bagProps = DECOR_BAGS.map((b, i) => {
-      const g = group(-2.5 + i * 0.75, BENCH_Y + 0.1, -0.68);
-      g.add(cbox(0.46, 0.32, 0.36, b.color, 0, 0.16, 0, { r: 0.04 }));
-      addHit(g, 0.62, 0.58, 0.54, 0.22);
-      sc.add(g);
-      return this.tagStationPick(g, 'bag', i, { icon: b.icon, id: b.id });
+      const carton = pastryWrap(b.id, 0.42);
+      carton.scale.setScalar(0.54);
+      carton.position.set(1.59 + i * 0.81, BENCH_Y, -1.96 + i * 0.04);
+      carton.rotation.y = 0.11 - i * 0.25;
+      addHit(carton, 1.41, 0.67, 1.14);
+      return this.tagStationPick(carton, 'bag', i, { icon: b.icon, id: b.id });
     });
-    const pipingBag = group(2.35, BENCH_Y + 0.12, -1.45);
-    pipingBag.add(cyl(0.02, 0.2, 0.55, '#fffaf3', 0, 0, 0, { seg: 12 }));
-    pipingBag.rotation.z = Math.PI / 2.4;
-    addHit(pipingBag, 0.68, 0.68, 0.58, 0.2);
-    sc.add(pipingBag);
-    this.pipingBag = this.tagStationPick(pipingBag, 'pipe', 0, { icon: '🧁' });
-    this.knife = group(1.55, BENCH_Y + 0.12, -0.7);
-    this.knife.add(cbox(0.08, 0.02, 0.6, '#d9e2ec', 0, 0, 0, { r: 0.01 }), cbox(0.1, 0.06, 0.22, '#8a6a55', 0, 0, 0.38, { r: 0.02 }));
-    addHit(this.knife, 0.56, 0.56, 0.78, 0.16);
-    sc.add(this.knife);
-    this.tagStationPick(this.knife, 'cut', 0, { icon: '🔪' });
-    this.sealProp = group(2.45, BENCH_Y + 0.1, -0.68);
-    this.sealProp.add(cyl(0.22, 0.22, 0.12, '#ffd24f', 0, 0.06, 0, { seg: 14 }), cyl(0.14, 0.14, 0.14, '#fffdf7', 0, 0.07, 0, { seg: 12 }));
-    addHit(this.sealProp, 0.58, 0.55, 0.54, 0.2);
-    sc.add(this.sealProp);
-    this.tagStationPick(this.sealProp, 'seal', 0, { icon: '🏷️' });
-    this.board = group(0, BENCH_Y + 0.1, -0.7);
-    this.board.add(cbox(1.6, 0.08, 1.0, '#d9a877', 0, 0, 0, { r: 0.04 }));
-    addHit(this.board, 1.75, 0.9, 1.15, 0.36);
-    sc.add(this.board);
+    const bag = group(1.73, BENCH_Y + 0.205, -0.77,
+      cyl(0.225, 0.065, 0.68, '#fffbf0', 0, -0.34),
+      cyl(0.103, 0.16, 0.1, '#ed7395', 0, 0.325),
+      cyl(0.173, 0.101, 0.16, '#fff0ce', 0, 0.417),
+      cyl(0.068, 0.023, 0.14, '#90969f', 0, -0.48));
+    bag.rotation.set(-1.3, 0, 0.43, 'ZXY');
+    addHit(bag, 0.49, 1.04, 0.49, 0);
+    this.pipingBag = this.tagStationPick(bag, 'pipe', 0, { icon: '🧁' });
+    this.knife = this.tagStationPick(pastryKnife(), 'cut', 0, { icon: '🔪' });
+    addHit(this.knife, 0.4, 0.24, 1.2, 0.09);
+    this.sealProp = this.tagStationPick(waxStamp(), 'seal', 0, { icon: '🏷️' });
+    addHit(this.sealProp, 0.49, 0.45, 0.49, 0.16);
+    this.restTools();
+
+    this.board = turntable();
+    addHit(this.board, 2.13, 0.72, 1.86, 0.41);
     this.targetPickObj = this.tagStationPick(this.board, 'target', 0, { icon: '🍞' });
-    this.loaf = group(0, 0.06, 0); this.board.add(this.loaf);
-    this.decor = group(0, 0.06, 0); this.board.add(this.decor);
-    this.wrapG = group(0, 0.04, 0); this.board.add(this.wrapG);
-    this.camera.position.set(0, 6.4, 4.6);
-    this.camera.lookAt(0, BENCH_Y + 0.3, -0.35);
+    this.loaf = group(0, 0.245, 0);
+    this.decor = group(0, 0.245, 0);
+    this.wrapG = group(0, 0.245, 0);
+    this.board.add(this.loaf, this.decor, this.wrapG);
+    this.camera.position.set(0, 7.1, 4);
+    this.camera.lookAt(0, 1.19, CENTER_Z);
+  }
+
+  restTools() {
+    this.knife.position.set(2.28, BENCH_Y + 0.084, -0.765);
+    this.knife.rotation.y = -0.23;
+    this.sealProp.position.set(1.56, BENCH_Y, 0.11);
   }
 
   // ——— 一份面包的开始与清理 ———
   newResult(job) { return { id: job.id, flavor: job.want || 'berry', bag: 'kraft', steps: { glaze: 0, pipe: 0, cut: 0, bag: 0, seal: 0 } }; }
   startJob(job) {
     this.clearJob();
-    const m = bread(job.bread); m.scale.setScalar(1.1); this.loaf.add(m);
-    // 糖霜、花线、刀口和袋子都按这只面包的实际高度摆放（吐司高、可颂矮）
-    this.loaf.updateMatrixWorld(true);
-    const top = new THREE.Box3().setFromObject(m).max.y;
-    const base = new THREE.Vector3(); this.loaf.getWorldPosition(base);
-    this.top = Math.max(0.2, top - base.y);
-    this.pipes = pipeSequence(job.id); this.pipeAt = 0; this.pipeHits = 0;
-    if (this.ovenHatch) this.ovenHatch.scale.set(1.06, 0.95, 1.06);
+    const m = bread(job.bread);
+    m.scale.setScalar(({ baguette: 1.76, toast: 1.65, roll: 1.84 })[job.bread] || 2.03);
+    this.loaf.add(m);
+    m.updateMatrixWorld(true);
+    const size = new THREE.Box3().setFromObject(m).getSize(new THREE.Vector3());
+    this.top = size.y;
+    this.glazeWidth = Math.min(1.32, size.x * 0.89);
+    this.glazeDepth = Math.min(0.8, size.z * 0.84);
+    this.pipes = pipeSequence(job.id);
+    this.pipeAt = 0;
+    this.pipeHits = 0;
   }
+
   clearJob() {
-    this.clearGroup(this.loaf); this.clearGroup(this.decor); this.clearGroup(this.wrapG);
-    this.knife.position.set(1.55, BENCH_Y + 0.12, -0.7);
+    this.clearGroup(this.loaf);
+    this.clearGroup(this.decor);
+    this.clearGroup(this.wrapG);
+    this.loaf.visible = this.decor.visible = true;
+    this.restTools();
   }
-  onStepEnter(id) { if (id === 'cut') this.knife.visible = true; }
+
+  onStepEnter(id) {
+    this.restTools();
+    const meter = this.meterFor(id);
+    if (meter) this.setMeterPosition(0, meter);
+    if (!id) this.renderPanel();
+  }
+
   onSkipStep(id) {
-    if (id === 'glaze') {
-      const idFlav = this.job?.want || 'berry';
-      this.result.flavor = idFlav;
-      const f = DECOR_FLAVORS.find((x) => x.id === idFlav) || DECOR_FLAVORS[0];
-      this.decor.add(cbox(0.7, 0.05, 0.36, f.color, 0, (this.top || 0.3) + 0.01, 0, { r: 0.05 }));
-    } else if (id === 'pipe') {
-      const f = DECOR_FLAVORS.find((x) => x.id === this.result.flavor);
-      for (let p = 0; p < 4; p++) {
-        for (let k = 0; k < 3; k++) this.decor.add(sph(0.045, '#ffffff', -0.28 + p * 0.18 + k * 0.05, (this.top || 0.3) + 0.06, (k % 2 ? 0.05 : -0.05), { opacity: 0.95 }));
-        if (f) this.decor.add(sph(0.03, f.color, -0.28 + p * 0.18, (this.top || 0.3) + 0.1, 0));
-      }
-      this.pipeAt = 4;
-      this.pipeHits = 4;
-    } else if (id === 'cut') {
-      for (let k = 0; k < 3; k++) this.decor.add(cbox(0.03, 0.02, 0.22, '#7a4a2a', -0.2 + k * 0.2, (this.top || 0.3) + 0.05, 0.12, { r: 0.01, ry: 0.5 }));
-      this.knife.position.set(1.55, BENCH_Y + 0.12, -0.7);
-    } else if (id === 'bag') {
-      const bagId = this.job?.vip ? 'gift' : 'kraft';
-      this.result.bag = bagId;
-      const b = DECOR_BAGS.find((x) => x.id === bagId) || DECOR_BAGS[0];
-      const hgt = (this.top || 0.3) + 0.18;
-      this.wrapH = hgt;
-      this.wrapG.add(bagId === 'gift'
-        ? cbox(1.15, hgt, 0.8, b.color, 0, hgt / 2, 0, { r: 0.06, opacity: 0.8 })
-        : cbox(1.05, hgt + 0.15, 0.7, b.color, 0, (hgt + 0.15) / 2, 0, { r: 0.03, opacity: 0.8 }));
-    } else if (id === 'seal') {
-      this.wrapG.add(cyl(0.12, 0.12, 0.02, '#ffd24f', 0, (this.wrapH || 0.6) + (this.result.bag === 'gift' ? 0 : 0.15) + 0.01, 0, { seg: 14 }));
+    if (id === 'glaze') this.spread(this.job?.want || 'berry');
+    if (id === 'pipe') {
+      for (let i = 0; i < this.pipes.length; i++) this.rosette(i);
+      this.pipeAt = this.pipeHits = this.pipes.length;
+    }
+    if (id === 'cut') this.sliceBread();
+    if (id === 'bag') this.wrapBread(this.job?.vip ? 'gift' : 'kraft');
+    if (id === 'seal') this.stickSeal(true);
+  }
+
+  spread(id) {
+    this.result.flavor = id;
+    const color = DECOR_FLAVORS.find(f => f.id === id).color;
+    const w = this.glazeWidth, d = this.glazeDepth;
+    this.decor.add(cbox(w, 0.125, d, color, 0, this.top - 0.036, 0, { r: 0.062 }));
+    for (let i = -2; i <= 2; i++) {
+      const drop = sph(0.071, color, i * w * 0.184, this.top - 0.071, d * 0.435);
+      drop.scale.set(1.35, i % 2 ? 1.08 : 1.8, 0.86);
+      this.decor.add(drop);
     }
   }
+
+  rosette(i) {
+    const color = DECOR_FLAVORS.find(f => f.id === this.result.flavor).color;
+    const swirl = group((i - 1.5) * this.glazeWidth * 0.238, this.top + 0.053, -this.glazeDepth * 0.17);
+    for (let p = 0; p < 5; p++) {
+      const a = Math.PI * p * 0.4;
+      swirl.add(sph(0.056, '#fffbea', 0.044 * Math.cos(a), 0, 0.044 * Math.sin(a), { seg: 9 }));
+    }
+    swirl.add(sph(0.043, color, 0, 0.056, 0));
+    mergeStatic(swirl, [], { bakeColors: true });
+    this.decor.add(swirl);
+  }
+
+  sliceBread() {
+    for (const i of [-1, 0, 1]) {
+      this.decor.add(cbox(0.033, 0.031, this.glazeDepth * 0.34, '#884326',
+        this.glazeWidth * 0.27 * i, this.top + 0.027, this.glazeDepth * 0.22, { r: 0.012, ry: 0.5 }));
+    }
+  }
+
+  wrapBread(id) {
+    this.result.bag = id;
+    this.loaf.visible = this.decor.visible = false;
+    this.wrapH = id === 'gift' ? 0.545 : 0.63;
+    this.wrapG.add(pastryWrap(id, this.wrapH));
+  }
+
+  stickSeal(perfect) {
+    this.wrapG.add(cyl(0.125, 0.125, 0.038, perfect ? '#f5b43c' : '#f0c9d6',
+      0, this.wrapH + 0.096, 0, { seg: 18 }));
+  }
+
   points(steps) { return decorPoints(steps); }
 
   // ——— 操作 ———
@@ -220,82 +362,78 @@ export class BakeryDecorGame extends PackStationGame {
     else if (id === 'seal' && key === 'go') this.seal();
   }
   chooseFlavor(id) {
-    this.result.flavor = id;
-    const f = DECOR_FLAVORS.find((x) => x.id === id);
-    this.decor.add(cbox(0.7, 0.05, 0.36, f.color, 0, this.top + 0.01, 0, { r: 0.05 }));
+    this.spread(id);
     audio.sfx('perfect');
     this.finishStep(scoreGlaze(id, this.job.want));
   }
   pipe(dir) {
     const ok = dir === this.pipes[this.pipeAt] && this.stepT <= PIPE_TIME;
     if (ok) {
-      this.pipeHits++; audio.sfx('pop', 3);
-      const f = DECOR_FLAVORS.find((x) => x.id === this.result.flavor);
-      for (let k = 0; k < 3; k++) this.decor.add(sph(0.045, '#ffffff', -0.28 + this.pipeAt * 0.18 + k * 0.05, this.top + 0.06, (k % 2 ? 0.05 : -0.05), { opacity: 0.95 }));
-      if (f) this.decor.add(sph(0.03, f.color, -0.28 + this.pipeAt * 0.18, this.top + 0.1, 0));
+      this.pipeHits++;
+      audio.sfx('pop', 3);
+      this.rosette(this.pipeAt);
     } else audio.sfx('error');
     this.pipeAt++; this.stepT = 0;
-    if (this.pipeAt >= 4) this.finishStep(scorePipe(this.pipeHits));
+    if (this.pipeAt >= this.pipes.length) this.finishStep(scorePipe(this.pipeHits));
     else this.renderPanel();
   }
   cut() {
     const sc = scoreZone(pingPong(this.stepT, CUT_SPEED), CUT_ZONE);
-    for (let k = 0; k < 3; k++) this.decor.add(cbox(0.03, 0.02, 0.22, '#7a4a2a', -0.2 + k * 0.2, this.top + 0.05, 0.12, { r: 0.01, ry: 0.5 }));
+    this.sliceBread();
     audio.sfx(sc >= 1 ? 'harvest' : 'remove');
-    this.knife.position.set(1.55, BENCH_Y + 0.12, -0.7);
     this.finishStep(sc);
   }
   chooseBag(id) {
-    this.result.bag = id;
-    const b = DECOR_BAGS.find((x) => x.id === id);
-    const hgt = this.top + 0.18;
-    this.wrapH = hgt;
-    this.wrapG.add(id === 'gift'
-      ? cbox(1.15, hgt, 0.8, b.color, 0, hgt / 2, 0, { r: 0.06, opacity: 0.8 })
-      : cbox(1.05, hgt + 0.15, 0.7, b.color, 0, (hgt + 0.15) / 2, 0, { r: 0.03, opacity: 0.8 }));
+    this.wrapBread(id);
     audio.sfx('tab');
     this.finishStep(scoreBag(id, this.job.vip));
   }
   seal() {
     const sc = scoreZone(pingPong(this.stepT, SEAL_SPEED), SEAL_ZONE);
-    this.wrapG.add(cyl(0.12, 0.12, 0.02, sc >= 1 ? '#ffd24f' : '#f0c9d6', 0, (this.wrapH || 0.6) + (this.result.bag === 'gift' ? 0 : 0.15) + 0.01, 0, { seg: 14 }));
+    this.stickSeal(sc >= 1);
     audio.sfx(sc >= 1 ? 'harvest' : 'pop');
     this.finishStep(sc);
   }
 
-  // ——— 面板 ———
-  jobLine(job) {
-    const b = BREADS.find((x) => x.id === job.bread);
-    const want = DECOR_FLAVORS.find((f) => f.id === job.want);
-    return [
-      h('img', { class: 'bento-tile', src: breadIco(job.bread), alt: '' }),
-      h('em', { class: 'bento-stat-bar bento-row-card' }, `${b?.name || job.bread}${want ? ` · 客人想要${want.icon}${want.name}` : ' · 客人没点口味'}${job.vip ? ' · 熟客' : ''}`),
-    ];
+  // 步骤反馈让开刀口和印章；保持拖动目标在转台正中。
+  floatAt(position, text, style) {
+    const feedback = position.clone();
+    feedback.x -= 0.98;
+    feedback.z -= 0.42;
+    super.floatAt(feedback, text, style);
   }
+
+  // 刀和印章就是游标。两条定位线按同一投影计算，和规则共用落点区间。
+  createStationPanel() {
+    this.aimPoint = new THREE.Vector3();
+    this.pastry = new BakeryDecorHud(this);
+    this.actionsEl = this.pastry.actions;
+    return [this.pastry.panel];
+  }
+
+  renderPanel() { this.pastry?.render(); }
+
   meterFor(id) {
     if (id === 'cut') return { zone: CUT_ZONE, speed: CUT_SPEED };
     if (id === 'seal') return { zone: SEAL_ZONE, speed: SEAL_SPEED };
     return null;
   }
-  actionsFor(id) {
-    if (id === 'glaze') return DECOR_FLAVORS.map((f, i) => this.btn(`${i + 1} ${f.icon}${f.name}${f.id === this.job.want ? ' ★' : ''}`, 'n' + (i + 1), { class: 'bento-tile' }));
-    if (id === 'pipe') return [
-      h('span', { class: 'fpk-folds bento-stat-bar bento-row-card' }, ...this.pipes.map((d, i) => h('b', { class: (i < this.pipeAt ? 'done ' : i === this.pipeAt ? 'on ' : '') + 'bento-tile' }, PIPE_ICON[d]))),
-      this.btn('←', 'left', { class: 'bento-tile' }), this.btn('↑', 'up', { class: 'bento-tile' }), this.btn('↓', 'down', { class: 'bento-tile' }), this.btn('→', 'right', { class: 'bento-tile' }),
-    ];
-    if (id === 'cut') return [this.btn('🔪 割 (空格)', 'go', { class: 'bento-tile' })];
-    if (id === 'bag') return DECOR_BAGS.map((b, i) => this.btn(`${i + 1} ${b.icon}${b.name}${(b.id === 'gift') === !!this.job.vip ? ' ★' : ''}`, 'n' + (i + 1), { class: 'bento-tile' }));
-    if (id === 'seal') return [this.btn('🏷️ 贴 (空格)', 'go', { class: 'bento-tile' })];
-    return [];
+
+  setMeterPosition(position, { zone }) {
+    const cutting = this.stepInfo[this.step]?.id === 'cut';
+    const tool = cutting ? this.knife : this.sealProp;
+    const height = BENCH_Y + 0.245 + (cutting ? this.top + 0.19 : this.wrapH + 0.13);
+    tool.rotation.y = 0;
+    tool.position.set((position - 0.5) * TOOL_SWING, height, CENTER_Z);
+    const project = edge => app.project(this.aimPoint.set((edge - 0.5) * TOOL_SWING, height, CENTER_Z), this.camera);
+    const left = project(zone[0]), right = project(zone[1]);
+    this.pastry.showAim(left, right, position >= zone[0] && position <= zone[1]);
   }
+
   tickStep(id) {
-    if (id === 'cut') { this.knife.position.x = -0.6 + pingPong(this.stepT, CUT_SPEED) * 1.2; this.knife.position.y = BENCH_Y + 0.16 + (this.top || 0.3) + 0.08; }
-    else if (id === 'pipe' && this.stepT > PIPE_TIME && this.pipeAt < 4) this.pipe('timeout');
-    this.loaf.rotation.y = Math.sin(this.elapsed * 0.6) * 0.12;
-    if (this.ovenHatch) {
-      this.ovenHatch.scale.x += (1 - this.ovenHatch.scale.x) * 0.12;
-      this.ovenHatch.scale.y += (1 - this.ovenHatch.scale.y) * 0.12;
-      this.ovenHatch.scale.z += (1 - this.ovenHatch.scale.z) * 0.12;
-    }
+    this.pastry.placeProps();
+    if (id !== 'pipe') return;
+    this.pastry.showDeadline(this.stepT);
+    if (this.stepT > PIPE_TIME && this.pipeAt < this.pipes.length) this.pipe('timeout');
   }
 }

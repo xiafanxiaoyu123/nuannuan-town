@@ -2,8 +2,8 @@
 import { audio } from '../core/audio.js';
 import { fx } from '../core/fx.js';
 import { h, clamp } from '../core/util.js';
-import { foodIco, cropIco } from '../core/icons.js';
-import { fitBistroCamera, bistroStationNode } from './bistro-decor.js';
+import { icon } from '../core/icon-renderer.js';
+import { fitBistroCamera, bistroStationNode, dishModel, ingredientModel } from './bistro-decor.js';
 import { BISTRO_AUTO_COST, BISTRO_REROLL_COST, chooseBistroFranchisePerk } from './bistro-rogue.js';
 import { mountWorldLayer, addWorldTag, layoutWorldTags, worldBounds, pickAt, attachTouchPointer } from './touch-stations.js';
 import { BISTRO_LEVELS } from '../shared/bistro-levels.js';
@@ -43,11 +43,6 @@ export const AI_ROLES = [
 ];
 
 const ING_SHORT = Object.fromEntries(BISTRO_INGS.map((x) => [x.id, x.short]));
-const DISH_FOOD_KEYS = {
-  tomato_soup: 'tea', steak_plate: 'cake', shrimp_bisque: 'donut', surf_turf: 'sundae',
-  garden_platter: 'macaron', sauce_roast: 'cake', truffle_soup: 'coffee', dish_truffle_soup: 'coffee', custom_stew: 'tea',
-};
-const ING_CROP_KEYS = { tomato: 'strawberry', greens: 'apple', cheese: 'lemon', meat: 'peach', shrimp: 'wheat' };
 const DRAFT_CAT_ICONS = { dish: 'chef', device: 'gear', guest: 'bell', hazard: 'flame' };
 const PERK_UI = {
   golden_menu: { icon: 'sparkles', label: '传世金箔菜单' },
@@ -84,12 +79,13 @@ function setIconContent(el, sig, ...nodes) {
 }
 
 function dishIcoNode(recipeId) {
-  const src = foodIco(DISH_FOOD_KEYS[recipeId] || 'cake');
+  const model = BISTRO_RECIPES.find(r => r.id === recipeId) || { id: recipeId };
+  const src = icon('bistro:dish:' + recipeId, () => dishModel(model), { yaw: .35, pitch: .72 });
   return src ? h('img', { class: 'bistro-food-ico', src, alt: '', 'aria-hidden': 'true' }) : svg('chef');
 }
 
 function ingIcoNode(ingId) {
-  const src = cropIco(ING_CROP_KEYS[ingId] || 'wheat');
+  const src = icon('bistro:ing:' + ingId, () => ingredientModel(ingId), { yaw: .45, pitch: .5 });
   return src ? h('img', { class: 'bistro-food-ico', src, alt: '', 'aria-hidden': 'true' }) : svg('knife');
 }
 
@@ -212,17 +208,20 @@ function syncFranchiseAndDeliveryWidgets(bistro) {
 // ---------- 顶部纸质订单小票栏与底部店务船坞挂载 ----------
 function buildOrderTicketsBar(bistro) {
   bistro.orderViews = [0, 1, 2].map((i) => {
-    const name = h('b'), price = h('em'), recipe = h('div', { class: 'bistro-ticket-ings' }), progress = h('i'), tag = h('span', { class: 'bistro-tag' });
+    const name = h('b'), price = h('em'), recipe = h('div', { class: 'bistro-ticket-ings' });
+    const time = h('span', { class: 'bistro-time' }), tag = h('span', { class: 'bistro-tag' });
+    const starLabel = h('small', {}, '优先');
     const prio = h('span', {
       class: 'bistro-prio', role: 'button', tabindex: '0', 'data-bistro-prio': i,
       title: '标为共同优先：AI 会先备这张单的料并排队（P 切换）',
       onclick: (e) => { e.stopPropagation(); bistro.markPriority(i); },
       onkeydown: (e) => { if (e.code === 'Enter' || e.code === 'Space') { e.stopPropagation(); e.preventDefault(); bistro.markPriority(i); } },
-    }, svg('star'));
+    }, svg('star'), starLabel);
     const button = tileBtn('bistro-ticket bento-row-card', {
       'data-bistro-ticket': i, onclick: () => bistro.serveOrder(i), title: '交付这张订单，配方必须匹配',
-    }, h('div', { class: 'bistro-ticket-hd' }, h('span', { class: 'kbd' }, ['Q', 'T', 'R'][i]), name, price, prio), recipe, tag, h('div', { class: 'pt' }, progress));
-    return { button, name, price, recipe, progress, tag, prio };
+    }, h('div', { class: 'bistro-ticket-hd' }, h('span', { class: 'kbd' }, ['Q', 'T', 'R'][i]), name, price),
+    recipe, tag, time, prio);
+    return { button, name, price, recipe, time, tag, prio, starLabel };
   });
   bistro.orderBar = h('div', {
     class: 'bistro-orders bento-stat-bar',
@@ -750,6 +749,8 @@ export function renderBistroOrders(bistro) {
     if (view.prio) {
       view.prio.classList.toggle('on', isPrio);
       setAttribute(view.prio, 'aria-pressed', isPrio);
+      const action = isPrio ? '取消' : '优先';
+      if (view.starLabel.textContent !== action) view.starLabel.textContent = action;
     }
     if (ord && need) {
       const title = `${ord.party ? '双人桌 · ' : ''}${need.name}`;
@@ -759,9 +760,13 @@ export function renderBistroOrders(bistro) {
           : ord.party ? ` · 第 ${(ord.part || 0) + 1}/2 道` : '';
       const craftIcon = need.craft === 'cold' ? 'sparkles' : need.craft === 'sauce' ? 'sauce' : 'flame';
       const ingText = `配方：${need.ings.map((id) => ING_SHORT[id] || id).join(' + ')}${craftTag}`;
-      setIconContent(view.recipe, `ing:${need.id}:${ord.part || 0}`, svg(craftIcon), ingText);
+      setIconContent(view.recipe, `ing:${need.id}:${ord.part || 0}`,
+        ...need.ings.map((id) => ingIcoNode(id)), svg(craftIcon),
+        h('small', {}, need.craft === 'cold' ? '冷拼' : need.craft === 'sauce' ? '淋酱' : '下锅'));
+      setAttribute(view.button, 'aria-label', `${title}，${ingText}，交付订单`);
     } else {
-      setIconContent(view.name, 'empty', '等待新订单…');
+      setIconContent(view.name, 'empty', '等待出单');
+      setAttribute(view.button, 'aria-label', '等待出单');
       setIconContent(view.recipe, 'empty');
     }
     if (view.tag) {
@@ -780,7 +785,8 @@ export function renderBistroOrders(bistro) {
     const tone = pct > 0.58 ? 'good' : pct > 0.30 ? 'mid' : 'low';
     view.button.classList.toggle('urgent', !!ord && pct <= 0.3);
     setAttribute(view.button, 'data-patience-tone', ord ? tone : 'idle');
-    view.progress.style.transform = `scaleX(${pct})`;
+    const remaining = ord ? `${Math.max(0, Math.ceil(ord.patience))}s` : '';
+    if (view.time.textContent !== remaining) view.time.textContent = remaining;
   });
 }
 

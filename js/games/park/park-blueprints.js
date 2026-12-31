@@ -14,15 +14,15 @@ import { buildParkStreet } from '../../shared/park-opening.js';
 
 export const PARK_BUILD_BLUEPRINTS = Object.freeze({
   tabs: Object.freeze([
-    ['scenery', '🧱 景物摊位'],
-    ['rides', '🎠 设施选址'],
-    ['path', '🛤️ 步道网格'],
-    ['track', '🎢 轨道特技'],
+    ['scenery', '🧱', '景物', '景物摊位'],
+    ['rides', '🎠', '设施', '设施选址'],
+    ['path', '🛤️', '步道', '步道网格'],
+    ['track', '🎢', '轨道', '轨道特技'],
   ]),
   gridSteps: Object.freeze([
-    { step: 0.5, label: '📐 网格 0.5m' },
-    { step: 1, label: '📐 网格 1m' },
-    { step: 0, label: '📐 网格 关' },
+    { step: 0.5, label: '网格 0.5m' },
+    { step: 1, label: '网格 1m' },
+    { step: 0, label: '网格 关' },
   ]),
 });
 
@@ -177,7 +177,7 @@ export function renderShellInspector(host, index, { onUpdated } = {}) {
             buildNextCfg({ w: hasWall ? 0 : 1 }),
             hasWall ? '已切换为敞开亭柱' : '已加装防雨半墙（增强遮挡）',
           ),
-        }, hasWall ? `🧱 ${CORE_SHELL_LABELS.w[1]}` : `🏛️ ${CORE_SHELL_LABELS.w[0]}`),
+        }, CORE_SHELL_LABELS.w[hasWall ? 1 : 0]),
         h('button', {
           type: 'button',
           class: 'btn alt sm bento-tile',
@@ -205,11 +205,11 @@ export function renderBlueprintSection(host, { getAnchor, onApplied } = {}) {
     'data-bp-rot': '1',
     onclick: () => {
       rot = (rot + 1) % 4;
-      rotBtn.textContent = `🔄 旋转 ${rot * 90}°`;
+      rotBtn.textContent = `旋转 ${rot * 90}°`;
       syncPreview();
       audio.sfx('tap');
     },
-  }, '🔄 旋转 0°');
+  }, '旋转 0°');
 
   const parseJson = () => {
     const raw = jsonEl.value.trim();
@@ -247,7 +247,7 @@ export function renderBlueprintSection(host, { getAnchor, onApplied } = {}) {
       syncPreview();
       audio.sfx('tap');
     },
-  }, `📐 ${bp.name}`));
+  }, bp.name));
 
   const exportBtn = h('button', {
     type: 'button',
@@ -263,7 +263,7 @@ export function renderBlueprintSection(host, { getAnchor, onApplied } = {}) {
       audio.sfx('pop');
       ui.toast(`已导出 (${ax}, ${az}) 周边 8m 蓝图（${bp.items.length} 景物 / ${bp.paths.length} 步道）`, { dedupeKey: 'park-bp' });
     },
-  }, '📤 导出周边 8m');
+  }, '导出周边 8m');
 
   const applyBtn = h('button', {
     type: 'button',
@@ -289,7 +289,7 @@ export function renderBlueprintSection(host, { getAnchor, onApplied } = {}) {
       syncPreview();
       onApplied?.(res);
     },
-  }, '✨ 一键套用');
+  }, '一键套用');
 
   if (BUILT_IN_BLUEPRINTS[0]) jsonEl.value = JSON.stringify(BUILT_IN_BLUEPRINTS[0], null, 2);
   syncPreview();

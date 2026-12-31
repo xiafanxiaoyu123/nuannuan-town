@@ -1,50 +1,53 @@
 # 暖暖的方块小镇
 
-**4.1.0 · 花愿镇全面升级**　[下载本版](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/tag/v4.1.0)　·　[玩法手册](docs/PLAY.md)　·　[更新公告](docs/UPDATES.md)　·　[从源码运行](docs/BUILD.md)
+**4.1.1**　[下载游戏](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/tag/v4.1.1)　·　[玩法手册](docs/PLAY.md)　·　[图文公告](docs/UPDATES.md)　·　[从源码运行](docs/BUILD.md)
 
-[![花灯旅程与好友来访 · 阅读 4.1.0 图文公告](docs/images/4.1.0/cover.jpg)](docs/UPDATES.md)
+[![打开《暖暖的方块小镇》4.1.1 更新公告](docs/images/4.1.1/sea.png)](docs/UPDATES.md)
 
-早上开一家小店，午后在海边钓鱼，傍晚把新家具摆进小屋，等朋友来敲门。这是一款横屏的 3D 模拟经营同人游戏，支持本机存档。第一次来，先翻开广场的花灯手账，选一件今天想做的事。
+## 从甜品柜台到双人甲板，忙起来也能看清下一步
 
-**[花愿镇全面升级，开启全新的小镇生活！](docs/UPDATES.md)**
+花愿镇是一款横屏的 3D 模拟经营同人游戏。你可以在广场挑一家小店开张，独自出船钓鱼，或和朋友分工，轮流守着炉火和裱花台。想先试试手感，用本机进度就能开始。
 
-在四条路线中点亮 15 盏花灯，替街坊拆开 8 封来信，到两岸完成 12 幅手绘。小屋里多了 4 套家具，衣橱添了 9 套新衣，9 首场景配乐和 49 项互动音效也换了新声音。
+这次更新后，奶茶机和咖啡机都有了动作名，花店能一眼分清主花和配花。到了海上，船夫可以跟着箭头解钩，在甲板上给刚钓到的鱼量量身长。[看完整更新](docs/UPDATES.md)
 
 ## 下载与更新
 
-| 平台 | 下载 4.1.0 | 怎么开始 |
+| 平台 | 下载 4.1.1 | 怎么开始 |
 | --- | --- | --- |
-| Windows x64 | [便携版 ZIP](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.0/Town-Windows-x64-4.1.0.zip) | 完整解压后，运行文件夹里的「暖暖的方块小镇.exe」。保留同目录的其他文件。 |
-| Android | [APK · 版本号 51](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.0/Town-Android-4.1.0-51.apk) | 横屏游玩。沿用 4.0.6 的应用 ID 与调试签名，可在同签名版本上覆盖安装。 |
-| 浏览器 | [单文件 HTML](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.0/Town-Web-4.1.0.html) | 保存到本机，用支持 WebGL 的浏览器打开。直接打开时使用本机存档，无法登录、云同步、做客或寄送食盒。 |
+| Windows x64 | [便携版 ZIP](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.1/Town-Windows-x64-4.1.1.zip) | 完整解压后，运行文件夹里的「暖暖的方块小镇.exe」。保留同目录的其他文件。 |
+| Android | [APK · 版本号 52](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.1/Town-Android-4.1.1-52.apk) | 横屏游玩。沿用 4.1.0 的应用 ID 与调试签名，可在同签名版本上覆盖安装。 |
+| 浏览器 | [单文件 HTML](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.1/Town-Web-4.1.1.html) | 保存到本机，用支持 WebGL 的浏览器打开。直接打开时使用本机存档，无法登录、云同步、做客或寄送食盒。 |
 
-[核对下载文件的 SHA-256](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.0/SHA256SUMS.txt)　·　[查看历史版本](https://github.com/xiafanxiaoyu123/nuannuan-town/releases)
+[下载 4.1.1 自托管源码](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.1/Town-Source-4.1.1.zip)　·　[核对下载文件的 SHA-256](https://github.com/xiafanxiaoyu123/nuannuan-town/releases/download/v4.1.1/SHA256SUMS.txt)　·　[查看历史版本](https://github.com/xiafanxiaoyu123/nuannuan-town/releases)
 
 **更新前请先导出备份。** 保留原来的应用和数据。若系统提示签名不兼容，请先核对包来源，不要直接卸载。网页进度与浏览器和打开位置有关，移动文件或切换浏览器前先留一份备份。自由试玩和常规进度分开保存。
 
-## 今天想去哪儿
+## 选一家小店，或去海边玩
 
-沿着营业、种菜、钓鱼、布置四条路线点亮前 10 盏灯，随时能换路。后 5 盏跟着家园成长。途中可以到花愿邮局替居民回信，找阿絮交一份委托，或者去工坊岛给新房加一层屋顶。
-
-| [甜心咖啡屋](docs/PLAY.md#q-cafe) | [悠然钓场](docs/PLAY.md#q-tackle) |
+| [悠然钓场](docs/PLAY.md#q-fish) | [双人甲板](docs/PLAY.md#q-hook) |
 | --- | --- |
-| ![甜心咖啡屋游戏画面](docs/images/cafe.png) | ![悠然钓场游戏画面](docs/images/fish.png) |
-| 圆筒配吸管是奶茶，方形机器配带把杯是咖啡。 | 收起工具栏，留出水面和鱼群的位置。 |
+| ![水层间游动的鱼群和船舷工具](docs/images/4.1.1/fish.png) | ![船夫在甲板上的分步操作](docs/images/4.1.1/deck.png) |
+| 看鳍尾和花纹辨认鱼群，点「收起」空出水面。 | 船夫看弧盘掌握时机，跟着亮起的方向解钩。 |
 
-| [奇妙料理屋](docs/PLAY.md#q-chef) | [我的衣橱](docs/PLAY.md#q-wardrobe) |
+| [甜心咖啡屋](docs/PLAY.md#q-cafe) | [麦香面包房](docs/PLAY.md#q-bakery) |
 | --- | --- |
-| ![奇妙料理屋游戏画面](docs/images/kitchen.png) | ![我的衣橱游戏画面](docs/images/wardrobe.png) |
-| 同屏两人分工，备菜、下锅、装盘、出餐。 | 按套装找单件，试穿后再决定今天怎么搭。 |
+| ![甜品名牌与饮品机的出杯提示](docs/images/4.1.1/cafe.png) | ![四台烤炉和顾客的口味订单](docs/images/4.1.1/bakery.png) |
+| 认准「泡奶茶」和「冲拿铁」，出杯后记得上菜。 | 盯住各自的炉门，看到「出炉」就取。 |
 
-| [花愿音乐台](docs/PLAY.md#q-band) | [星梦海湾](docs/PLAY.md#q-show) |
+| [双人厨房](docs/PLAY.md#q-chef) | [餐厅经营](docs/PLAY.md#q-kitchen) |
 | --- | --- |
-| ![花愿音乐台游戏画面](docs/images/band.png) | ![星梦海湾游戏画面](docs/images/bay.png) |
-| 敲一段自己的节奏，听听乐队怎么回奏。 | 等到夜幕落下，在摩天轮前看一场烟花。 |
+| ![两名厨师分工与挂单菜票](docs/images/4.1.1/kitchen.png) | ![营业中的餐厅柜台与客人餐盘](docs/images/4.1.1/bistro.png) |
+| 左边看挂单，两位厨师各看自己的备菜提示。 | 看看盘沿还有多少时间，先照顾等得最久的客人。 |
 
-| 花语小筑 | 星梦裁缝铺 | 麦香面包房 |
-| --- | --- | --- |
-| ![两两合成花朵](docs/images/4.1.0/flower.webp) | ![四条布料轨道](docs/images/4.1.0/tailor.webp) | ![面包房的烤炉与展示架](docs/images/4.1.0/bakery.webp) |
-| 依次点选两格，合出客人想要的花。 | 三首新曲，复盘可以查看节拍偏差。 | 观察面包的外形，掌握出炉时机。 |
+| [花语小筑](docs/PLAY.md#q-flower) | [星梦裁缝铺](docs/PLAY.md#q-tailor) |
+| --- | --- |
+| ![花材、订单和包装台](docs/images/4.1.1/flower.png) | ![布面按键与四条缝制轨道](docs/images/4.1.1/tailor.png) |
+| 左侧看花材，右侧选包装。 | 按颜色跟上节拍，留意针数和技能。 |
+
+| [奇想染坊](docs/PLAY.md#q-dye) | [星梦海湾游乐园](docs/PLAY.md#q-rides) |
+| --- | --- |
+| ![染料瓶、战术地图和喷染工具](docs/images/4.1.1/dye.png) | ![游乐设施的方向和动作票](docs/images/4.1.1/park.png) |
+| 点「换工具」，用染料给地面换一种颜色。 | 跟着海盗船摆动，在高点敲钟。 |
 
 ## 朋友来了
 

@@ -20,6 +20,34 @@ const BISTRO_CUTS = {
     g.add(cbox(0.08, 0.07, 0.08, '#ffd24a', x, 0.1 + (i === 3 ? 0.05 : 0), z, { r: 0.012, ry: i * 0.4, cast: false }))),
 };
 
+// 菜单缩略图、拖拽预览和餐台使用同一份菜品模型。
+export const plate = (rim = '#f1dfcc') => [cyl(0.4, 0.3, 0.05, '#ffffff', 0, 0, 0, { seg: 22, cast: false }), torus(0.36, 0.022, rim, 0, 0.05, 0, { rx: Math.PI / 2, cast: false })];
+const bowl = (liquid) => [
+  cyl(0.38, 0.29, 0.05, '#ffffff', 0, 0, 0, { seg: 20, cast: false }), cyl(0.33, 0.2, 0.22, '#fffaf2', 0, 0.04, 0, { seg: 20 }), torus(0.32, 0.03, '#ffc2d4', 0, 0.26, 0, { rx: Math.PI / 2, cast: false }),
+  cyl(0.29, 0.29, 0.03, mat(liquid, { rough: 0.25 }), 0, 0.245, 0, { seg: 20, cast: false })];
+const steak = (x, z, s = 1) => group(x, 0.06, z,
+  cbox(0.36 * s, 0.13, 0.27 * s, '#9c4a34', 0, 0.06, 0, { r: 0.06, ry: 0.3 }), cbox(0.3 * s, 0.02, 0.21 * s, '#c26a4c', 0, 0.13, 0, { r: 0.01, ry: 0.3, cast: false }),
+  ...[-0.07, 0.03].map((d) => cbox(0.24 * s, 0.022, 0.028, '#6b2c20', d * 0.4, 0.14, d, { r: 0.008, ry: 0.75, cast: false })));
+const prawn = (x, y, z, ry = 0) => group(x, y, z, torus(0.1, 0.05, '#ff8f55', 0, 0, 0, { rx: Math.PI / 2, cast: false }), cbox(0.08, 0.03, 0.09, '#ff6a3d', -0.1, 0, 0.07, { r: 0.01, ry, cast: false }), sph(0.045, '#ffe0c4', 0.1, 0, 0, { cast: false }));
+const leaf = (x, z, s = 1) => sph(0.1 * s, s > 0.9 ? '#63c98a' : '#8fdcae', x, 0.1, z, { seg: 10, cast: false });
+const slice = (x, z, ry = 0) => group(x, 0.09, z, cyl(0.1, 0.1, 0.035, '#f0544f', 0, 0, 0, { seg: 14, cast: false }), cyl(0.07, 0.07, 0.04, '#ff8b7a', 0, 0, 0, { seg: 12, cast: false }));
+const DISH = {
+  tomato_soup: () => [...bowl('#ef5148'), group(0, 0.18, 0, leaf(-0.04, 0, 0.75), leaf(0.08, 0.05, 0.95)), sph(0.03, '#fff3e4', -0.14, 0.27, 0.09, { cast: false }), sph(0.025, '#fff3e4', 0.15, 0.27, -0.08, { cast: false })],
+  steak_plate: () => [...plate(), steak(-0.06, 0.03, 1.1), leaf(0.2, -0.12), leaf(0.25, 0.02, 0.8), leaf(0.1, -0.2, 0.8)],
+  shrimp_bisque: () => [...plate('#ffd98a'), sph(0.24, '#ffd36b', 0, 0.06, 0.02, { seg: 14 }), prawn(-0.1, 0.26, 0.06), prawn(0.12, 0.24, -0.04, 0.6), slice(0.22, 0.17), slice(-0.24, 0.16)],
+  surf_turf: () => [...plate('#e8c25a'), steak(-0.14, 0, 1), prawn(0.17, 0.14, 0.1), prawn(0.18, 0.14, -0.12, 0.6)],
+  garden_platter: () => [cyl(0.4, 0.3, 0.05, '#e6f6ff', 0, 0, 0, { seg: 22, cast: false }), torus(0.36, 0.028, '#7cc6f2', 0, 0.05, 0, { rx: Math.PI / 2, cast: false }), leaf(-0.14, -0.1), leaf(0.02, -0.17, 0.8), leaf(-0.2, 0.06, 0.8), leaf(0.16, -0.1),
+    ...[[0.1, 0.1], [-0.07, 0.13]].map(([x, z]) => cbox(0.17, 0.14, 0.13, '#ffd24a', x, 0.13, z, { r: 0.02, ry: x * 4 })), cbox(0.08, 0.08, 0.08, mat('#cfeeff', { opacity: 0.8, transparent: true }), 0.27, 0.1, 0.05, { r: 0.015, ry: 0.4, cast: false })],
+  sauce_roast: () => [...plate('#c98a5a'), steak(0, -0.04, 1.25), slice(-0.2, 0.17), slice(0.02, 0.22), slice(0.23, 0.13)],
+  truffle_soup: () => [...bowl('#a98566'), ...[[-0.06, 0.02], [0.1, -0.06]].map(([x, z]) => group(x, 0.26, z, cyl(0.035, 0.04, 0.08, '#fff3e0', 0, 0, 0, { seg: 8, cast: false }), sph(0.075, '#7a5138', 0, 0.09, 0, { cast: false })))],
+};
+export function dishModel(recipe, sauced = false) {
+  const id = String(recipe?.id || '').replace(/^dish_/, '');
+  const parts = DISH[id] ? DISH[id]() : [...bowl(recipe?.color || '#ff9a62'), ...(recipe?.ings || []).slice(0, 2).map((ing, i) => { const m = ingredientModel(ing); m.scale.setScalar(0.5); m.position.set(i ? 0.11 : -0.11, 0.22, 0.02); return m; })];
+  if (sauced && recipe?.craft === 'sauce') parts.push(cbox(0.36, 0.04, 0.28, mat('#5b2412', { rough: 0.15 }), 0, 0.23, -0.04, { r: 0.02, ry: 0.3, cast: false }), cyl(0.05, 0.06, 0.03, mat('#5b2412', { rough: 0.15 }), 0.2, 0.09, 0.03, { seg: 10, cast: false }));
+  return group(0, 0, 0, ...parts);
+}
+
 export function ingredientModel(id, chopped = false, cut = 0) {
   if (chopped) return choppedMesh(id === 'greens' ? 'lettuce' : id, BISTRO_CUTS);
   if (cut > 0) return partialCutMesh((g) => rawIngredient(id, g), BISTRO_CUTS[id] || CUT_SLICES[id === 'greens' ? 'lettuce' : id] || CUT_SLICES.tomato, cut);

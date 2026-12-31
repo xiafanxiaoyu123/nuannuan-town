@@ -59,7 +59,7 @@
 .dye-duet-dab.on { transform: translateY(2px); background: var(--paper); }
 .dye-stop-study { color: #873464; background: #fae5ef; }
 #ui .dye-duet-stick {
-  width: min(100%, 28vh);
+  position: relative; width: min(100%, 28vh);
   aspect-ratio: 1;
   display: grid;
   place-items: center;
@@ -69,6 +69,10 @@
   box-shadow: 0 3px #97748055, inset 0 0 0 2px var(--hand);
   pointer-events: auto;
   touch-action: none;
+}
+#ui .dye-duet-stick::after {
+  content: "移动"; position: absolute; bottom: -12px; pointer-events: none; padding: 3px 8px;
+  font-size: 12px; font-weight: 800; line-height: 1; background: var(--paper); color: var(--label); border-radius: 12px;
 }
 #ui .dye-duet-stick i { width: 48%; aspect-ratio: 1; border-radius: 50%; background: var(--hand); box-shadow: inset 0 3px #ffffff44, 0 3px #5e427242; pointer-events: none; touch-action: none; }
 .dye-duet-marker { position: absolute; top: 0; left: 0; font-size: clamp(12px,3.55vh,16px); }
@@ -86,8 +90,11 @@
 .dye-stitch-arrow[hidden] { display: none; }
 
 /* 1. 顶部正中：阶段与主时钟悬浮舱 */
+.dye-announcements {
+  position: absolute; left: 50%; top: var(--hud-top); transform: translateX(-50%); z-index: 3;
+  display: flex; flex-direction: column; align-items: center; gap: 6px; width: max-content;
+}
 .dye-top {
-  position: absolute; left: 50%; top: var(--hud-top); transform: translateX(-50%);
   display: flex; align-items: center; gap: 0.55rem; padding: 0.32rem 0.48rem 0.32rem 0.82rem; border-radius: 99rem;
   background: linear-gradient(180deg, rgba(255, 253, 249, 0.96) 0%, rgba(252, 238, 244, 0.94) 100%);
   backdrop-filter: none; -webkit-backdrop-filter: none;
@@ -141,23 +148,29 @@
 }
 .dye-quit-btn { color: #a34870; }
 .dye-quit-btn:hover { background: #fce4ec; color: #b8285b; }
-.dye-icon-btn:has(.dye-key-badge) .dye-icon-glyph { transform: translateY(-0.18rem); }
+.dye-hud .dye-art { display: block; width: 24px; height: 24px; flex: none; pointer-events: none; }
+.dye-hud .dye-art svg { display: block; width: 100%; height: 100%; stroke: none; }
+.dye-hud :is(.dye-icon-btn, .dye-chat-pill) {
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; padding: 0;
+}
+.dye-hud .dye-caption { font: inherit; font-size: 12px; font-weight: 800; line-height: 1; white-space: nowrap; pointer-events: none; }
+.dye-hud.touch .dye-chat-pill { left: calc(var(--u) * 9.3 + env(safe-area-inset-left, 0px)); }
 .dye-key-badge {
-  position: absolute; right: 0.1rem; bottom: 0.1rem; padding: 0.02rem 0.2rem; border-radius: 0.26rem;
+  position: absolute; right: -0.6rem; top: -0.1rem; padding: 0.02rem 0.2rem; border-radius: 0.26rem;
   background: #fffdf9; color: #a34870; box-shadow: inset 0 0 0 1px #f6d8e5; font-style: normal; font-family: var(--font-n);
-  font-variant-numeric: tabular-nums; font-size: 0.46rem; font-weight: 800; line-height: 1.05; pointer-events: none;
+  font-variant-numeric: tabular-nums; font-size: 10px; font-weight: 800; line-height: 1.05; pointer-events: none;
 }
 
 /* 事件预警与连击高光横幅（紧贴主时钟舱下方） */
 .dye-event {
-  position: absolute; left: 50%; top: 3.85rem; transform: translateX(-50%);
+  position: relative;
   display: flex; align-items: center; gap: 0.42rem; padding: 0.34rem 0.95rem; border-radius: 99rem;
   background: linear-gradient(180deg, rgba(255, 253, 248, 0.96) 0%, rgba(255, 246, 214, 0.93) 100%);
   backdrop-filter: none; -webkit-backdrop-filter: none;
   box-shadow: 0 0.18rem 0 #dfc288, var(--shadow-s), inset 0 1.5px 0 #ffffff, inset 0 0 0 2px #ffffff;
   font-size: 0.82rem; color: #9c3b4e; animation: dye-pop 0.35s var(--ease-pop); transition: opacity 0.22s; z-index: 3; white-space: nowrap;
 }
-.dye-event.hide { opacity: 0; pointer-events: none; }
+.dye-event.hide { display: none; }
 .dye-event.cat {
   background: linear-gradient(180deg, rgba(255, 253, 249, 0.96) 0%, rgba(227, 215, 244, 0.93) 100%);
   box-shadow: 0 0.18rem 0 #c2b2de, var(--shadow-s), inset 0 1.5px 0 #ffffff, inset 0 0 0 2px #ffffff;
@@ -308,39 +321,42 @@
   background: #fffdf9; box-shadow: inset 0 0 0 1.5px #ffffff, 0 1px 3px rgba(110, 60, 85, 0.16);
 }
 .dye-map-wrap.big .dye-map { width: 13rem; height: auto; }
-.dye-map-label { font-size: 0.58rem; color: #a34870; letter-spacing: 0.08em; font-weight: 700; }
+.dye-map-label { line-height: 1.05; font-size: max(12px, .75rem); color: #a34870; letter-spacing: 0.08em; font-weight: 700; }
 
 /* 4. 底部安全走廊船坞：液态染料槽 + 机关互动键 + 工具栏 */
 .dye-bottom {
   position: absolute; left: 50%; bottom: var(--hud-bottom); transform: translateX(-50%);
-  display: grid; justify-items: center; gap: 0.3rem; padding: 0.38rem 0.58rem; border-radius: 1.25rem;
-  background: linear-gradient(180deg, rgba(255, 253, 249, 0.95) 0%, rgba(252, 240, 245, 0.92) 100%);
+  display: flex; align-items: center; justify-content: center; gap: .5rem; padding: .36rem .52rem; border-radius: 1.15rem;
+  background: #38274e;
   backdrop-filter: none; -webkit-backdrop-filter: none;
   box-shadow: 0 0.2rem 0 #e2b4c2, var(--shadow-s), inset 0 1.5px 0 #ffffff, inset 0 0 0 2px #ffffff;
   z-index: 3;
 }
-.dye-dock-status { display: flex; align-items: center; justify-content: center; gap: 0.4rem; width: 100%; flex-wrap: nowrap; }
+.dye-dock-status { display: flex; align-items: center; gap: .4rem; }
 .dye-ink {
-  position: relative; width: 9.8rem; height: 1.38rem; min-height: 22px; line-height: 1.15; border-radius: 99rem;
-  background: linear-gradient(180deg, rgba(248, 252, 255, 0.96) 0%, rgba(213, 230, 245, 0.92) 100%);
-  box-shadow: inset 0 1px 2px rgba(44, 74, 102, 0.12), inset 0 0 0 2px #ffffff, 0 0.1rem 0 #aec9e2;
-  display: flex; align-items: center; padding: 0 0.52rem; font-size: 0.66rem; color: #2c4a66; overflow: hidden; flex: none;
+  --liquid: #ff659e;
+  flex: none; display: grid; grid-template-columns: auto minmax(4em,auto) auto; gap: 6px; align-items: center;
+  padding: 2px; color: #fff7ef; font-size: max(12px,.77rem); line-height: 1.04;
 }
-.dye-ink > span { white-space: nowrap; letter-spacing: 0.04em; position: relative; z-index: 1; font-weight: 800; text-shadow: 0 1px 0 #ffffff; }
-.dye-ink i {
-  position: absolute; left: 0.16rem; top: 0.16rem; bottom: 0.16rem; width: calc(100% - 0.32rem); border-radius: 99rem;
-  background: linear-gradient(90deg, #56d8f2 0%, #8eb8ff 55%, #e28aff 100%);
-  transform-origin: left; transition: transform 0.12s linear; opacity: 0.78;
+.dye-ink > span { font-weight: 800; white-space: nowrap; text-align: center; }
+.dye-ink b { min-width: 3ch; text-align: center; font: 900 max(17px,1.1rem)/1 var(--font-n); font-variant-numeric: tabular-nums; }
+.dye-reservoir {
+  position: relative; width: 21px; height: 28px; margin-top: 3px;
+  border: 2px solid #fff6da; border-radius: 7px 7px 5px 5px; background: #6f618f; transform: rotate(-8deg);
 }
-.dye-ink b {
-  position: relative; z-index: 1; margin-left: auto; font-family: var(--font-n); font-variant-numeric: tabular-nums;
-  font-size: 0.74rem; font-weight: 900; color: #2c4a66; text-shadow: 0 1px 0 #ffffff;
+.dye-reservoir::before {
+  content: ""; position: absolute; left: 2px; right: 2px; top: -7px; height: 4px;
+  border-radius: 3px 3px 1px 1px; background: #ffd68e;
 }
-.dye-ink.resting { box-shadow: inset 0 0 0 2px #ffffff, 0 0.12rem 0 #a8d1b9; }
-.dye-ink.resting i { background: linear-gradient(90deg, #b2f7d4, #52dfb5); opacity: 0.88; }
-.dye-ink.resting > span { color: #174c3d; }
-.dye-ink.low { box-shadow: inset 0 0 0 2px #ffffff, 0 0.12rem 0 #e2b4c2; }
-.dye-ink.low i { background: linear-gradient(90deg, #ffb3c9, #ff6e8c); opacity: 0.88; }
+.dye-reservoir::after {
+  content: ""; position: absolute; top: 4px; left: 3px; width: 3px; height: 9px; border-radius: 3px; background: #ffffffb8;
+}
+.dye-reservoir i {
+  position: absolute; inset: 1px; transform-origin: bottom; transition: transform .12s linear;
+  background: var(--liquid); border-radius: 4px 4px 2px 2px;
+}
+.dye-ink.resting { --liquid: #65efcc; color: #94f8df; }
+.dye-ink.low { --liquid: #ffbd53; color: #ffda80; }
 
 .dye-machine {
   pointer-events: auto; display: inline-flex; align-items: center; justify-content: center;
@@ -367,14 +383,14 @@
 
 .dye-tools { display: flex; gap: 0.36rem; pointer-events: auto; }
 .dye-tool {
-  position: relative; display: flex; align-items: center; gap: 0.32rem; min-width: 4.8rem; min-height: 44px;
-  padding: 0.26rem 0.65rem 0.26rem 0.5rem; border-radius: 0.85rem; border: 0;
+  position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 2px;
+  min-width: 3.6rem; min-height: 44px; padding: 3px 6px; border-radius: .85rem; border: 0;
   background: linear-gradient(180deg, #fffdf9 0%, #fceef2 100%);
   box-shadow: 0 0.16rem 0 #e2b4c2, inset 0 1px 0 #ffffff, inset 0 0 0 2px #ffffff;
   touch-action: manipulation; transition: transform 0.14s var(--ease-pop), box-shadow 0.14s, background 0.14s;
 }
-.dye-tool b { font-size: 1.05rem; line-height: 1; }
-.dye-tool span { font-size: 0.68rem; color: #88355a; white-space: nowrap; font-weight: 800; }
+.dye-tool .dye-art { width: max(24px,1.7rem); height: max(24px,1.7rem); }
+.dye-tool span { font-size: max(12px,.78rem); line-height: 1.06; color: #88355a; white-space: nowrap; font-weight: 800; }
 .dye-tool em { position: absolute; right: 0.26rem; top: 0.14rem; font-style: normal; font-family: var(--font-n); font-variant-numeric: tabular-nums; font-size: 0.54rem; color: #a34870; }
 .dye-tool.on {
   background: linear-gradient(180deg, #fffdf9 0%, #f7d5df 100%);
@@ -388,7 +404,7 @@
 }
 .dye-tool.stamp b { animation: dye-pulse 1.4s ease-in-out infinite; }
 
-.dye-pc-keys { display: flex; align-items: center; gap: 0.55rem; font-size: 0.6rem; color: #a34870; white-space: nowrap; }
+.dye-pc-keys { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; font-size: max(11px,.65rem); line-height: 1.08; color: #fff; white-space: nowrap; }
 .dye-pc-keys span { display: inline-flex; align-items: center; gap: 0.2rem; }
 .dye-hud .dye-pc-keys [hidden] { display: none; }
 .dye-pc-keys kbd {
@@ -463,11 +479,11 @@
   animation: dye-count-in 0.6s var(--ease-pop) both;
 }
 .dye-toast {
-  position: absolute; left: 50%; top: 5.5rem; transform: translateX(-50%); padding: 0.38rem 1.05rem; border-radius: 99rem;
+  padding: 0.38rem 1.05rem; border-radius: 99rem;
   background: linear-gradient(180deg, rgba(255, 253, 249, 0.96) 0%, rgba(252, 238, 244, 0.94) 100%);
   backdrop-filter: none; -webkit-backdrop-filter: none; color: #88355a; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.02em;
   box-shadow: 0 0.2rem 0 #e2b4c2, var(--shadow-s), inset 0 1.5px 0 #ffffff, inset 0 0 0 2px #ffffff;
-  white-space: nowrap; transition: opacity 0.22s; z-index: 4; pointer-events: none;
+  max-width: 48vw; text-align: center; line-height: 1.2; transition: opacity 0.22s; pointer-events: none;
 }
 .dye-toast[data-tone="surge"] {
   background: linear-gradient(180deg, rgba(255, 253, 248, 0.97) 0%, rgba(255, 246, 214, 0.95) 100%); color: #9c3b4e;
@@ -481,7 +497,7 @@
 
 @keyframes dye-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.62; } }
 @keyframes dye-timer-urgent { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
-@keyframes dye-pop { from { transform: translateX(-50%) scale(0.86); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+@keyframes dye-pop { from { transform: scale(.86); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes dye-count-in { from { transform: scale(0.6); opacity: 0; } 60% { transform: scale(1.06); } to { transform: scale(1); opacity: 1; } }
 
 /* 8. 触屏双摇杆与右下蓄力环 + 技能按钮簇（暖纸描边外环） */
@@ -512,6 +528,10 @@
   backdrop-filter: none; -webkit-backdrop-filter: none;
   box-shadow: inset 0 0 0 2px #ffffff, 0 0.2rem 0.8rem rgba(110, 52, 78, 0.18);
   transition: box-shadow 0.12s, background 0.12s;
+}
+.dye-touch .dye-stick .dye-caption {
+  position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); color: white;
+  background: #38274e; border-radius: 12px; padding: 3px 8px;
 }
 .dye-touch .dye-stick i {
   width: 42%; height: 42%; border-radius: 50%; transition: transform 0.08s ease-out;
@@ -584,7 +604,7 @@
   transform: translateY(2px) scale(0.92); filter: brightness(1.08);
   box-shadow: 0 1px 0 #e2b4c2, 0 0 0 4px rgba(240, 103, 154, 0.42), inset 0 0 0 2px #ffffff;
 }
-.dye-touch .dye-pbtn.off { filter: grayscale(0.75) brightness(0.96); opacity: 0.78; }
+.dye-touch .dye-pbtn.off { filter: grayscale(.7); }
 .dye-touch .dye-pbtn.hide { display: none; }
 .dye-touch .dye-cd {
   position: absolute; inset: 0; border-radius: 50%; pointer-events: none; z-index: 1; display: grid; place-items: center;
@@ -592,8 +612,10 @@
   font-size: calc(var(--u) * 1.05); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
   background: conic-gradient(rgba(36, 18, 48, 0.58) calc(var(--cd, 0) * 360deg), transparent 0); opacity: 0; transition: opacity 0.15s;
 }
-.dye-touch .dye-pbtn.cooling .dye-cd { opacity: 1; }
-.dye-touch .dye-pbtn.cooling > b, .dye-touch .dye-pbtn.cooling > small { opacity: 0.22; }
+.dye-touch .dye-pbtn.cooling .dye-cd {
+  inset: 3px 4px 17px; border-radius: 1rem; opacity: 1; background-color: #514165; font-size: 13px;
+}
+.dye-touch .dye-pbtn.cooling > b { opacity: .2; }
 .dye-touch .dye-ripple {
   position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
   text-decoration: none; border: 3px solid rgba(255, 210, 79, 0.92); opacity: 0;
@@ -656,7 +678,7 @@
   box-shadow: 0 3px 0 #7fb3d8, 0 0 0 4px rgba(127, 196, 245, 0.52), inset 0 0 0 2px #ffffff;
   animation: dye-pad-glow 1.2s ease-in-out infinite;
 }
-.dye-touch .dye-pmachine.far { opacity: 0.55; }
+.dye-touch .dye-pmachine.far b { opacity: .6; }
 .dye-touch .dye-pmachine.verb b { font-size: calc(var(--u) * 1.55); font-weight: 900; }
 .dye-touch .dye-pmachine::before {
   content: ""; position: absolute; inset: -6px; border-radius: 50%; z-index: -1; pointer-events: none; opacity: 0;
@@ -699,7 +721,7 @@
 }
 .dye-touch .dye-pitem b { display: block; width: 66%; height: 66%; font-size: 0; }
 .dye-touch .dye-pitem img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-.dye-touch .dye-pitem small { font-size: 12px; margin-top: -2px; }
+.dye-touch .dye-pitem small { font-size: 12px; }
 .dye-touch .dye-pitem.aiming .dye-aim-arrow { opacity: 1; }
 .dye-touch .dye-pitem .dye-aim-arrow::after { left: calc(var(--u) * 1.9); border-left-color: #e64198; }
 @keyframes dye-item-in { from { transform: scale(0.3); opacity: 0; } }
@@ -707,9 +729,9 @@
 /* 触屏模式下精简桌面控件（使用高特异性选择器控制显隐） */
 #ui .dye-hud.touch .dye-tools, #ui .dye-hud.touch .dye-machine, #ui .dye-hud.touch .dye-skill,
 #ui .dye-hud.touch .dye-pc-keys, #ui .dye-hud.touch .dye-key-badge, #ui .dye-hud.touch .dye-itemslot { display: none; }
-.dye-hud.touch .dye-bottom { left: 50%; right: auto; bottom: 0.3rem; transform: translateX(-50%); width: auto; padding: 0.18rem 0.45rem; gap: 0; background: rgba(255, 252, 248, 0.86); }
+.dye-hud.touch .dye-bottom { left: 50%; right: auto; bottom: 0.3rem; transform: translateX(-50%); width: auto; padding: 0.18rem 0.45rem; gap: 0; }
 .dye-hud.touch .dye-dock-status { display: flex; }
-.dye-hud.touch .dye-ink { width: min(24vw, 8.8rem); font-size: 12px; }
+.dye-hud.touch .dye-ink { font-size: 12px; }
 .dye-hud.touch .dye-objective { max-width: 28vw; }
 .dye-hud.touch .dye-legend { max-width: 38vw; }
 .dye-hud.touch .dye-map { width: 104px; }
@@ -718,13 +740,14 @@
 /* 手机横屏 / 触屏响应式（唯一合并媒体查询块） */
 @media (max-width: 960px), (pointer: coarse) {
   .dye-brand, .dye-key-badge, .dye-pc-keys { display: none; }
-  .dye-top { top: 0.38rem; gap: 0.22rem; padding: 0.14rem 0.26rem 0.14rem 0.45rem; }
+  .dye-announcements { top: max(.38rem, env(safe-area-inset-top, 0px)); }
+  .dye-top { gap: 0.22rem; padding: 0.14rem 0.26rem 0.14rem 0.45rem; }
   .dye-phase { font-size: 12px; padding: 0.14rem 0.42rem; }
   .dye-timer { font-size: 1.02rem; min-width: 2.65rem; }
   .dye-top-acts { gap: 0.18rem; }
   .dye-icon-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; font-size: 0.88rem; }
-  .dye-event { top: 3.35rem; font-size: 12px; padding: 0.16rem 0.58rem; }
-  .dye-toast { top: 4.85rem; font-size: 12px; padding: 0.28rem 0.75rem; }
+  .dye-event { font-size: 12px; padding: 0.16rem 0.58rem; }
+  .dye-toast { font-size: 12px; padding: 0.28rem 0.75rem; }
   .dye-scores { left: max(0.38rem, env(safe-area-inset-left, 0px)); top: 0.38rem; width: min(12.8rem, calc(50vw - 10.6rem)); gap: 0.18rem; }
   .dye-bar { height: 0.9rem; }
   .dye-bar i { line-height: 0.9rem; }
@@ -740,19 +763,15 @@
   .dye-map-label { font-size: 12px; }
   .dye-bottom { left: 50%; bottom: 0.25rem; transform: translateX(-50%); width: auto; max-width: calc(100vw - 1.2rem); justify-content: center; padding: 0.24rem 0.38rem; gap: 0.2rem; border-radius: 0.95rem; }
   .dye-dock-status { display: flex; min-width: 0; }
-  .dye-ink { width: max(94px, 6.8rem); font-size: 12px; padding: 0 0.38rem; }
-  .dye-ink b { font-size: 12px; }
   .dye-machine { min-width: 44px; min-height: 44px; max-width: 9.8rem; padding: 0.14rem 0.5rem; font-size: 12px; }
   .dye-tools { gap: 0.24rem; }
   .dye-tool { min-width: 44px; min-height: 44px; padding: 0.2rem 0.42rem; gap: 0.2rem; border-radius: 0.68rem; }
-  .dye-tool b { font-size: 0.88rem; }
   .dye-tool span { font-size: 12px; }
   .dye-tool em { display: none; }
   .dye-stick { left: 0.55rem; bottom: 0.45rem; width: 4.5rem; height: 4.5rem; min-width: 96px; min-height: 96px; }
   .dye-stick i { width: 2rem; height: 2rem; }
   .dye-fire { right: 0.55rem; bottom: 0.5rem; width: 4.1rem; height: 4.1rem; min-width: 52px; min-height: 52px; }
   .dye-fire b { font-size: 1.05rem; }
-  .dye-fire small { display: none; }
   .dye-sprint { right: 5rem; bottom: 0.45rem; width: 3.4rem; height: 3.4rem; min-width: 44px; min-height: 44px; font-size: 0.6rem; }
 }
 

@@ -4,6 +4,7 @@ import { app } from '../../core/app.js';
 import { audio } from '../../core/audio.js';
 import { S, save } from '../../core/state.js';
 import { h } from '../../core/util.js';
+import { parkToolLabel } from './park-tool-label.js';
 import { ui } from '../../ui/ui.js';
 import {
   TRACK_RULES, SEGMENTS, segmentOf, sampleTrack, checkTrack, simulate,
@@ -118,7 +119,7 @@ export class TrackEditor {
         audio.sfx('tap');
         ui.toast('✨ 已按弯道曲率自动校准全线侧倾角！', { dedupeKey: 'park-autobank' });
       },
-    }, '✨ 智能侧倾') : null;
+    }, '智能侧倾') : null;
     this.moreEl = h('select', { class: 'park-more', 'aria-label': '更多', onchange: (e) => {
       const v = e.target.value; e.target.value = '';
       if (v === 'reset') this.edit(defaultTrack(this.kind).nodes.map((n) => [...n]), 1);
@@ -140,13 +141,14 @@ export class TrackEditor {
     this.bankEl?.addEventListener('change', this.controls.end);
     this.segEl.addEventListener('change', () => this.edit(setSegment(this.kind, this.nodes, this.sel, this.segEl.value), this.sel));
     this.collapseTrackBtn = h('button', {
-      type: 'button', class: 'park-insp-close bento-tile', title: '收起或展开参数面板', 'aria-label': '收起或展开参数面板',
+      type: 'button', class: 'park-insp-close bento-tile', title: '收起或展开参数面板', 'aria-expanded': 'true',
       onclick: () => {
         const min = this.el.classList.toggle('is-collapsed');
-        this.collapseTrackBtn.textContent = min ? '🔼' : '🔽';
+        this.collapseTrackBtn.setAttribute('aria-expanded', String(!min));
+        this.collapseTrackBtn.replaceChildren(min ? parkToolLabel('▴', '展开') : parkToolLabel('▾', '收起'));
         audio.sfx('tab');
       },
-    }, '🔽');
+    }, parkToolLabel('▾', '收起'));
     this.el = h('div', { class: 'park-build bento-row-card', 'data-editor': this.kind },
       h('header', { class: 'park-track-head bento-stat-bar' },
         h('div', {}, h('h3', {}, this.rule.name), h('small', {}, '拖桩子挪位置 · 拖空白处移动视角 · 滚轮缩放')),

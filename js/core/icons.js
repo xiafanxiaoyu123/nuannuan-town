@@ -108,9 +108,13 @@ function tailorIconDiorama() {
 }
 const SHOP_BUILD = { cafe: shopCafe, flower: shopFlower, tailor: tailorIconDiorama, boutique: shopBoutique, fish: pierDiorama, bakery: () => shopBakery(), bistro: () => shopBistro() };
 export const mergeIco = (t, lv) => icon('merge:' + t + lv, () => mergeModel(t, lv), { yaw: 0.35, pitch: 0.3 });
-export const fishIco = (id) => icon('fish:' + id, () => createAquariumFish(id).mesh, {
-  yaw:.26, pitch:id==='moon' ? .69 : .14, zoom:1.05
-});
+export function fishIco(id, specId = '') {
+  const variant = ['spot', 'ribbon_f', 'legendary'].includes(specId) ? specId : '';
+  const key = 'fish:' + id + (variant ? ':' + variant : '');
+  return icon(key, () => createAquariumFish(id, false, variant).mesh, {
+    yaw: 0.26, pitch: id === 'moon' ? 0.69 : 0.14, zoom: 1.05,
+  });
+}
 export const shopIcon = (id) => icon('shop:' + id, () => SHOP_BUILD[id](), { yaw: 0.55, pitch: 0.36, size: 384, zoom: 1.02 });
 
 // ————————————————— 大厅分层模式与3D地图微缩模型图标（零 Emoji 纯 3D 渲染） —————————————————

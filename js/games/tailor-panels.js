@@ -129,7 +129,7 @@ function mountTailorEncoreBadge(tailor) {
       'data-tailor-encore': tailor.encoreTransformed ? 'active' : 'ready',
       title: '副歌或华彩时达到 8 连击，自动变装。返场评价与营业额分开计算。',
       onclick: () => showEncoreProgress(tailor),
-    }, hudArt('crown'), h('span', { class: 'tl-say' }, '✨副歌闪耀变装 · 8 连击 · 👑返场闪耀大奖'));
+    }, hudArt('crown'), h('small', { class: 'tl-caption' }, '返场'), h('span', { class: 'tl-say' }, '✨副歌闪耀变装 · 8 连击 · 👑返场闪耀大奖'));
     tailor.hudEl.append(tailor.encoreEl);
   }
 }

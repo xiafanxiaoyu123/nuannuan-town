@@ -7,6 +7,8 @@ import { h, clamp, squashPulse } from '../core/util.js';
 import { FLOWERS, flowerModel } from '../models/items.js';
 import { flowerIco, mergeIco } from '../core/icons.js';
 import { roomLights } from '../games/common.js';
+import { hudArt } from '../games/hud-art.js';
+import { setAttribute, setClass } from '../ui/components/presentation.js';
 import { flowerTileArt } from '../games/flower-tiles.js';
 import { buildShopStage } from '../games/shop-stage.js';
 import { packMultiplier } from '../shared/shop-room-protocol.js';
@@ -156,6 +158,10 @@ export function syncFlowerPackStand3D(fl) {
   squashPulse(fl.packStand3D, 0.08);
 }
 
+function orderNeeds(fl, tile) {
+  return !!tile?.t && !!fl.priorityOrder?.reqs.some(r => r.got < r.need && r.t === tile.t);
+}
+
 // 渲染单个 7×7 消消乐棋盘格（纯 div 结构，容器级 Pointer 事件统一委托）
 export function renderFlowerCell(fl, idx) {
   const el = fl.cellEls?.[idx];
@@ -178,7 +184,7 @@ export function renderFlowerCell(fl, idx) {
     );
     return;
   }
-  el.classList.add(`sp-${cell.t}`);
+  if (orderNeeds(fl, cell)) el.classList.add('is-requested');
   if (fl.sel === idx) el.classList.add('sel');
   if (fl.hintPair && (fl.hintPair.a === idx || fl.hintPair.b === idx)) el.classList.add('is-hint');
   if (cell.dew) el.classList.add('has-dew');
@@ -212,7 +218,7 @@ export function buildFlowerGuide(fl) {
     class: 'btn fl3-handbook-btn',
     'data-fl-open': 'handbook',
     onclick: () => openFlowerTraitsPanel(fl),
-  }, '📖 花谱');
+  }, h('span', { 'aria-hidden': 'true' }, '📖'), h('b', {}, '花谱'));
 
   fl.guideEl = h('aside', { class: 'fl-guide fl3-order-rack', 'aria-label': '顾客花束心愿架' },
     h('div', { class: 'fl3-rack-head' },
@@ -226,10 +232,23 @@ export function buildFlowerGuide(fl) {
   return fl.guideEl;
 }
 
+export function syncFlowerPatience(customer) {
+  const seal = customer.pt;
+  if (!seal) return;
+  const ratio = customer.patMax > 0 ? clamp(customer.pat / customer.patMax, 0, 1) : 1;
+  const percent = Math.round(100 * ratio);
+  if (seal.dataset.patience === String(percent)) return;
+  setAttribute(seal, 'data-patience', percent);
+  setAttribute(seal, 'aria-label', '耐心剩余 ' + percent + '%');
+  setClass(seal, 'is-urgent', percent <= 25);
+  seal.style.setProperty('--patience', percent + '%');
+}
+
 function renderFlowerOrders(fl) {
   if (!fl.orderListEl) return;
   const active = (fl.customers || []).filter((c) => c && (c.state === 'wait' || c.state === 'in' || c.state === 'pack'));
   const canChoose = !fl.net && !fl.coop;
+  fl.cellEls?.forEach((tile, i) => setClass(tile, 'is-requested', orderNeeds(fl, fl.board[i])));
   const focused = active.find(c => c.cardEl === document.activeElement);
   const prepared = active.some(flowerOrderReady);
   fl.priorityHintEl.hidden = !prepared && (!canChoose || !active.length);
@@ -243,9 +262,11 @@ function renderFlowerOrders(fl) {
   }
   const cards = active.map((c) => {
     const u = useOf(c.use);
-    const ratio = c.patMax > 0 ? clamp(c.pat / c.patMax, 0, 1) : 1;
-    const pt = h('i', { class: 'fl3-pat-fill', style: { transform: `scaleX(${ratio.toFixed(3)})` } });
-    c.pt = pt;
+    const isPacking = c.state === 'pack';
+    const ready = flowerOrderReady(c);
+    const timer = h('i', { class: 'fl3-pat', role: 'img' }, c.icon || '🌸');
+    c.pt = ready || isPacking ? null : timer;
+    syncFlowerPatience(c);
     const reqNodes = (c.reqs || []).map((rq) => {
       const done = rq.got >= rq.need;
       const meta = FLOWER_META[rq.t] || MACARON_FLOWERS[0];
@@ -255,11 +276,9 @@ function renderFlowerOrders(fl) {
         h('em', {}, `${rq.got}/${rq.need}`),
       );
     });
-    const isPacking = c.state === 'pack';
-    const ready = flowerOrderReady(c);
     const interactive = canChoose && c.state === 'wait' && !ready;
     const selected = fl.priorityOrder === c;
-    const label = ready ? `备好+${FLOWER_PREP_BONUS}` : selected ? '★ 优先' : `${u.icon}${u.short}`;
+    const label = isPacking ? '待系带' : ready ? `备好+${FLOWER_PREP_BONUS}` : selected ? '★ 优先' : `${u.icon}${u.short}`;
     const attrs = interactive ? {
       type: 'button',
       'data-fl-priority': String(c.slot),
@@ -271,12 +290,10 @@ function renderFlowerOrders(fl) {
       ...attrs, class: `fl3-order-card ${isPacking ? 'is-packing' : ready ? 'is-ready' : ''} ${c.justFed ? 'is-fed' : ''}`,
     },
       h('div', { class: 'fl3-order-top' },
-        h('span', { class: 'fl3-who' }, `${c.icon || '🌸'} ${c.who || '镇民'}`),
+        timer, h('span', { class: 'fl3-who' }, c.who || '镇民'),
         h('span', { class: `fl-use fl3-use-tag use-${u.id}` }, label),
       ),
       h('div', { class: 'fl3-req-list' }, ...reqNodes),
-      h('div', { class: 'fl3-pat' }, pt),
-      isPacking ? h('small', { class: 'fl3-pack-flag' }, '📦 待包装台系丝带') : null,
     );
     c.justFed = false;
     c.cardEl = card;
@@ -300,8 +317,7 @@ export function buildFlowerSide(fl) {
     };
     if (kind === 'shovel') attrs['data-fl-shears'] = '1';
     const btn = h('button', attrs,
-      fillEl ? h('span', { class: 'fl3-dew-track', 'aria-hidden': 'true' }, fillEl) : null,
-      h('span', { class: 'fl3-booster-ico', 'aria-hidden': 'true' }, icon),
+      h('span', { class: 'fl3-booster-ico', 'aria-hidden': 'true' }, fillEl, hudArt(icon)),
       h('span', { class: 'fl3-booster-copy' },
         h('b', { class: 'fl3-booster-name' }, label),
         subEl,
@@ -312,9 +328,9 @@ export function buildFlowerSide(fl) {
   };
 
   fl.boosterUi = {
-    rainbow: mkBooster('rainbow', '🌈', '花露', '全盘同色清扫'),
-    shovel: mkBooster('shovel', '✂️', '金剪', '点选3×3清障'),
-    shuffle: mkBooster('shuffle', '🌬️', '春风', '洗牌送条纹花'),
+    rainbow: mkBooster('rainbow', 'splash', '花露', '全盘同色清扫'),
+    shovel: mkBooster('shovel', 'cut', '金剪', '点选3×3清障'),
+    shuffle: mkBooster('shuffle', 'wave', '春风', '洗牌送条纹花'),
   };
   fl.capBadgeEl = h('span', { class: 'fl3-cap-badge' }, `上限 ${fl.boosterCap}`);
   fl.shearsBtn = fl.boosterUi.shovel.btn;
@@ -339,7 +355,7 @@ export function syncFlowerShearsBtn(fl) {
   if (fl.capBadgeEl) fl.capBadgeEl.textContent = `上限 ${fl.boosterCap}`;
 
   const dewPct = clamp((fl.dewCharge || 0) / DEW_JAR_MAX, 0, 1);
-  if (rainbow.fillEl) rainbow.fillEl.style.transform = `scaleX(${dewPct.toFixed(3)})`;
+  rainbow.fillEl.style.setProperty('--dew', Math.round(dewPct * 100) + '%');
   const rbCount = fl.boosters?.rainbow || 0;
   const rbReady = rbCount > 0 || (fl.dewCharge || 0) >= DEW_JAR_MAX;
   rainbow.countEl.textContent = rbCount > 0 ? `×${rbCount}` : `${Math.round(dewPct * 100)}%`;
@@ -357,6 +373,7 @@ export function syncFlowerShearsBtn(fl) {
   const sharedMode = Boolean(fl.coop || fl.net);
   const canShared = sharedMode && cd <= 0;
   shovel.btn.classList.toggle('is-armed', Boolean(fl.armedShovel));
+  setAttribute(shovel.btn, 'aria-pressed', Boolean(fl.armedShovel));
   if (fl.armedShovel) {
     shovel.countEl.textContent = '点选';
     shovel.subEl.textContent = '再点自剪';
@@ -419,26 +436,26 @@ export function mountFlowerHudElements(fl) {
     class: 'btn fl3-wrap-btn',
     'data-fl-pack-wrap': w,
     onclick: () => pickFlowerPackWrap(fl, w),
-  }, w === 'box' ? '🎀 礼盒' : '📦 素纸'));
-  fl.packNeedleEl = h('i', { class: 'fl-pack-needle' });
+  }, h('i', { class: 'florist-paper', 'aria-hidden': 'true' }), h('b', {}, w === 'box' ? '礼盒' : '素纸')));
+  fl.packNeedleEl = h('i', { class: 'florist-marker' });
+  const tieZone = h('span', { class: 'florist-ribbon', 'aria-hidden': 'true',
+    style: { '--start': TIE_MIN * 100 + '%', '--span': (TIE_MAX - TIE_MIN) * 100 + '%' } },
+    h('i', { class: 'florist-center' }), fl.packNeedleEl);
   fl.packQueueEl = h('div', { class: 'fl3-pack-queue' });
   fl.packTieBtn = h('button', {
     type: 'button',
     class: 'btn primary fl-pack-tie',
     'data-fl-pack-tie': '1',
     onclick: () => tieFlowerPack(fl),
-  }, '🎀 P2 系丝带交单');
+    title: '蝴蝶结对准金扣时，轻点系丝带交单',
+  }, tieZone, h('span', {}, '系丝带'));
   fl.packEl = h('section', { class: 'fl-pack fl3-pack-box', 'data-fl-pack': '1', hidden: !fl.coop },
     h('div', { class: 'fl-pack-head' },
-      h('b', {}, '📦 P2 包装筐'),
+      h('b', {}, '搭档花篮'),
       h('span', { class: 'fl-pack-keys' }, 'J/K选纸 · L捆扎'),
     ),
     fl.packQueueEl,
     h('div', { class: 'fl-pack-wraps' }, ...fl.packWrapBtns),
-    h('div', { class: 'fl-pack-bar' },
-      h('i', { class: 'fl-pack-good' }),
-      fl.packNeedleEl,
-    ),
     fl.packTieBtn,
   );
   fl.rightShelfEl.append(fl.packEl);
@@ -568,6 +585,8 @@ export function openFlowerTraitsPanel(fl) {
 export const openFlowerMemorial = (fl) => openFlowerTraitsPanel(fl);
 
 // ——— 同机双人（P1 消消乐集花 + P2 选纸系丝带）———
+const TIE_MIN = .36;
+const TIE_MAX = .64;
 export function computeFlowerPackNeedle(elapsed = 0) {
   const x = (Math.max(0, elapsed) * 1.15) % 2;
   return x <= 1 ? x : 2 - x;
@@ -586,22 +605,22 @@ export function renderFlowerPack(fl) {
   if (!fl.coop) return;
   const q = fl.packQueue || [];
   fl.packWrapBtns?.forEach((btn) => {
-    btn.classList.toggle('on', btn.dataset.flPackWrap === (fl.packWrap || 'paper'));
+    const selected = btn.dataset.flPackWrap === (fl.packWrap || 'paper');
+    setClass(btn, 'on', selected);
+    setAttribute(btn, 'aria-pressed', selected);
   });
   if (!q.length) {
-    fl.packQueueEl.replaceChildren(h('div', { class: 'fl-pack-job is-empty' }, '筐空 · P1 消除集齐心愿单即送入'));
+    fl.packQueueEl.replaceChildren(h('div', { class: 'fl-pack-job is-empty' }, '等花材送来'));
     if (fl.packTieBtn) fl.packTieBtn.disabled = true;
     return;
   }
   if (fl.packTieBtn) fl.packTieBtn.disabled = false;
-  fl.packQueueEl.replaceChildren(...q.map((job, i) => {
-    const u = useOf(job.use);
-    const prefer = u.preferWrap === 'box' ? '🎀礼盒' : '📦素纸';
-    return h('div', { class: `fl-pack-job ${i === 0 ? 'is-head' : ''}` },
-      h('img', { src: mergeIco(job.mainSpecies, 4), alt: '' }),
-      h('span', {}, `${job.who} · ${u.icon}${u.short}（宜${prefer}）`),
-    );
-  }));
+  const first = q[0];
+  const paper = useOf(first.use).preferWrap === 'box' ? '礼盒' : '素纸';
+  fl.packQueueEl.replaceChildren(h('div', {
+    class: 'fl-pack-job', title: q.map(job => job.who + ' · ' + useOf(job.use).short).join('、'),
+  }, h('img', { src: flowerTileArt[first.mainSpecies] || mergeIco(first.mainSpecies, 4), alt: '' }),
+  h('span', {}, first.who, ' · ', paper), q.length > 1 ? h('b', {}, '+' + (q.length - 1)) : null));
 }
 
 export function queueFlowerPack(fl, customer) {
@@ -628,7 +647,7 @@ export function tieFlowerPack(fl) {
   if (!fl?.coop || !fl.packQueue?.length) return false;
   const job = fl.packQueue.shift();
   const pos = computeFlowerPackNeedle(fl.elapsed || 0);
-  const inGood = pos >= 0.36 && pos <= 0.64;
+  const inGood = pos >= TIE_MIN && pos <= TIE_MAX;
   const prefer = useOf(job.use).preferWrap;
   const wrapMatch = (fl.packWrap || 'paper') === prefer;
   const mult = (inGood ? 1.25 : 1.05) * (wrapMatch ? 1.15 : 1);

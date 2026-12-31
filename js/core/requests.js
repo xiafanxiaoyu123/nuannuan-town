@@ -270,5 +270,9 @@ bus.on('played', ({ id, total }) => {
   }
   if (hit) { save(); bus.emit('req'); }
 });
-export const activeReqs = () => NPCS.map((n) => reqOf(n.id)).filter((r) => r.state === 'active' || r.state === 'ready');
+// 任务栏查询只读取已接单者，避免刷新时为未接单的人建档或换算旧轮次。
+export const activeReqs = () => NPCS
+  .filter((n) => S.req?.[n.id]?.acc)
+  .map((n) => reqOf(n.id))
+  .filter((r) => r.state === 'active' || r.state === 'ready');
 export const reqPeople = () => NPCS.filter((n) => R()[n.id] && R()[n.id].done > 0).length;

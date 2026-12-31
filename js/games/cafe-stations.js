@@ -14,8 +14,8 @@ import { BREW, KEYS, SLOTS, seatZ } from '../live/cafe-scene-and-ai.js';
 export { cafeStationScreenPoint };
 const stripLeadEmoji = (s) => String(s || '').replace(/^[^a-zA-Z0-9\u4e00-\u9fa5]+/, '').trim();
 const cupPic = (key, build) => h('img', { src: icon(key, build, { yaw: 0.25, pitch: 1.0 }), alt: '', draggable: 'false' });
-const showLatteArt = (el, art) => { el.replaceChildren(cupPic('cafe:art:' + art.id, () => latteArtCup(art.id))); el.title = `拉花图腾 · ${art.name}`; el.setAttribute('aria-label', el.title); };
-const showWarmDrink = (el, drink) => { const name = stripLeadEmoji(drink.name); el.replaceChildren(cupPic('cafe:warm:' + drink.id, () => warmDrinkCup(drink.id))); el.title = `暖心特调 · ${name}`; el.setAttribute('aria-label', el.title); };
+const showLatteArt = (el, art) => { el.replaceChildren(cupPic('cafe:art:' + art.id, () => latteArtCup(art.id)), h('small', { class: 'cc-caption' }, '拉花')); el.title = `拉花图腾 · ${art.name}`; el.setAttribute('aria-label', el.title); };
+const showWarmDrink = (el, drink) => { const name = stripLeadEmoji(drink.name); el.replaceChildren(cupPic('cafe:warm:' + drink.id, () => warmDrinkCup(drink.id)), h('small', { class: 'cc-caption' }, '特调')); el.title = `暖心特调 · ${name}`; el.setAttribute('aria-label', el.title); };
 const getGuestDef = (c) => {
   const gt = c?.guestType || c?.guestArchetype;
   if (!gt) return CAFE_SPECIALS.guestTypes[0];

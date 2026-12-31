@@ -1,4 +1,4 @@
-// 甜心咖啡屋 · 无标签台面：物件本身就是按钮，火候、耐心、备货只用颜色、图案和动作表示。
+// 甜心咖啡屋的实物工位与短操作名共享屏幕锚点。
 // 布局从后到前：两排餐桌 → 暖暖和跑堂 → 后沿小架（酱瓶、饼干罐、回收桶、快闪小车）→ 前台（冲泡机、点心盘、托盘）。
 // 餐品从左到右就是菜单顺序，也是数字键 1–6 的顺序。规则在 cafe.js 和 cafe-stations.js，镜头与指针在 touch-stations.js。
 // 显式接收 cafe 实例，不反向 import 前两者。
@@ -162,13 +162,13 @@ export function mountCafeCounter(cafe) {
     });
     const el = h('div', { class: 'cf-food' + (brew ? ' cc-ring' : '') + (star ? ' special' : ''), 'data-cafe-food': f.id, role: 'img' },
       brew ? h('i', { class: 'arc' }) : null,
-      brew ? h('span', { class: 'cc-brew-cue', 'aria-hidden': 'true' }) : null, sample, star ? h('span', { class: 'star' }, svg('star')) : null, h('kbd', {}, String(i + 1)));
+      brew ? h('span', { class: 'cc-brew-cue', 'aria-hidden': 'true' }) : null, sample, h('small', { class: 'cc-caption' }), star ? h('span', { class: 'star' }, svg('star')) : null, h('kbd', {}, String(i + 1)));
     addWorldTag(cafe, el, [stationX(i, n) * cafe.sx, TOP + (brew ? 0.24 : 0.3), BENCH_Z + (brew ? 0.27 : 0)], 'mid');
     return el;
   });
   cafe.chainEl = h('span', { class: 'cc-chain', 'data-cafe-chain': 'idle', 'data-cafe-chain-count': '0', 'data-cafe-chain-mult': '1' }, svg('link'), h('b', {}, '×1'));
   cafe.trayTag = addWorldTag(cafe, cafe.chainEl, [0, TOP + 0.02, BENCH_Z + 0.52], 'below');
-  cafe.driveThruBtn = h('button', { type: 'button', class: 'cc-ring cc-car', 'data-cafe-drivethru': '0', onclick: () => tapCafeCounter(cafe, { kind: 'car' }) }, h('i', { class: 'arc' }), h('span', { class: 'cup' }, svg('latte')));
+  cafe.driveThruBtn = h('button', { type: 'button', class: 'cc-ring cc-car', 'data-cafe-drivethru': '0', onclick: () => tapCafeCounter(cafe, { kind: 'car' }) }, h('i', { class: 'arc' }), h('span', { class: 'cup' }, svg('latte')), h('small', { class: 'cc-caption' }, '外带'));
   addWorldTag(cafe, cafe.driveThruBtn, [CAR_X * cafe.sx, LEDGE_Y + 0.34, LEDGE_Z], 'mid');
   // 常客快到店：门口冒出爱心和他爱点的那样，可以先备好
   cafe.doorEl = h('span', { class: 'cc-door hide', 'data-cafe-door': '' }, svg('heart'), h('img', { alt: '', draggable: 'false' }));
@@ -310,12 +310,12 @@ export function placeCafeCounter(cafe, fit) {
   cam.updateMatrixWorld();
   const px = (y, z, w) => Math.abs(app.project(_p.set(w / 2, y, z), cam).x - app.project(_p.set(-w / 2, y, z), cam).x);
   cafe.worldEl.style.setProperty('--ring', Math.round(px(TOP + 0.24, BENCH_Z + 0.27, 1.02)) + 'px');
-  cafe.worldEl.style.setProperty('--car', Math.round(Math.max(46, px(LEDGE_Y + 0.3, LEDGE_Z, 1.45))) + 'px');
+  cafe.worldEl.style.setProperty('--car', Math.round(clamp(px(LEDGE_Y + 0.3, LEDGE_Z, 1.2), 46, 68)) + 'px');
   // 订单牌立在自己那张桌的前沿，人脸露在牌子上面
   const takeout = cafe.variantId === 'takeout';
   cafe.tableCards = TZ.map((z, i) => {
     const p = takeout ? app.project(_p.set(0, 0.5, -1.0), cam) : app.project(_p.set(SLOTS[i], 0.42, z + (back ? -0.7 : 0.8)), cam);
-    const max = Math.round(clamp(takeout ? W / 3 : px(1, z, SLOTS[1] - SLOTS[0]) - 9, 76, 230)), half = max / 2;
+    const max = Math.round(clamp(takeout ? W / 3 : px(1, z, SLOTS[1] - SLOTS[0]) - 9, 76, 190)), half = max / 2;
     return { left: Math.round(clamp(p.x, half + 4, W - half - 4)) + 'px', top: Math.round(clamp(p.y, top + 74, H - 60)) + 'px', max: max + 'px' };
   });
   for (const c of cafe.customers) if (c.el) c.at = null;
@@ -325,6 +325,7 @@ export function placeCafeCounter(cafe, fit) {
 
 // —— 备货、冲泡、托盘的样子 ——
 // 火候可提前到达金色段，取杯条件和提示须跟着同一个刻度走。
+const BREW_ACTIONS = { sold: '售罄', early: '冲泡中', gold: '取杯', ready: '取杯', late: '快取杯', burnt: '倒掉', full: '盘满' };
 const BREW_CUES = {
   sold: ['close', '今日售罄'],
   idle: ['', '空闲，点一下开始冲泡'],
@@ -352,6 +353,7 @@ function syncBrewCue(cafe, i, ratio) {
   if (el.dataset.cue === cue) return;
   el.dataset.cue = cue;
   const [icon, label] = BREW_CUES[cue];
+  el.querySelector('.cc-caption').textContent = BREW_ACTIONS[cue] || (cafe.menu[i].id === 'tea' ? '泡奶茶' : '冲拿铁');
   el.setAttribute('aria-label', `${cafe.menu[i].name}，${label}`);
   const mark = el.querySelector('.cc-brew-cue');
   if (icon) mark.replaceChildren(svg(icon));
@@ -364,6 +366,8 @@ export function syncCafeStock(cafe) {
     el.disabled = sold;
     el.classList.toggle('out', sold || (!br && cafe.stock[i] <= 0));
     if (!br) {
+      const name = f.id === 'cake' ? '蛋糕' : f.id === 'sundae' ? '圣代' : f.name;
+      el.querySelector('.cc-caption').textContent = sold ? '售罄' : cafe.stock[i] > 0 ? name : '补货中';
       const state = sold ? '今日售罄' : `还有 ${cafe.stock[i]} 份`;
       el.setAttribute('aria-label', `${f.name}，${state}`);
       cafe.foodStations[i].userData.pieces.forEach((m, k) => {
@@ -451,7 +455,10 @@ export function tickCafeCounter(cafe, dt) {
   cafe.carBody.position.x = away * 2.6; cafe.carBody.visible = away < 0.98;
   const cup = cafe.tray.some((id) => BREW.has(id));
   const car = wait > 0 ? 'away' : cup ? 'gold' : 'idle';
-  if (cafe.driveThruBtn.dataset.st !== car) cafe.driveThruBtn.dataset.st = car;
+  if (cafe.driveThruBtn.dataset.st !== car) {
+    cafe.driveThruBtn.dataset.st = car;
+    cafe.driveThruBtn.querySelector('.cc-caption').textContent = car === 'away' ? '配送中' : '外带';
+  }
   cafe.driveThruBtn.style.setProperty('--k', (1 - wait / 15).toFixed(3));
   for (const o of cafe.shaking) { o.userData.shake -= dt; o.rotation.y = o.userData.shake > 0 ? Math.sin(o.userData.shake * 45) * 0.12 : 0; if (o.userData.shake <= 0) cafe.shaking.delete(o); }
   const soon = live && cafe.forceLocal;

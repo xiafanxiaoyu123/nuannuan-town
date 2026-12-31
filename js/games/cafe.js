@@ -1008,7 +1008,7 @@ export class CafeGame extends MiniGame {
           if (c.soldWait <= 0) { this.lostReasons.soldout++; this.leave(c, true); continue; }
         } else if (this.state === 'play' && (this.freezeT || 0) <= 0) c.patience -= dt;
         const k = clamp(c.patience / c.max);
-        c.pt.style.transform = `scaleX(${k})`;
+        c.pt.style.transform = `scaleY(${k})`;
         const mood = k > 0.5 ? 'ok' : k > 0.25 ? 'mid' : 'low';
         if (c.el.dataset.mood !== mood) c.el.dataset.mood = mood;
         if (k <= 0.25 && !c.warnEmote && c.patience > 0) { c.warnEmote = true; c.ch?.emote?.('sweat', { force: true }); c.ch?.expression?.('sad', 1.6); }

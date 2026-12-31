@@ -5,7 +5,7 @@ import { hudArt, swapArt } from './hud-art.js';
 import { THREE, mat, box, cbox, cyl, sph, group, disposeSceneResources } from '../core/kit.js';
 import { app } from '../core/app.js';
 import { Character, Momo, outfitToLook } from '../models/character.js';
-import { fishModel } from '../models/items.js';
+import { createAquariumFish } from '../models/aquarium-fish.js';
 import { S } from '../core/state.js';
 import { fx } from '../core/fx.js';
 import { h } from '../core/util.js';
@@ -220,24 +220,53 @@ function buildGoldenClawAssembly(sc) {
   return { rope, clawRoot, leftProng, rightProng, aimDots };
 }
 
+const BAY_FISH_SCALE = {
+  silver: 0.72, spot: 0.76, whisker: 0.78, blue: 0.86, ribbon_f: 0.83,
+  koi: 0.89, stripe: 0.9, puffer: 1.02, lantern: 0.96, sakura: 0.98,
+  gold: 1, moon: 0.95, legendary: 1.09,
+};
+
+function astralGlint() {
+  const star = new THREE.Shape();
+  star.moveTo(0, 0.105);
+  for (const [x, y] of [[0.022, 0.025], [0.078, 0], [0.022, -0.025], [0, -0.105],
+    [-0.022, -0.025], [-0.078, 0], [-0.022, 0.025]]) star.lineTo(x, y);
+  star.closePath();
+  const glint = new THREE.Mesh(new THREE.ShapeGeometry(star), new THREE.MeshBasicMaterial({ color: '#fff0ff' }));
+  glint.position.set(-0.36, 0.3, 0.22);
+  return glint;
+}
+
+function swimFish(mesh, item, dt) {
+  const data = mesh.userData;
+  const ray = item.fishId === 'moon';
+  const effort = item.hooked ? 1 : item.move === 'dart' ? 0.42 : 0.12;
+  data.beat += dt * ((ray ? 2.9 : 4.8) + item.speed * 4 + effort * 4);
+  data.animate(data.beat, effort, item.hooked, false);
+  // 镜像游向，鱼背一直朝向镜头。摆尾和点头只作用于模型，抓取坐标留在原点。
+  mesh.scale.x = item.dir >= 0 ? 1 : -1;
+  mesh.rotation.z = Math.sin(data.beat * 1.2) * (item.hooked ? 0.24 : 0.052);
+  if (data.glint) data.glint.scale.setScalar(0.87 + Math.sin(data.beat * 0.76) * 0.32);
+  data.body.rotation.y = Math.sin(data.beat) * (ray ? 0.08 : 0.14);
+  if (item.specId === 'puffer') data.body.scale.setScalar(item.inflated ? 1.52 : 1.02);
+}
+
 function createTargetMesh3D(t) {
   const wrap = group(0, 0, STAGE_Z);
   if (t.isFish && t.fishId) {
-    const fm = fishModel(t.fishId);
-    const scaleMap = {
-      silver: 0.85, spot: 0.92, whisker: 0.98,
-      blue: 1.08, ribbon_f: 1.12, koi: 1.16, stripe: 1.15, puffer: 1.05,
-      lantern: 1.26, sakura: 1.28, gold: 1.36, moon: 1.48, legendary: 1.78,
-    };
-    fm.scale.setScalar(scaleMap[t.specId] || 1.05);
+    const low = app.quality === 'low' || (app.mobile && app.quality !== 'high');
+    const { mesh: fm, animate } = createAquariumFish(t.fishId, low, t.king ? 'legendary' : t.specId);
+    const scale = BAY_FISH_SCALE[t.specId] || 1;
+    const ray = t.fishId === 'moon';
+    fm.scale.setScalar(scale);
+    fm.position.x = scale * (ray ? 0.13 : 0.065);
+    fm.rotation.x = ray ? 0.67 : 0.09;
     wrap.add(fm);
-    if (t.king) {
-      const crown = cyl(0.16, 0.12, 0.12, '#ffd463', 0, 0.34, 0, { seg: 6 });
-      wrap.add(crown);
-    }
+    wrap.userData.animate = animate;
+    wrap.userData.beat = t.phase;
     if (t.astralAura) {
-      const aura = sph(0.32, '#d8bfff', 0, 0, -0.06, { opacity: 0.28 });
-      wrap.add(aura);
+      wrap.userData.glint = astralGlint();
+      wrap.add(wrap.userData.glint);
     }
     wrap.userData.body = fm;
     return wrap;
@@ -379,11 +408,13 @@ export function buildFishBayScene(game) {
   const targetLayer = group(0, 0, 0);
   sc.add(targetLayer);
 
-  // 近景正对微俯剖面镜头：确保 640×360 紧凑横屏下船上双人帽檐均在顶栏下方留有呼吸感，同时铺满水下礁石舞台
-  game.camera.fov = 45;
-  game.camera.updateProjectionMatrix();
-  game.camera.position.set(0, 0.96, 12.15);
-  game.camera.lookAt(0, 0.56, 0);
+  // 短屏为抛钩键上方的深水鱼留出空间，相机与点选反投影共用视角。
+  game.onResize = (width, height) => {
+    const compact = height <= 460;
+    game.camera.position.set(0, compact ? 0.52 : 0.96, compact ? 13 : 12.15);
+    game.camera.lookAt(0, compact ? 0.12 : 0.56, 0);
+  };
+  game.onResize(app.width, app.height);
 
   return {
     boat,
@@ -542,14 +573,7 @@ export function syncFishBayScene(game, dt) {
     mesh.position.set(wp.x, wp.y - (item.hooked ? 0.22 : 0), STAGE_Z);
 
     if (item.isFish) {
-      mesh.rotation.y = item.dir >= 0 ? 0 : Math.PI;
-      mesh.rotation.z = item.hooked
-        ? Math.sin(t * 14) * 0.25
-        : Math.sin(item.phase * 2.2) * 0.06;
-      if (item.specId === 'puffer' && mesh.userData.body) {
-        const s = item.inflated ? 1.52 : 1.02;
-        mesh.userData.body.scale.setScalar(s);
-      }
+      swimFish(mesh, item, dt);
     } else if (item.specId === 'star_diamond' && mesh.userData.gem) {
       mesh.userData.gem.rotation.y = t * 2.4;
       mesh.position.y += Math.sin(t * 3.5 + wp.x) * 0.04;
@@ -600,14 +624,14 @@ export function mountFishMinerHUD(game) {
     class: 'fish-rack-btn fish-crabpot-btn',
     'data-fish-crabpot': '1',
     onclick: () => game.clickCrabPot(),
-  }, h('b', {}, '🦀0/3'), hudArt('crab'), h('small', {}, '自动集鱼'));
+  }, h('b', {}, '蟹笼'), hudArt('crab'), h('small', {}, '自动集鱼'));
 
   game.coopBtn = h('button', {
     type: 'button',
     class: 'fish-rack-btn fish-coop-btn',
     'data-fish-coop': '1',
     onclick: () => game.triggerPartnerFishAssist(),
-  }, h('b', {}, '⚓声呐'), hudArt('anchor'), h('small', {}, '协力聚鱼'));
+  }, h('b', {}, '声呐'), hudArt('anchor'), h('small', {}, '协力聚鱼'));
 
   const leftBtns = [crabBtn, game.coopBtn];
   if (!game.net) {
@@ -616,7 +640,7 @@ export function mountFishMinerHUD(game) {
       class: 'fish-rack-btn fish-ai-btn',
       'data-fish-ai': '1',
       onclick: () => game.cyclePartnerMode(),
-    }, h('b', {}, '🐾聚鱼'), hudArt('school'), h('small', {}, '副手策略'));
+    }, h('b', {}, '聚鱼'), hudArt('school'), h('small', {}, '副手策略'));
     leftBtns.push(game.aiBtn);
   }
   const leftRow = h('div', { class: 'fish-rack-grid' }, ...leftBtns);
@@ -635,28 +659,28 @@ export function mountFishMinerHUD(game) {
     class: 'fish-rack-btn fish-tackle-btn',
     'data-fish-tackle': 'scissors',
     onclick: () => game.useTackle('scissors'),
-  }, h('b', {}, '🧨×2'), hudArt('cut'), h('small', {}, '秒断靴石'));
+  }, h('b', {}, '清障'), hudArt('cut'), h('small', {}, '秒断靴石'));
 
   const boostBtn = h('button', {
     type: 'button',
     class: 'fish-rack-btn fish-tackle-btn',
     'data-fish-tackle': 'reel_boost',
     onclick: () => game.useTackle('reel_boost'),
-  }, h('b', {}, '⚡卷线'), hudArt('reel'), h('small', {}, '提速+48%'));
+  }, h('b', {}, '加速'), hudArt('reel'), h('small', {}, '提速+48%'));
 
   const cloverBtn = h('button', {
     type: 'button',
     class: 'fish-rack-btn fish-tackle-btn',
     'data-fish-tackle': 'clover',
     onclick: () => game.useTackle('clover'),
-  }, h('b', {}, '🍀升星'), hudArt('clover'), h('small', {}, '秘宝高倍'));
+  }, h('b', {}, '升星'), hudArt('clover'), h('small', {}, '秘宝高倍'));
 
   const magnetBtn = h('button', {
     type: 'button',
     class: 'fish-rack-btn fish-bobber-btn',
     'data-fish-bobber': 'treasure_bobber',
     onclick: () => game.cycleMinerBobber(),
-  }, h('b', {}, '🧲磁铁'), hudArt('magnet'), h('small', {}, '顺路吸宝'));
+  }, h('b', {}, '磁铁'), hudArt('magnet'), h('small', {}, '顺路吸宝'));
 
   const rightRack = h(
     'aside',
@@ -685,12 +709,12 @@ export function mountFishMinerHUD(game) {
       },
     }, h('b', {}, label), hudArt('oar'));
   };
-  const oarLeftBtn = bindOarBtn(-1, '🚣◀ 左划', 'left');
+  const oarLeftBtn = bindOarBtn(-1, '左划', 'left');
   const oarStateEl = h('span', { class: 'fish-oar-meter', 'data-fish-oar-state': '1' }, '居中 · A/D划船');
-  const oarRightBtn = bindOarBtn(1, '右划 ▶🚣', 'right');
+  const oarRightBtn = bindOarBtn(1, '右划', 'right');
   const oarDock = h('div', { class: 'fish-oar-dock', 'data-fish-oar-dock': '1' }, oarLeftBtn, oarStateEl, oarRightBtn);
 
-  // 底部中央黄金矿工出钩控制台：瞄准/声呐胶囊 + 大号「⚓ 抛钩!」主按钮 + 状态提示
+  // 主键随金爪状态切换，捕获重物时也能直接断线。
   const hookBadge = h('div', { class: 'fish-hook-badge', 'data-fish-hook-state': '1' }, '摆角 0° · 金爪就绪');
   const tipEl = h('div', { class: 'fishtip', 'data-fish-tip': '1' }, '等金爪对准鱼影，点水面抛钩');
   const castBtn = h('button', {
@@ -698,7 +722,7 @@ export function mountFishMinerHUD(game) {
     class: 'fish-cast-btn',
     'data-fish-cast': '1',
     onclick: () => game.press(),
-  }, h('span', { class: 'fish-cast-ic' }, hudArt('claw')), h('b', {}, '抛钩!'));
+  }, h('span', { class: 'fish-cast-ic' }, hudArt('claw')), h('b', {}, '抛钩'));
 
   const castDock = h('div', { class: 'fish-cast-dock' }, h('div', { class: 'fish-cast-status' }, hookBadge, tipEl), castBtn);
 
@@ -741,7 +765,7 @@ export function mountFishMinerHUD(game) {
     class: 'btn fish-prep-start',
     'data-fish-start': '1',
     onclick: () => game.finishPrep(false),
-  }, '⚓ 降下金爪开抓!');
+  }, '降下金爪开抓！');
 
   const prepEl = h(
     'section',
@@ -759,9 +783,9 @@ export function mountFishMinerHUD(game) {
 
   const keepTitleEl = h('strong', { class: 'fish-keep-title' }, '');
   const keepInfoEl = h('p', { class: 'fish-keep-info', 'data-fish-keep-info': '1', role: 'status' }, '');
-  const keepHomeBtn = h('button', { type: 'button', class: 'btn', 'data-fish-keep': 'home', onclick: () => game.chooseKeepFish('home') }, '🏠 带回家园');
-  const keepGiftBtn = h('button', { type: 'button', class: 'btn alt', 'data-fish-keep': 'gift', onclick: () => game.chooseKeepFish('gift') }, '🎁 留着送礼');
-  const keepSellAllBtn = h('button', { type: 'button', class: 'btn alt', 'data-fish-keep': 'sell-all', onclick: (event) => event.currentTarget.dataset.fishKeep === 'cancel' ? game.cancelKeepReplacement() : game.setAutoSellAll() }, '💰 本局都卖掉');
+  const keepHomeBtn = h('button', { type: 'button', class: 'btn', 'data-fish-keep': 'home', onclick: () => game.chooseKeepFish('home') }, '带回家园');
+  const keepGiftBtn = h('button', { type: 'button', class: 'btn alt', 'data-fish-keep': 'gift', onclick: () => game.chooseKeepFish('gift') }, '留着送礼');
+  const keepSellAllBtn = h('button', { type: 'button', class: 'btn alt', 'data-fish-keep': 'sell-all', onclick: (event) => event.currentTarget.dataset.fishKeep === 'cancel' ? game.cancelKeepReplacement() : game.setAutoSellAll() }, '本局都卖掉');
   const keepEl = h(
     'section',
     { class: 'fish-keep card hide', 'data-fish-keep-card': '1' },
@@ -931,21 +955,19 @@ export function syncFishMinerHUD(game) {
   game.crabBtn.style.setProperty('--fill', pot.ready ? '1' : (pot.casts / Math.max(1, pot.needed)).toFixed(2));
   game.crabBtn.classList.toggle('on', Boolean(pot.ready));
   game.crabBtn.classList.toggle('ready', Boolean(pot.ready));
-  setText(game.crabBtn.firstChild, pot.ready ? '🦀已满!' : `🦀${pot.casts}/${pot.needed}`);
-  setText(game.crabBtn.lastChild, pot.ready ? `+${pot.rewardCoins}分` : '自动集鱼');
+  setText(game.crabBtn.firstChild, pot.ready ? '收笼' : '蟹笼');
+  setText(game.crabBtn.lastChild, pot.ready ? `已满，可得${pot.rewardCoins}分` : `自动集鱼 ${pot.casts}/${pot.needed}`);
 
   if (game.coopBtn) {
     setProperty(game.coopBtn, 'disabled', game.anchorCd > 0.05);
     game.coopCdMax = game.anchorCd > 0.05 ? Math.max(game.coopCdMax || 0, game.anchorCd) : 0;
     game.coopBtn.style.setProperty('--fill', game.coopCdMax ? (1 - game.anchorCd / game.coopCdMax).toFixed(2) : '1');
     swapArt(game.coopBtn.children[1], m.state === 'haul' ? 'anchor' : 'sonar');
-    setText(game.coopBtn.firstChild, game.anchorCd > 0.05
-      ? `⚓${Math.ceil(game.anchorCd)}s`
-      : (m.state === 'haul' ? '⚓助拉' : '⚓声呐'));
-    setText(game.coopBtn.lastChild, game.anchorCd > 0.05 ? '冷却中' : '按Q协力');
+    setText(game.coopBtn.firstChild, m.state === 'haul' ? '助拉' : '声呐');
+    setText(game.coopBtn.lastChild, game.anchorCd > 0.05 ? `冷却剩余${Math.ceil(game.anchorCd)}秒` : '按Q协力');
   }
   if (game.aiBtn) {
-    const modeTitle = game.partnerMode === 'anchor' ? '🤖助拉' : (game.partnerMode === 'row' ? '🚣巡航' : '🤖聚鱼');
+    const modeTitle = game.partnerMode === 'anchor' ? '合拉' : (game.partnerMode === 'row' ? '巡航' : '聚鱼');
     const modeSub = game.partnerMode === 'anchor' ? '涡轮副手' : (game.partnerMode === 'row' ? '自动划船' : '声呐副手');
     swapArt(game.aiBtn.children[1], game.partnerMode === 'anchor' ? 'anchor' : game.partnerMode === 'row' ? 'oar' : 'school');
     setText(game.aiBtn.firstChild, modeTitle);
@@ -968,15 +990,15 @@ export function syncFishMinerHUD(game) {
   setProperty(game.scissorsBtn, 'disabled', game.tackle.scissors <= 0);
   setAttribute(game.scissorsBtn, 'data-left', game.tackle.scissors);
   game.scissorsBtn.classList.toggle('on', haulingJunk && game.tackle.scissors > 0);
-  setText(game.scissorsBtn.firstChild, `🧨×${game.tackle.scissors}`);
-  setText(game.scissorsBtn.lastChild, haulingJunk ? '秒断重物!' : '秒断靴石');
+  setText(game.scissorsBtn.firstChild, haulingJunk ? '断线' : '清障');
+  setText(game.scissorsBtn.lastChild, `剩余${game.tackle.scissors}次，${haulingJunk ? '剪断重物' : '清除水草和水母'}`);
 
   game.boostBtn.classList.toggle('on', game.tackle.reelBoost > 1);
-  setText(game.boostBtn.firstChild, game.tackle.reelBoost > 1 ? '⚡全开' : '⚡卷线');
+  setText(game.boostBtn.firstChild, game.tackle.reelBoost > 1 ? '加速中' : '加速');
   setText(game.boostBtn.lastChild, game.tackle.reelBoost > 1 ? '已+48%' : '提速+48%');
 
   game.cloverBtn.classList.toggle('on', Boolean(game.tackle.clover));
-  setText(game.cloverBtn.firstChild, game.tackle.clover ? '🍀生效' : '🍀升星');
+  setText(game.cloverBtn.firstChild, game.tackle.clover ? '升星中' : '升星');
   setText(game.cloverBtn.lastChild, game.tackle.clover ? '高倍生效' : '秘宝高倍');
 
   const bob = MINER_BOBBERS[game.tackle.bobber] || MINER_BOBBERS.trap_bobber;
@@ -984,7 +1006,7 @@ export function syncFishMinerHUD(game) {
   swapArt(game.magnetBtn.children[1], bob.id === 'treasure_bobber' ? 'magnet' : bob.id === 'sonar_bobber' ? 'sonar' : 'steady');
   game.magnetBtn.classList.toggle('on', game.tackle.bobber === 'treasure_bobber');
   setAttribute(game.magnetBtn, 'data-fish-bobber-active', bob.id);
-  setText(game.magnetBtn.firstChild, `${bob.icon}${shortBob}`);
+  setText(game.magnetBtn.firstChild, shortBob);
   setText(game.magnetBtn.lastChild, bob.id === 'treasure_bobber'
     ? '顺吸钻宝'
     : (bob.id === 'sonar_bobber' ? '探测鱼讯' : '切磁铁'));
@@ -1002,7 +1024,7 @@ export function syncFishMinerHUD(game) {
     setProperty(game.castBtn, 'disabled', Boolean(game.prepPending));
     game.castBtn.classList.toggle('ready', !!target && !hazard);
     game.castBtn.classList.toggle('hazard', !!hazard);
-    setText(game.castBtn.lastChild, '抛钩!');
+    setText(game.castBtn.lastChild, '抛钩');
   } else if (m.state === 'shoot') {
     setText(game.hookBadge, `🚀 金爪高速下潜 ${Math.round(m.length * 100)}%`);
     setProperty(game.castBtn, 'disabled', true);
@@ -1013,7 +1035,7 @@ export function syncFishMinerHUD(game) {
     setText(game.hookBadge, `${m.grabbed.icon}${m.grabbed.name} · ${wTag}`);
     setProperty(game.castBtn, 'disabled', !(haulingJunk && game.tackle.scissors > 0));
     game.castBtn.classList.toggle('ready', haulingJunk && game.tackle.scissors > 0);
-    setText(game.castBtn.lastChild, haulingJunk && game.tackle.scissors > 0 ? '🧨秒断!' : '拉回中');
+    setText(game.castBtn.lastChild, cuts ? '断线' : '拉回中');
   } else {
     setText(game.hookBadge, m.stunLeft > 0 ? '🪼 水母轻麻痹回弹中…' : '⚓ 空爪轻快回收中…');
     setProperty(game.castBtn, 'disabled', true);
@@ -1026,7 +1048,7 @@ export function syncFishMinerHUD(game) {
     const ready = Boolean(game.prep?.spot && game.prep?.tool);
     if (game.prepStartBtn) {
       setProperty(game.prepStartBtn, 'disabled', !ready);
-      setText(game.prepStartBtn, ready ? '⚓ 降下金爪开抓!' : '选好钓位与金爪再开始');
+      setText(game.prepStartBtn, ready ? '降下金爪开抓！' : '选好钓位与金爪再开始');
     }
     const visitor = m.targets.find(t => t.tideGuest);
     const depth = { shallow: '浅水', mid: '中层', deep: '深水' }[visitor?.layer];

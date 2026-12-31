@@ -78,7 +78,15 @@
   top: calc(var(--hud-top, 1.2rem) + 3.5rem); left: auto; bottom: auto;
   background: linear-gradient(180deg, #fffdf9 0%, var(--n-butter-soft) 100%); color: var(--n-butter-ink);
 }
-:root[data-ui="next"] #ui .ghud:not(.tailor) .gmomo-skill > span { display: none; }
+:root[data-ui="next"] #ui .ghud .gmomo-skill > span { display: none; }
+:root[data-ui="next"] #ui :is(.ghud, .dye-hud, .park-hud) :is(.gquit, .gmomo-skill) {
+  align-content: center; grid-template: 19px 14px / 100%; justify-items: center; row-gap: 1px;
+}
+:root[data-ui="next"] #ui :is(.ghud, .dye-hud, .park-hud) :is(.gquit-lbl, .game-key-caption) {
+  display: block; font: 800 12px/14px var(--n-body); white-space: nowrap; letter-spacing: 0; color: #6c3243;
+}
+:root[data-ui="next"] #ui .ghud .gmomo-skill > b { position: relative; display: grid; place-items: center; font-size: 16px; line-height: 1; }
+:root[data-ui="next"] #ui :is(.ghud, .dye-hud, .park-hud) :is(.gquit-ic, .gmomo-skill > b) svg { width: 18px; height: 18px; }
 :root[data-ui="next"] #ui :is(.ghud, .dye-hud, .park-hud) .gquit .gquit-ic {
   display: inline-flex; align-items: center; justify-content: center;
   color: var(--n-pink-deep); font-family: var(--n-display);
@@ -141,66 +149,9 @@
 :root[data-ui="next"] #ui .ghud[data-workshop="bakery"]:not(.info-open) .gcombo > :is(.cb, .grush-pill, .gduo-pill) {
   grid-column: 2; align-self: center; padding: .12rem .35rem; font-size: var(--n-t-xs);
 }
-:root[data-ui="next"] #ui .ghud .bakery-orders .bubble { gap: 3px 5px; padding: 5px 9px 8px; border-radius: 1rem; }
-:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .its { padding: 0; gap: 0; border: 0; background: none; }
-:root[data-ui="next"] #ui .ghud .bakery-orders .bubble .viptag { padding: 0; border: 2px solid #fffdf9; border-radius: 50%; font-size: 14px; }
-:root[data-ui="next"] #ui .ghud .bakery-orders .bubble.ready:not(.shake) { animation-name: bakery-order-ready; }
-@keyframes bakery-order-ready {
-  from { outline: 2px solid transparent; }
-  to { outline: 2px solid var(--n-mint); outline-offset: 1px; }
-}
 @media (max-width: 720px) {
   :root[data-ui="next"] #ui .ghud[data-workshop="bakery"] .gtimer:not(.endless) { width: clamp(64px, 11vw, 82px); }
 }
-
-/* ——— 3. 开局选料卡（.bake-prep / .prep-card）与预订单（.bake-preorder） ——— */
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep {
-  border: 1.5px solid #ffffff; border-radius: var(--n-r-m);
-  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%);
-}
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-hd { background: none; box-shadow: none; border: 0; font-family: var(--n-display); color: var(--n-heading-ink); }
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-hd .prep-title { display: inline-flex; align-items: center; gap: 0.24rem; }
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep :is(.prep-ups, .prep-picks) { background: none; border: 0; box-shadow: none; }
-
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card {
-  min-height: clamp(88px, 22vh, 112px); padding: var(--n-s2); border: 1.5px solid #ffffff; border-radius: var(--n-r-m);
-  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%); color: var(--n-ink); box-shadow: var(--n-lip);
-  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
-}
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:nth-child(3n+2):not(.on) {
-  background: linear-gradient(180deg, #fffdf9 0%, var(--n-butter-soft) 100%);
-}
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:nth-child(3n+3):not(.on) {
-  background: linear-gradient(180deg, #fffdf9 0%, var(--n-mint-soft) 100%);
-}
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:hover:not(:disabled) { transform: translateY(-1px); }
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card:active:not(:disabled) { transform: var(--n-press); box-shadow: none; }
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card.on {
-  background: linear-gradient(180deg, #fffdf9 0%, var(--n-pink-soft) 100%);
-  border-color: var(--n-pink-deep); color: var(--n-pink-ink);
-  box-shadow: 0 0.18rem 0 var(--n-pink-deep), inset 0 1.5px 0 #ffffff;
-}
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card.on::after {
-  border: 1px solid #ffffff; background: var(--n-pink); color: var(--n-pink-ink); box-shadow: none;
-}
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card :is(.prep-guests, em.craft) { color: var(--n-pink-ink); }
-:root[data-ui="next"] #ui .ghud .bakery-controls .bake-prep .prep-card b { font-family: var(--n-display); font-weight: 400; font-size: var(--n-t-m); color: var(--n-ink); }
-
-:root[data-ui="next"] #ui .ghud .bake-prep .btn {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 0.22rem;
-  border: 1.5px solid #ffffff; border-radius: var(--n-r-s);
-  background: linear-gradient(180deg, #fffdf9 0%, var(--n-paper-2) 100%); color: var(--n-ink);
-  font-family: var(--n-body); font-weight: 700; box-shadow: var(--n-lip); text-shadow: none;
-}
-:root[data-ui="next"] #ui .ghud .bake-prep .prep-ups .btn { min-height: 48px; padding: 0 var(--n-s3); }
-:root[data-ui="next"] #ui .ghud .bake-prep .btn.on {
-  background: linear-gradient(180deg, #ffc4da 0%, var(--n-pink) 100%); color: var(--n-pink-ink);
-  box-shadow: 0 0.18rem 0 var(--n-pink-deep), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-}
-:root[data-ui="next"] #ui .ghud .bake-prep .btn:active:not(:disabled) { transform: var(--n-press); box-shadow: none; }
-
-:root[data-ui="next"] #ui .ghud .bake-preorder :is(.pre-btn, .pre-end) .i-svg { width: 22px; height: 22px; }
-:root[data-ui="next"] #ui .ghud .bake-preorder .pre-time { background: var(--n-pink-soft); }
 
 /* ——— 4. 暂停键旁的工艺小章与奶油拖拽残影 ——— */
 @media (max-width: 720px), (max-height: 420px) {

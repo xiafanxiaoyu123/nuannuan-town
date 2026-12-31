@@ -88,7 +88,7 @@ export function renderCondimentsSection({ park, cond, vista, avgHunger, avgThirs
         ui.toast(`📣 已发起「${c.name}」（客流 ×${c.spawnMult} · 声望 +${c.prestigeBonus}）！`, { kind: 'live-reward', dedupeKey: 'park-campaign' });
         render();
       },
-    }, on ? `✨ ${c.name}（进行中）` : `${c.name}（${c.cost}噗灵）`);
+    }, on ? `${c.name}（进行中）` : `${c.name}（${c.cost}噗灵）`);
   };
   return h('section', { class: 'park-sec bento-row-card' + showSec('shops') },
     h('h3', {}, '🍔 小卖部调味微操（加盐促饮 · 加冰促厕）'),
@@ -135,7 +135,7 @@ function buildStaffroomBar(park, view, render) {
       ui.toast(`休息室 #${idx + 1} 已切换插件「${a.name || a.id}」`, { kind: 'live-reward', dedupeKey: 'park-addon' });
       render();
     },
-  }, `${a.icon || '🧩'} ${a.name || a.id}` + (a.cost ? `（${a.cost}）` : ''));
+  }, (a.name || a.id) + (a.cost ? `（${a.cost}）` : ''));
   return h('div', { class: 'park-addon-bar bento-row-card' },
     ...rooms.map(({ idx }) => {
       const raw = staffroomAddonAt(park, idx);
@@ -181,7 +181,7 @@ export function renderStaffRosterSection({ park, crowd, staffMap, meter, showSec
             ui.toast(`已增聘「${role.name}」进入名册！`, { kind: 'live-reward' });
             render();
           },
-        }, `➕ 增聘（${role.hireCost}）`)));
+        }, `增聘（${role.hireCost}）`)));
   };
   const source = S;
   const memberKey = uid => {
@@ -314,7 +314,7 @@ export function renderChallengesCareerSection({
           save(); audio.sfx('fanfare'); view.rebuildScenery();
           ui.toast(`🍮 ${res.message}`, { kind: 'live-reward', life: 4200 });
           view.refreshHub(); ui.refreshAll?.(); render();
-        } }, '🍮 派发甜品冷链专列（厨房料理/120噗灵）'),
+        } }, '派发甜品冷链专列（厨房料理/120噗灵）'),
         h('select', { 'data-control': 'companion', 'aria-label': '邀请小镇常住居民同乘游园', onchange: (e) => {
           const res = setParkCompanion(S, e.target.value);
           save(); audio.sfx('tap'); view.syncCompanion?.();
@@ -367,7 +367,7 @@ export function renderShowSections({ park, crowd, curZone, curWeather, star, sel
         ui.toast(`${m.name}已派驻「${curZone.name}」（焦躁率 -${Math.round(m.queuePatienceBoost * 100)}% · 大喵合影纪念照 +${res.photoRevenue} 噗灵）！`, { kind: 'live-reward', dedupeKey: 'park-mascot' });
         render();
       },
-    }, on ? `✨ ${m.name}（巡游中）` : `${m.name}（薪资${m.wage}）`);
+    }, on ? `${m.name}（巡游中）` : `${m.name}（薪资${m.wage}）`);
   };
   const droneBtn = (ds) => {
     const on = (S.activeDroneShow?.id || park.activeDroneShow?.id) === ds.id;
@@ -380,7 +380,7 @@ export function renderShowSections({ park, crowd, curZone, curWeather, star, sel
         ui.toast(`🌌 已开启「${ds.name}」（声望 +${res.prestigeGain} · 心情 +${res.happinessGain} · 纪念品与票务 ×${ds.ticketSurgeMult}）！`, { kind: 'live-reward', dedupeKey: 'park-drone-show' });
         render();
       },
-    }, on ? `✨ ${ds.name}（展演中）` : `${ds.name}（${ds.cost}噗灵）`);
+    }, on ? `${ds.name}（展演中）` : `${ds.name}（${ds.cost}噗灵）`);
   };
   return [
     h('section', { class: 'park-sec span-all bento-row-card' + showSec('show') },
@@ -394,7 +394,7 @@ export function renderShowSections({ park, crowd, curZone, curWeather, star, sel
           audio.sfx('shutter');
           ui.toast(`📸 已拍下「${title}」收入游园纪念册` + (res.bonusTickets ? `（首次取景 +${res.bonusTickets} 张奖券）` : ''), { kind: 'live-reward' });
           view.refreshHub(); render();
-        } }, '📸 抓拍海湾纪念照（首拍 +5 券）')),
+        } }, '抓拍海湾纪念照（首拍 +5 券）')),
       photos.length ? h('div', { class: 'park-kpi' }, photos.map((p, idx) => {
         const w = weatherOf(p.weather), c = companionOf(p.companion);
         return h('div', { class: 'park-kpi-card bento-row-card', 'data-photo-idx': idx },

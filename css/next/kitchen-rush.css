@@ -1,11 +1,7 @@
-/* v4.1 奇妙料理屋 HUD（关卡模式 KitchenRushGame + 经营协同模式 BistroGame）
-   设计要点：
-   1) 左侧安全区纵向生乳白马卡龙订单栏（8.2rem ~ 9.2rem），让出中央与底排完整微缩料理舞台；
-   2) 顶栏、暂停、大喵技能、食谱教学与底边快捷胶囊统一为生乳白 + 樱花粉/柠檬黄/开心果薄荷奶油马卡龙色阶（热区 >= 44x44px）；
-   3) 右下触屏动作键主次分明（主拿放键樱花粉、冲刺键柠檬奶油、就绪操作键开心果薄荷，零灰褐暗影，全部 >= 44x44px 不重叠）。 */
+/* 料理屋关卡用厨房钟、菜票夹和厨师分工，保留经营模式的独立布局。 */
 
 /* —— 顶栏折叠与右上暂停/大喵圆钮：腾出左上安全区给纵向订单列，热区全部 >= 44x44px —— */
-:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) :is(.gtop, .gquit, .gmomo-skill, .kr-ticket, .kr-order-card, .kr-action-pill, .kr-hand, .kr-keys, .kr-task, .kr-camp-hud, .kr-stick, .kr-btn) {
+:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) :is(.gtop, .gquit, .gmomo-skill, .kr-ticket, .kr-action-pill, .kr-hand, .kr-keys, .kr-task, .kr-camp-hud, .kr-stick, .kr-btn) {
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -41,11 +37,10 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  font-size: 0;
-  overflow: hidden;
-  gap: 0;
+  font-size: 12px;
+  grid-template-rows: 19px 14px;
+  gap: 1px;
 }
-:root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) .gmomo-skill > span { display: none; }
 :root[data-ui="next"] #ui :is(.kr-hud, .ghud.bistro) .gmomo-skill.ready {
   background: linear-gradient(180deg, #fffdf2 0%, var(--n-butter-soft) 100%);
   color: var(--n-butter-ink);
@@ -63,127 +58,26 @@
   display: block;
 }
 
-/* —— 左侧纵向订单票据列（KitchenRushGame） —— */
-:root[data-ui="next"] #ui .kr-hud .kr-orders {
-  top: calc(var(--hud-top, 0.6rem) + 52px);
-  left: var(--kr-shelf);
-  right: auto;
-  transform: none;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.32rem;
-  width: var(--kr-ticket-width);
-  max-width: calc(27.5vw - 0.65rem);
+/* 出餐时间用后厨的数字钟，保留关卡末段与发热提示。 */
+:root[data-ui="next"] #ui .ghud.kr-hud .gtop {
+  background: linear-gradient(#325958, #1e4140); border: 2px solid #f6cc88;
+  border-radius: 13px; box-shadow: 0 2px #986039, 0 4px 9px #45312538;
 }
+:root[data-ui="next"] #ui .ghud.kr-hud .gtop .name {
+  color: #fff7d6; padding-inline: .6rem; border: 0; background: none; box-shadow: none;
+}
+:root[data-ui="next"] #ui .kr-hud .gtimer {
+  min-width: 62px; width: clamp(64px, 10vw, 86px);
+  background: #142f32; border: 1px solid #578781; border-radius: 8px;
+  box-shadow: inset 0 1px 3px #0004;
+}
+:root[data-ui="next"] #ui .kr-hud .gtimer > i { display: none; }
+:root[data-ui="next"] #ui .kr-hud .gtimer > b { color: #baf6d1; text-shadow: none; font-variant-numeric: tabular-nums; }
+:root[data-ui="next"] #ui .kr-hud .gtimer.fever > b { color: #ffd579; }
+:root[data-ui="next"] #ui .kr-hud .gtimer.low { background: #953129; border-color: #ffb189; }
+:root[data-ui="next"] #ui .kr-hud .gtimer.low > b { color: white; }
 :root[data-ui="next"] #ui .kr-hud.kr-camp-mode .kr-orders {
-  left: calc(max(0.55rem, env(safe-area-inset-left, 0px)) + min(15.2rem, 34vw) + 0.55rem);
-  flex-direction: row;
-  align-items: flex-start;
-  width: auto;
-  max-width: calc(100vw - 18rem);
-  gap: 0.36rem;
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) {
-  --ticket-accent: var(--n-pink);
-  width: 100%;
-  min-width: 0;
-  max-width: none;
-  padding: 0.32rem 0.46rem 0.46rem 0.6rem;
-  border: 1px solid var(--n-line);
-  border-radius: var(--n-r-m);
-  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
-  color: var(--n-ink);
-  box-shadow: inset 0.24rem 0 0 var(--ticket-accent), var(--n-float);
-  column-gap: 0.3rem;
-  row-gap: 0.08rem;
-  transform-origin: left center;
-}
-:root[data-ui="next"] #ui .kr-hud.kr-camp-mode :is(.kr-ticket, .kr-order-card) {
-  width: 8.8rem;
-  flex: 0 0 auto;
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card):nth-child(4n+2) { --ticket-accent: var(--n-butter); }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card):nth-child(4n+3) { --ticket-accent: var(--n-mint); }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card):nth-child(4n+4) { --ticket-accent: var(--n-sky); }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).vip {
-  --ticket-accent: var(--n-butter);
-  border-color: #f9df8b;
-  background: linear-gradient(180deg, #fffef5 0%, var(--n-butter-soft) 100%);
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).mid { --ticket-accent: var(--n-butter); }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).warn {
-  --ticket-accent: var(--n-danger);
-  border-color: #f9c2cf;
-  background: linear-gradient(180deg, #fff9fb 0%, var(--n-danger-soft) 100%);
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) b {
-  font-family: var(--n-body);
-  font-size: var(--n-t-xs);
-  font-weight: 800;
-  line-height: 1.2;
-  color: var(--n-heading-ink);
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) small {
-  padding: 0.04rem 0.32rem;
-  border-radius: var(--n-r-pill);
-  background: #fff4f8;
-  box-shadow: inset 0 0 0 1px rgba(255, 166, 196, 0.28);
-  font-size: max(12px, 0.68rem);
-  font-weight: 700;
-  line-height: 1.18;
-  color: var(--n-ink-2);
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).vip small {
-  background: var(--n-paper);
-  color: var(--n-butter-ink);
-}
-:root[data-ui="next"] #ui .kr-hud .kr-ticket-t {
-  left: 0.58rem;
-  right: 0.44rem;
-  bottom: 0.16rem;
-  height: 0.22rem;
-  border-radius: var(--n-r-pill);
-  background: var(--n-paper-2);
-  box-shadow: none;
-}
-:root[data-ui="next"] #ui .kr-hud .kr-ticket-t i { background: var(--n-mint); }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).mid .kr-ticket-t i { background: var(--n-butter); }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card).warn .kr-ticket-t i { background: var(--n-danger); }
-
-/* —— 经营协同模式（BistroGame）左侧纵向订单列与暖纸底栏同步 —— */
-:root[data-ui="next"] #ui .ghud.bistro .bistro-orders {
-  top: calc(var(--hud-top, 0.6rem) + 52px);
-  left: max(0.55rem, env(safe-area-inset-left, 0px));
-  right: auto;
-  transform: none;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0.3rem;
-  width: 9rem;
-}
-:root[data-ui="next"] #ui .ghud.bistro .bistro-ticket {
-  flex: 0 0 auto;
-  border: 1px solid var(--n-line);
-  border-radius: var(--n-r-m);
-  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
-  color: var(--n-ink);
-  box-shadow: inset 0.22rem 0 0 var(--n-pink), var(--n-float);
-}
-:root[data-ui="next"] #ui .ghud.bistro .bistro-ticket.urgent {
-  border-color: #f9c2cf;
-  background: linear-gradient(180deg, #fff9fb 0%, var(--n-danger-soft) 100%);
-  box-shadow: inset 0.22rem 0 0 var(--n-danger), var(--n-float);
-}
-:root[data-ui="next"] #ui .ghud.bistro .bistro-ticket-ings {
-  background: #fff4f8;
-  box-shadow: inset 0 0 0 1px rgba(255, 166, 196, 0.24);
-  color: var(--n-ink-2);
-}
-:root[data-ui="next"] #ui .ghud.bistro :is(.bistro-dock, .bistro-menu) {
-  border: 1.5px solid var(--n-line);
-  background: linear-gradient(180deg, #fffefb 0%, #fff7fb 100%);
-  color: var(--n-ink);
-  box-shadow: var(--n-float);
+  left: calc(max(.55rem, env(safe-area-inset-left, 0px)) + min(15.2rem, 34vw) + .8rem);
 }
 
 /* —— 底边状态与快捷胶囊、教学横幅、主厨训练营步骤卡 —— */
@@ -248,7 +142,7 @@
   box-shadow: none;
 }
 :root[data-ui="next"] #ui .kr-hud .kr-hand {
-  border: 1px solid var(--n-line);
+  border: 1px solid #f0d5aa;
   border-radius: var(--n-r-pill);
   background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
   color: var(--n-ink);
@@ -279,11 +173,10 @@
   vertical-align: -0.14em;
 }
 :root[data-ui="next"] #ui .kr-hud .kr-tip-camp-btn {
-  flex: none;
   margin-block: 0;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 0.7rem;
+  padding: 1px 3px;
   border: 1px solid #a8ead0;
   border-radius: var(--n-r-pill);
   display: inline-flex;
@@ -308,11 +201,11 @@
   --kr-camp-top: calc(var(--hud-top, 0.6rem) + 52px);
   left: max(0.55rem, env(safe-area-inset-left, 0px));
   width: min(15.2rem, 34vw);
-  border: 1.5px solid var(--n-line);
-  border-radius: var(--n-r-m);
-  background: linear-gradient(180deg, #fffefb 0%, #fff6fa 100%);
-  color: var(--n-ink);
-  box-shadow: var(--n-float);
+  border: 2px solid #ddb47f;
+  border-radius: 6px;
+  background: repeating-linear-gradient(#fffdf1 0 21px, #f4ead6 21px 22px);
+  color: #603920;
+  box-shadow: 0 2px 0 #ab6a42, 0 5px 12px #66341830;
 }
 :root[data-ui="next"] #ui .kr-hud .kr-camp-badge {
   display: inline-flex;
@@ -340,6 +233,8 @@
   box-shadow: var(--n-lip);
 }
 :root[data-ui="next"] #ui .kr-hud .kr-camp-btn.primary {
+  flex-direction: column;
+  gap: 1px;
   background: var(--n-pink);
   color: var(--n-pink-ink);
   box-shadow: 0 0.16rem 0 var(--n-pink-deep);
@@ -348,35 +243,14 @@
   transform: var(--n-press);
   box-shadow: none;
 }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill) {
-  border: 0;
-  background: var(--n-paper-2);
-  color: var(--n-ink-2);
-  box-shadow: none;
+:root[data-ui="next"] #ui .kr-hud .kr-camp-step {
+  border: 0; border-radius: 4px; color: #684937; background: none; box-shadow: none;
 }
-:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill) i {
-  background: var(--n-paper);
-  color: var(--n-ink);
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).active {
-  background: var(--n-butter-soft);
-  color: var(--n-butter-ink);
-  box-shadow: none;
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).active i {
-  background: var(--n-butter);
-  color: var(--n-butter-ink);
-  box-shadow: none;
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).done {
-  background: var(--n-mint-soft);
-  color: var(--n-mint-ink);
-  box-shadow: none;
-}
-:root[data-ui="next"] #ui .kr-hud :is(.kr-camp-step, .kr-step-pill).done i {
-  background: var(--n-mint);
-  color: #ffffff;
-}
+:root[data-ui="next"] #ui .kr-hud .kr-camp-step i { background: #efdec7; color: #6e4223; }
+:root[data-ui="next"] #ui .kr-hud .kr-camp-step.active { background: #ffe7a2; color: #7c3515; }
+:root[data-ui="next"] #ui .kr-hud .kr-camp-step.active i { background: #a0471f; color: white; }
+:root[data-ui="next"] #ui .kr-hud .kr-camp-step.done { color: #236752; }
+:root[data-ui="next"] #ui .kr-hud .kr-camp-step.done i { background: #23775f; color: white; }
 
 /* —— 触屏左下摇杆与右下动作键组（全部 >= 44x44px，主次分明，零重叠） —— */
 :root[data-ui="next"] #ui .kr-hud .kr-stick {
@@ -398,16 +272,16 @@
 :root[data-ui="next"] #ui .kr-hud .kr-btn {
   min-width: 44px;
   min-height: 44px;
-  border: 1px solid var(--n-line);
+  border: 2px solid #fffde6;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 0.06rem;
   padding: 0;
-  background: linear-gradient(180deg, #fffefb 0%, var(--n-paper-2) 100%);
-  color: var(--n-ink);
-  box-shadow: var(--n-lip), 0 0.36rem 0.85rem rgba(210, 122, 154, 0.18);
+  background: radial-gradient(circle at 44% 8%, #fffef3 30%, #f7dfb2);
+  color: #603f2a;
+  box-shadow: 0 2px #956740, 0 4px 9px #62372133, inset 0 0 0 1.5px #cfad76;
 }
 :root[data-ui="next"] #ui .kr-hud .kr-btn[hidden] { display: none; }
 :root[data-ui="next"] #ui .kr-hud .kr-btn .i-svg {
@@ -423,10 +297,10 @@
   padding: 0 0.14rem;
 }
 :root[data-ui="next"] #ui .kr-hud .kr-pick {
-  border-color: #f48bb2;
-  background: linear-gradient(180deg, #ffb8d0 0%, var(--n-pink) 100%);
-  color: var(--n-pink-ink);
-  box-shadow: 0 0.24rem 0 var(--n-pink-deep), 0 0.5rem 1.1rem rgba(238, 116, 159, 0.28), inset 0 1.5px 0 rgba(255, 255, 255, 0.82);
+  border-color: #ffe3af;
+  background: radial-gradient(circle at 42% 25%, #ffb69a, #ff8a80 63%, #e15251 100%);
+  color: #5d1d25;
+  box-shadow: 0 3px #a44736, 0 5px 10px #a14a3533, inset 0 0 0 1.5px #ffdbb6;
 }
 :root[data-ui="next"] #ui .kr-hud .kr-pick .i-svg {
   width: 1.24rem;
@@ -468,44 +342,8 @@
 
 /* —— 手机横屏紧凑适配（866x412 / 640x360） —— */
 @media (max-width: 900px), (max-height: 480px) {
-  :root[data-ui="next"] #ui .kr-hud .kr-orders {
-    top: calc(var(--hud-top, 0.6rem) + 48px);
-    max-width: calc(27.5vw - 0.55rem);
-    gap: 0.22rem;
-  }
   :root[data-ui="next"] #ui .kr-hud.kr-camp-mode .kr-orders {
-    left: calc(max(0.48rem, env(safe-area-inset-left, 0px)) + min(14.2rem, 36vw) + 0.5rem);
-    width: auto;
-    max-width: calc(100vw - 18rem);
-    gap: 0.28rem;
-  }
-  :root[data-ui="next"] #ui .kr-hud.kr-camp-mode :is(.kr-ticket, .kr-order-card) { width: 8.4rem; }
-  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) {
-    padding: 0.22rem 0.34rem 0.36rem 0.46rem;
-    border-radius: 0.72rem;
-    column-gap: 0.22rem;
-    row-gap: 0.04rem;
-  }
-  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) b {
-    font-size: max(12px, 0.68rem);
-    line-height: 1.16;
-  }
-  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) small {
-    font-size: max(12px, 0.64rem);
-    line-height: 1.14;
-    padding: 0.02rem 0.26rem;
-  }
-  :root[data-ui="next"] #ui .kr-hud .kr-ticket-t {
-    left: 0.48rem;
-    right: 0.36rem;
-    bottom: 0.12rem;
-    height: 0.18rem;
-  }
-  :root[data-ui="next"] #ui .ghud.bistro .bistro-orders {
-    top: calc(var(--hud-top, 0.6rem) + 48px);
-    left: max(0.48rem, env(safe-area-inset-left, 0px));
-    width: 8.8rem;
-    gap: 0.22rem;
+    left: calc(max(.48rem, env(safe-area-inset-left, 0px)) + min(14.2rem, 36vw) + .8rem);
   }
   :root[data-ui="next"] #ui .kr-hud .kr-camp-hud {
     --kr-camp-top: calc(var(--hud-top, 0.6rem) + 48px);
@@ -517,42 +355,11 @@
 }
 
 @media (max-width: 700px), (max-height: 380px) {
-  :root[data-ui="next"] #ui .kr-hud .kr-orders {
-    top: calc(var(--hud-top, 0.6rem) + 47px);
-    max-width: calc(27.4vw - 0.42rem);
-    gap: 0.18rem;
-  }
   :root[data-ui="next"] #ui .kr-hud.kr-camp-mode .kr-orders {
-    left: calc(max(0.42rem, env(safe-area-inset-left, 0px)) + min(13rem, 38vw) + 0.45rem);
-    width: auto;
-    max-width: calc(100vw - 16rem);
-  }
-  :root[data-ui="next"] #ui .kr-hud.kr-camp-mode :is(.kr-ticket, .kr-order-card) { width: 8.4rem; }
-  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) {
-    padding: 0.16rem 0.26rem 0.28rem 0.38rem;
-    border-radius: 0.62rem;
-    column-gap: 0.18rem;
-    row-gap: 1px;
-  }
-  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) b {
-    font-size: 12px;
-    line-height: 1.14;
-  }
-  :root[data-ui="next"] #ui .kr-hud :is(.kr-ticket, .kr-order-card) small {
-    display: inline-block;
-    font-size: 12px;
-    line-height: 1.12;
-    padding: 1px 0.22rem;
+    left: calc(max(.42rem, env(safe-area-inset-left, 0px)) + min(13rem, 38vw) + .8rem);
   }
   :root[data-ui="next"] #ui .kr-hud .kr-tip-camp-btn {
-    margin-left: auto;
-    padding: 0 0.52rem;
     font-size: max(12px, 0.68rem);
-  }
-  :root[data-ui="next"] #ui .ghud.bistro .bistro-orders {
-    top: calc(var(--hud-top, 0.6rem) + 47px);
-    left: max(0.42rem, env(safe-area-inset-left, 0px));
-    width: 8.6rem;
   }
   :root[data-ui="next"] #ui .kr-hud .kr-camp-hud {
     --kr-camp-top: calc(var(--hud-top, 0.6rem) + 47px);

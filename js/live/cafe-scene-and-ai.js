@@ -70,6 +70,8 @@ export const CAFE_VARIANT_BY_STAGE = (stage, endless) => (!endless && stage % 3 
 const FLAVOR_ICONS = { caramel: 'candy', mint: 'sprout', berry: 'drop' };
 const THEME_ICONS = { garden: 'sparkles', sunset: 'flame', night: 'bulb' };
 const img = (src) => h('img', { src, alt: '', draggable: 'false' });
+const caption = (text) => h('small', { class: 'cc-caption', 'aria-hidden': 'true' }, text);
+const FOOD_NAMES = { coffee: '拿铁', tea: '奶茶', cake: '蛋糕', donut: '甜甜圈', macaron: '马卡龙', sundae: '圣代' };
 const named = (label) => ({ title: label, 'aria-label': label });
 export const TABLE_COLORS = { empty: '#8fe3b0', seated: '#ffd76a', dining: '#7fc4f5', dirty: '#ff9fbd', messy: '#c9b8ff' };
 const TABLE_WORDS = { empty: '空桌', seated: '点单中', dining: '用餐中', dirty: '待清桌', messy: '待擦桌' };
@@ -236,7 +238,7 @@ export function dropCafePile(cafe, slot, earn, marks) {
   popIn(mesh, 0.3);
   const icons = bonusIcons(marks);
   const el = h('button', { type: 'button', class: 'cc-coin', 'data-cafe-pile': String(slot), ...named(`收 ${slot + 1} 号桌小费 ${earn}`), onclick: () => cafe.collect(slot) },
-    icons.length ? h('span', { class: 'marks' }, ...icons.map((name) => h('i', { 'data-mark': name }, svg(name)))) : null, svg('coin'), h('b', {}, `+${earn}`), h('kbd', {}, KEYS[slot]));
+    icons.length ? h('span', { class: 'marks' }, ...icons.map((name) => h('i', { 'data-mark': name }, svg(name)))) : null, svg('coin'), h('b', {}, `+${earn}`), caption('收款'), h('kbd', {}, KEYS[slot]));
   cafe.placeCard(el, slot);
   cafe.bubbles.append(el);
   cafe.piles[slot] = { earn, t: 0, mesh, el };
@@ -258,7 +260,7 @@ export function mountCafeHud(cafe) {
   // 桌上有餐具没收（双人）才冒出来的抹布牌；其余桌况看桌灯颜色
   cafe.tableTags = SLOTS.map((_, idx) => h('button', {
     type: 'button', class: 'cc-table', 'data-cafe-table': String(idx), 'data-cafe-table-tag': String(idx), 'data-cafe-table-state': 'empty', 'data-idle': '1', onclick: () => cafe.serve(idx),
-  }, svg('broom'), h('i'), h('i')));
+  }, svg('broom'), h('i'), h('i'), caption('擦桌')));
   cafe.bubbles.append(...cafe.tableTags);
   mountPlanCard(cafe);
   const word = (attr, text) => h('span', { [attr]: '' }, text);
@@ -270,19 +272,19 @@ export function mountCafeHud(cafe) {
   cafe.aiTargetEl = word('data-cafe-ai-target', '下一步：等新订单');
   cafe.receiptEl = h('span', { role: 'status', 'data-cafe-receipt': '', hidden: '' });
   const words = h('div', { class: 'cc-sr' }, cafe.serviceNote, cafe.planSummaryEl, cafe.waveEl, cafe.themeBadgeEl, cafe.forecastEl, cafe.aiTargetEl, cafe.receiptEl);
-  cafe.planToggleBtn = h('button', { type: 'button', class: 'cc-plan-btn', 'data-cafe-plan-toggle': '', 'aria-expanded': 'false', ...named('开店计划'), onclick: () => cafe.togglePlan() }, svg('plan'));
+  cafe.planToggleBtn = h('button', { type: 'button', class: 'cc-plan-btn', 'data-cafe-plan-toggle': '', 'aria-expanded': 'false', ...named('开店计划'), onclick: () => cafe.togglePlan() }, svg('plan'), caption('菜单'));
   // 双人：蓝框是前堂（P2 走位、换排、上桌），粉框是后厨（叠餐巾），右边是换角色和换镜头
-  const key = (attrs, label, run, ...kids) => h('button', { type: 'button', ...attrs, ...named(label), onclick: run }, ...kids);
+  const key = (attrs, text, label, run, ...kids) => h('button', { type: 'button', ...attrs, ...named(label), onclick: run }, ...kids, caption(text));
   cafe.p2LineEl = h('div', { class: 'cc-duo', hidden: true },
     (cafe.kitchenBadgeEl = h('span', { class: 'team kitchen', 'data-cafe-role': 'kitchen' }, svg('chef'), h('b'),
-      (cafe.napkinBtn = key({ 'data-cafe-napkin': '0' }, '叠餐巾（N）：下一次擦桌一下就干净，另加 3 分', () => cafe.foldNapkin(), svg('brush'), h('i'), h('i'))))),
+      (cafe.napkinBtn = key({ 'data-cafe-napkin': '0' }, '餐巾', '叠餐巾（N）：下一次擦桌一下就干净，另加 3 分', () => cafe.foldNapkin(), svg('brush'), h('i'), h('i'))))),
     (cafe.hallGroupEl = h('span', { class: 'team hall' }, svg('bell'), h('b'),
-      key({ 'data-cafe-p2': 'left' }, '前堂左移（← / A）', () => cafe.stepServer(-1), svg('back')),
-      (cafe.hallActBtn = key({ 'data-cafe-p2': 'serve', class: 'act' }, '前堂：上桌、收款、擦桌（Enter / F）', () => cafe.serveHere(), svg('check'))),
-      key({ 'data-cafe-p2': 'right' }, '前堂右移（→ / D）', () => cafe.stepServer(1), svg('back')),
-      key({ 'data-cafe-p2': 'row' }, '前堂换排（↑ / W）：前排和后排', () => cafe.stepRow(), svg('reroll')))),
-    (cafe.roleSwapBtn = key({ 'data-cafe-roleswap': '' }, '开局前互换后厨和前堂', () => cafe.swapRoles(), svg('recycle'))),
-    (cafe.camViewBtn = key({ 'data-cafe-camview': '' }, '切换双人镜头（C）', () => cafe.toggleCoopView(), svg('eye'))));
+      key({ 'data-cafe-p2': 'left' }, '左移', '前堂左移（← / A）', () => cafe.stepServer(-1), svg('back')),
+      (cafe.hallActBtn = key({ 'data-cafe-p2': 'serve', class: 'act' }, '服务', '前堂：上桌、收款、擦桌（Enter / F）', () => cafe.serveHere(), svg('check'))),
+      key({ 'data-cafe-p2': 'right' }, '右移', '前堂右移（→ / D）', () => cafe.stepServer(1), svg('back')),
+      key({ 'data-cafe-p2': 'row' }, '换排', '前堂换排（↑ / W）：前排和后排', () => cafe.stepRow(), svg('reroll')))),
+    (cafe.roleSwapBtn = key({ 'data-cafe-roleswap': '' }, '换岗', '开局前互换后厨和前堂', () => cafe.swapRoles(), svg('recycle'))),
+    (cafe.camViewBtn = key({ 'data-cafe-camview': '' }, '视角', '切换双人镜头（C）', () => cafe.toggleCoopView(), svg('eye'))));
   cafe.controlsEl = h('div', { class: 'cc-controls' }, cafe.planToggleBtn, cafe.p2LineEl, words, cafe.panelEl);
   cafe.renderPlan();
   cafe.renderAi();
@@ -311,17 +313,20 @@ function mountPlanCard(cafe) {
       audio.sfx('tab');
     },
   },
+    h('div', { class: 'cc-sign', 'aria-hidden': 'true' }, img(cafe.foodIcon('coffee')), '甜心咖啡屋'),
+    h('div', { class: 'cc-menu-head', 'aria-hidden': 'true' },
+      h('span', {}, '风味'), (cafe.menuTitle = h('b')), h('span', {}, '备货'), h('span', {}, '开店')),
     (cafe.flavorEl = grp('flavors', '今日风味，三选一', null)),
     grp('foods', '今日主打，选 2 到 3 样，客人更常点', null,
-      ...cafe.menu.map((f, i) => h('button', { type: 'button', class: 'pic' + (i === cafe.soldout ? ' out' : ''), 'data-cafe-featured': f.id, disabled: i === cafe.soldout, ...named(i === cafe.soldout ? `${f.name}今日售罄` : `主打${f.name}`), onclick: () => cafe.toggleFeatured(f.id) }, img(cafe.foodIcon(f.id)))),
+      ...cafe.menu.map((f, i) => h('button', { type: 'button', class: 'pic' + (i === cafe.soldout ? ' out' : ''), 'data-cafe-featured': f.id, disabled: i === cafe.soldout, ...named(i === cafe.soldout ? `${f.name}今日售罄` : `主打${f.name}`), onclick: () => cafe.toggleFeatured(f.id) }, img(cafe.foodIcon(f.id)), caption(i === cafe.soldout ? '售罄' : FOOD_NAMES[f.id]))),
       (cafe.featCountEl = h('span', { class: 'count', 'data-cafe-featured-count': '' }, h('i'), h('i'), h('i')))),
     grp('stocks', '开局备货，二选一', null, ...Object.values(STOCK_PLANS).map((p) => h('button', { type: 'button', class: 'mix', 'data-cafe-stockplan': p.id, ...named(`${p.name}：${p.line}`), onclick: () => cafe.chooseStockPlan(p.id) },
-      h('span', {}, img(cafe.foodIcon(drink.id)), trend(p.brewMul < 1)), h('span', {}, img(cafe.foodIcon(snack.id)), h('b', {}, '×' + p.snackStart), trend(p.snackMul < 1))))),
-    h('button', { type: 'button', class: 'start', 'data-cafe-plan-close': '', 'aria-label': '开店', onclick: () => cafe.closePlan() }, svg('play'), (cafe.planClock = h('b', { 'data-cafe-plan-clock': '' }))),
+      h('span', {}, img(cafe.foodIcon(drink.id)), trend(p.brewMul < 1)), h('span', {}, img(cafe.foodIcon(snack.id)), h('b', {}, '×' + p.snackStart), trend(p.snackMul < 1)), caption(p.name)))),
+    h('button', { type: 'button', class: 'start', 'data-cafe-plan-close': '', 'aria-label': '开店', onclick: () => cafe.closePlan() }, svg('play'), caption('开店'), (cafe.planClock = h('b', { 'data-cafe-plan-clock': '' }))),
     h('div', { class: 'extras' },
-      grp('ai', '搭档先送谁', 'bot', ...[['urgent', 'bolt', '先送最着急的客人'], ['big', 'crown', '先送金额最高的单']].map(([id, name, label]) => h('button', { type: 'button', 'data-cafe-aistrategy': id, ...named(label), onclick: () => cafe.setAiStrategy(id) }, svg(name)))),
+      grp('ai', '搭档先送谁', 'bot', ...[['urgent', 'bolt', '先送最着急的客人'], ['big', 'crown', '先送金额最高的单']].map(([id, name, label]) => h('button', { type: 'button', 'data-cafe-aistrategy': id, ...named(label), onclick: () => cafe.setAiStrategy(id) }, svg(name), caption(id === 'urgent' ? '先急单' : '先大单')))),
       (cafe.brewPickEl = grp('brews', '今日特调，点一下换一款', null)),
-      grp('themes', '店铺布置', null, ...CAFE_THEMES.map((t) => h('button', { type: 'button', class: 'swatch', style: { '--a': t.curtain, '--b': t.bloom }, 'data-cafe-theme': t.id, ...named(`${t.name}：${t.line}`), onclick: () => cafe.setTheme(t.id) }, svg(THEME_ICONS[t.id] || 'sparkles')))),
+      grp('themes', '店铺布置', null, ...CAFE_THEMES.map((t) => h('button', { type: 'button', class: 'swatch', style: { '--a': t.curtain, '--b': t.bloom }, 'data-cafe-theme': t.id, ...named(`${t.name}：${t.line}`), onclick: () => cafe.setTheme(t.id) }, svg(THEME_ICONS[t.id] || 'sparkles'), caption(t.name.slice(0, 2))))),
       (cafe.waveNoteEl = h('span', { class: 'peek', role: 'img', 'data-cafe-wave-note': '' })),
       cafe.localPool.length ? h('span', { class: 'peek', 'data-cafe-local-list': '' }, svg('heart'), ...cafe.localPool.slice(0, 3).map((r) => h('span', { role: 'img', 'data-cafe-local-preview': r.id, ...named(`常客${r.name}：${r.line}`) }, img(cafe.foodIcon(r.foodId))))) : null),
     (cafe.planInfoEl = h('span', { class: 'cc-sr', role: 'status' })));
@@ -346,7 +351,7 @@ function fillFlavors(cafe) {
   cafe.flavorEl.replaceChildren(...FLAVORS.map((f) => {
     const on = cafe.flavor === f.id, label = on ? `今日风味${f.name}，对上 ${cafe.flavorHits} 单` : `${f.name}风味：客人想要时小费 +25%`;
     return h('button', { type: 'button', class: 'taste' + (on ? ' on' : ''), 'data-taste': f.id, [cafe.flavor ? (on ? 'data-cafe-flavor-picked' : 'data-off') : 'data-cafe-flavor']: f.id, 'aria-pressed': String(on), disabled: !!cafe.flavor, ...named(label), onclick: () => cafe.pickFlavor(f.id) },
-      svg(FLAVOR_ICONS[f.id] || 'candy'), on && cafe.flavorHits ? h('b', {}, String(cafe.flavorHits)) : null);
+      svg(FLAVOR_ICONS[f.id] || 'candy'), caption(f.name), on && cafe.flavorHits ? h('b', {}, String(cafe.flavorHits)) : null);
   }));
 }
 export function renderCafeFlavors(cafe) {
@@ -439,6 +444,12 @@ export function applyCafeStockPlan(cafe) {
 
 export function renderCafePlan(cafe) {
   const chosen = cafe.featured.length;
+  if (cafe.menuTitle) {
+    const picks = cafe.menu.filter((f) => cafe.featured.includes(f.id)).map((f) => f.name);
+    const notice = chosen < MIN_FEATURED ? '主打选 2 到 3 样' : picks.join(' · ');
+    cafe.menuTitle.textContent = notice;
+    cafe.menuTitle.title = notice;
+  }
   [...(cafe.featCountEl?.children || [])].forEach((el, i) => el.classList.toggle('on', i < chosen));
   if (cafe.featCountEl) { cafe.featCountEl.classList.toggle('ready', chosen >= MIN_FEATURED); cafe.featCountEl.setAttribute('aria-label', `已选 ${chosen}/${MAX_FEATURED}${chosen >= MIN_FEATURED ? '，已生效' : `，选够 ${MIN_FEATURED} 样生效`}`); }
   cafe.panelEl?.classList.toggle('locked', cafe.planLocked());
@@ -710,7 +721,7 @@ export function showCafeBubble(cafe, c) {
     c.want ? h('span', { class: 'want', 'data-cafe-want': c.want, 'data-taste': c.want }, svg(FLAVOR_ICONS[c.want] || 'candy')) : null,
     h('span', { class: 'its', 'data-n': String(c.order.length) }, ...c.order.map((id) => h('span', { class: id === gone ? 'no' : '' }, img(cafe.foodIcon(id))))),
     h('span', { class: 'cue' }, svg('check')), h('span', { class: 'top' }, svg('star')),
-    h('span', { class: 'pt' }, c.pt), h('kbd', {}, KEYS[c.slot]));
+    h('span', { class: 'pt', 'aria-hidden': 'true' }, c.pt), caption(gone ? '售罄' : '上菜'), h('kbd', {}, KEYS[c.slot]));
   c.at = null;
   c.at = cafe.placeCard(c.el, c.slot);
   if (name) cafe.showReceipt(name, [c.regular ? regLine : preference]);

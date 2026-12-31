@@ -10,6 +10,7 @@ import { SEASONS, seasonForMonth } from '../world/seasons.js';
 import { app } from '../core/app.js';
 import { h } from '../core/util.js';
 import { audio } from '../core/audio.js';
+import { removeToast } from './toast-lifetime.js';
 import { svg } from './components/svg.js';
 import { navigateButtonGrid } from './components/actions.js';
 
@@ -46,12 +47,14 @@ function morningBrief(day) {
   return brief + ' · ' + festival.name + stage;
 }
 
-function clearMorningBrief(ui) {
-  ui.toasts?.querySelector('.town-morning')?.remove();
+export function clearMorningBrief(ui) {
+  const brief = ui.toasts?.querySelector('.town-morning');
+  if (brief) removeToast(brief);
 }
 
 export function showMorningBrief(ui) {
   clearMorningBrief(ui);
+  if (ui.hud?.inert || ui.hud?.classList.contains('off')) return;
   ui.toast(morningBrief(S.gday), { kind: 'town-morning', life: 2600 });
 }
 

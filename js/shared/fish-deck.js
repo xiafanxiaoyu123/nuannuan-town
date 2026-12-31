@@ -42,7 +42,9 @@ export function logChoices(id, fishId, all) {
   for (const ch of String(id)) h = (h * 41 + ch.charCodeAt(0)) >>> 0;
   const others = all.filter((x) => x !== fishId);
   const a = others[h % others.length];
-  const b = others[(h >> 4) % others.length] === a ? others[(h + 1) % others.length] : others[(h >> 4) % others.length];
+  // 最高位为 1 的渔获编号也必须得到非负下标，否则记鱼谱会缺一个选项。
+  const second = others[(h >>> 4) % others.length];
+  const b = second === a ? others[(h + 1) % others.length] : second;
   const list = [fishId, a, b];
   const rot = h % 3;
   return [...list.slice(rot), ...list.slice(0, rot)];

@@ -7,6 +7,7 @@ import { ui } from '../../ui/ui.js';
 import { controls } from '../../core/preferences.js';
 import { decorIcon, parkRideIcon } from '../../core/icons.js';
 import { svg } from '../../ui/components/svg.js';
+import { parkToolLabel } from './park-tool-label.js';
 import { DECO } from '../../data.js';
 import {
   PARK_RIDES, PARK_PRIZES, PARK_ZONES, parkZone, zoneOf, nextZone,
@@ -51,7 +52,7 @@ function mountHudElements(view) {
       audio.sfx('tab');
       ui.backpackPanel?.(null, { allowInPark: true });
     },
-  }, view.avaEl, h('div', {}, h('b', {}, '暖暖', view.statusBadgeEl), view.rankSubEl), h('em', { class: 'dot' }));
+  }, parkToolLabel(view.avaEl, '背包'), h('div', {}, h('b', {}, '暖暖', view.statusBadgeEl), view.rankSubEl), h('em', { class: 'dot' }));
   view.starEl = h('b', { class: 'park-num' });
   view.ticketEl = h('b', { class: 'park-num' });
   view.nearEl = h('button', {
@@ -75,7 +76,7 @@ function mountHudElements(view) {
     type: 'button', class: 'ig-chat-pill park-chat-pill', 'data-park-chat-toggle': '',
     title: '展开局内对话与好友私聊', 'aria-label': '展开局内对话', 'aria-expanded': 'false',
     onclick: () => { audio.init(); audio.sfx('click'); ui.toggleInGameChat?.(); },
-  }, h('span', { class: 'ig-chat-ico', 'aria-hidden': 'true' }, svg('chat')), h('em', { class: 'ig-chat-badge hide', 'data-park-chat-badge': '', 'aria-hidden': 'true' }));
+  }, parkToolLabel(svg('chat'), '聊天'), h('em', { class: 'ig-chat-badge hide', 'data-park-chat-badge': '', 'aria-hidden': 'true' }));
   view.goalTitle = h('b');
   view.goalStats = h('small');
   view.goalEl = h('button', {
@@ -93,7 +94,7 @@ function mountHudElements(view) {
     h('div', { class: 'park-hub-actions' },
       hudIconBtn('hammer', '建造', 'build', () => view.openBuild()),
       hudIconBtn('trophy', '总控台', 'control', () => openControl(view)),
-      hudIconBtn('star', '游玩项目', 'rides', () => view.openRides(), true)),
+      hudIconBtn('star', '游玩', 'rides', () => view.openRides(), true)),
     view.quitBtn = gameQuitButton({ label: '回小镇', ariaLabel: '离开游乐园，回小镇', title: '回小镇（Esc）', icon: svg('door'), extraClass: 'park-quit', attrs: { 'data-park': 'back' }, onClick: () => { audio.sfx('click'); askParkLeave(view); } }));
   view.scoreEl = h('b', { class: 'park-num' }, '0');
   view.gradeEl = h('span', { class: 'park-grade-next' });

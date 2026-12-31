@@ -1,4 +1,4 @@
-// 麦香面包房（BakeryGame）3D 烘焙工坊场景：烤炉、出餐柜台与展示架、店员与客人；局内界面只剩备烤卡、预订单、客人气泡和烤炉火候圆环。
+// 麦香面包房（BakeryGame）3D 烘焙工坊场景与工位操作说明。
 // 台面工位与镜头适配在 ./bakery-stations.js，点和拖在 ./bakery-input.js。显式接收 bakery 实例，保持单向依赖（不反向 import ./bakery.js）
 import { THREE, cbox, box, cyl, sph, group, glow, disposeSceneResources } from '../core/kit.js';
 import { Character, Momo, outfitToLook, randomNpcLook } from '../models/character.js';
@@ -14,7 +14,7 @@ import { bread, breadIco } from '../live/props.js';
 import { ui } from '../ui/ui.js';
 import { svg } from '../ui/components/svg.js';
 import { addWorldTag } from './touch-stations.js';
-import { buildBakeryStations, bakeryCriticTag, syncBakeryPlates, shelfGap, HEAT_LOOK, SHELF_Y, syncBakeryBasins, syncBakeryTools, fitBakeryCamera, layoutStretch, ovenX, OVEN_Z, SERVE_Z, QUEUE_Z, DISPLAY_POS } from './bakery-stations.js';
+import { buildBakeryStations, bakeryCriticTag, syncBakeryPlates, syncShelfCaptions, shelfGap, HEAT_LOOK, SHELF_Y, syncBakeryBasins, syncBakeryTools, fitBakeryCamera, layoutStretch, ovenX, OVEN_Z, SERVE_Z, QUEUE_Z, DISPLAY_POS } from './bakery-stations.js';
 import { attachBakeryPointer } from './bakery-input.js';
 
 const _breadHitGeo = new THREE.BoxGeometry(1, 0.95, 1.05), _breadHitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
@@ -135,6 +135,9 @@ export function buildBakeryScene(bakery) {
   sc.add(bakery.momo.root);
 }
 
+const OVEN_NAMES = { high: '高温炉', std: '均衡炉', slow: '慢焙炉' };
+const HEAT_LABELS = { raw: '烘烤中', good: '出炉', over: '快取', burnt: '清焦' };
+
 export function mountBakeryHUD(bakery, burn = BURN) {
   const n = bakery.ovens.length;
   // 每台烤炉上一个火候圆环：指针走到金色一段就点，点圆环和点炉子一样是出炉
@@ -152,7 +155,8 @@ export function mountBakeryHUD(bakery, burn = BURN) {
     },
       h('div', { class: 'ovring' }),
       h('div', { class: 'ovpic' }),
-      h('span', { class: 'ovcue', 'aria-hidden': 'true' }));
+      h('span', { class: 'ovcue', 'aria-hidden': 'true' }),
+      h('span', { class: 'bk-caption ov-caption', 'aria-hidden': 'true' }, OVEN_NAMES[prof.id]));
   });
   bakery.slotEls.forEach((el, i) => addWorldTag(bakery, el, [ovenX(i, n, bakery.sx), 1.62, OVEN_Z + 0.4], 'mid'));
   // 备烤组合（三选二）+ 设备方案（二选一）：开局居中，两样都选好就收起
@@ -232,15 +236,17 @@ export function renderBakeryPrep(bakery, breadCraft) {
       type: 'button', class: 'prep-card bento-tile' + (on ? ' on' : ''), 'data-bake-pick': b.id, 'data-bake-lesson': required || undefined, 'data-ideal-temp': ideal.temp, 'aria-pressed': String(on), disabled: on || bakery.menu.length >= 2,
       title: `最佳温区：${ideal.label}`,
       'aria-label': `${required ? '小满点名，' : ''}备烤${b.name}，${ideal.label}，${craft ? `${craft.tag}：${craft.tip}，` : ''}${forecast}`, onclick: () => bakery.chooseBread(b.id),
-    }, h('img', { src: breadIco(b.id, 'raw'), alt: '' }),
-      h('b', {}, b.name, h('i', { class: 'heat-dot', style: { '--c': HEAT_LOOK[ideal.id].color } })),
+    },
+      h('span', { class: 'bk-saucer', style: { '--trim': HEAT_LOOK[ideal.id].color } },
+        h('img', { src: breadIco(b.id, 'good'), alt: '' })),
+      h('b', {}, b.name, h('i', { class: 'heat-dot', style: { '--c': HEAT_LOOK[ideal.id].color } }), h('small', {}, ideal.temp)),
       craft ? h('em', { class: 'craft', 'data-craft': craft.key, title: `${craft.tag}：${craft.tip}` }, svg(craft.key === 'heat' ? 'flame' : 'piping', 'i-svg')) : null,
       h('span', { class: 'prep-guests', 'aria-hidden': 'true' }, Array.from({ length: Math.min(4, bakery.forecast[b.id] || 1) }, () => svg('user', 'i-svg'))));
   });
   const ups = [['shelf', 'shelf', '展示架扩容'], ['heat', 'flameHi', '加宽火候']].map(([k, ico, label]) => h('button', {
     type: 'button', class: 'btn alt sm' + (bakery.upgrade === k ? ' on' : ''), 'data-bake-upgrade': k, 'aria-pressed': String(bakery.upgrade === k),
     disabled: !!bakery.upgrade, onclick: () => bakery.chooseUpgrade(k),
-  }, svg(ico, 'i-svg'), label));
+  }, svg(ico, 'i-svg'), h('span', {}, label)));
   bakery.prepEl.replaceChildren(
     h('div', { class: 'prep-hd' },
       h('span', { class: 'prep-title' }, svg('bag', 'i-svg'), bakery.lessonBread ? '小满点名' + bakery.lessonBread.name + ' · 选两款和设备' : '选两种面包，再选一样设备'),
@@ -273,7 +279,9 @@ export function renderBakeryPreorder(bakery) {
   const p = bakery.preorder, name = `预订单：${p.name} ×${p.count}`;
   const pics = (done) => h('span', { class: 'pre-pics', role: 'img', 'aria-label': `${name}，已备 ${done}` },
     Array.from({ length: p.count }, (_, i) => h('img', { src: breadIco(p.id), alt: '', class: i < done ? 'on' : '' })));
-  const round = (cls, ico, label, attr, onclick) => h('button', { type: 'button', class: `pre-btn ${cls}`, [attr]: '1', 'aria-label': label, onclick }, svg(ico, 'i-svg'));
+  const round = (cls, ico, label, attr, onclick) => h('button', {
+    type: 'button', class: `pre-btn ${cls}`, [attr]: '1', 'aria-label': label, onclick,
+  }, svg(ico, 'i-svg'), h('span', {}, cls === 'ok' ? '接单' : '跳过'));
   if (st === 'offer') {
     bakery.preorderEl.replaceChildren(pics(p.count), h('span', { class: 'pre-row' },
       round('ok', 'check', `接下${name}`, 'data-bake-preorder-accept', () => bakery.preorderPress()),
@@ -290,7 +298,7 @@ export function renderBakeryPreorder(bakery) {
     const old = bakery.preorderEl.querySelector('[data-bake-preorder-deliver]');
     if (old?.dataset.bakePreorderDeliver === String(have)) return;
     bakery.preorderEl.replaceChildren(h('button', { type: 'button', class: 'pre-deliver' + (have >= p.count ? ' ready' : ''), 'data-bake-preorder-deliver': have, 'aria-label': `交付${name}`, onclick: () => bakery.preorderPress() },
-      pics(have), h('span', { class: 'pre-time' }, h('i'))));
+      pics(have), h('span', {}, have >= p.count ? '交单' : '待备齐'), h('span', { class: 'pre-time' }, h('i'))));
   } else {
     bakery.preorderEl.replaceChildren(h('span', { class: 'pre-end', role: 'img', 'aria-label': '预订单完成' }, svg('check', 'i-svg')), h('span', { class: 'pre-txt' }, `+${bakery.preorderBonus}`));
   }
@@ -318,6 +326,7 @@ export function clearBakeryOven(bakery, i) {
   el.dataset.flame = '';
   el.dataset.ovenMatch = '';
   el.querySelector('.ovpic').replaceChildren();
+  el.querySelector('.ov-caption').textContent = OVEN_NAMES[el.dataset.ovenProfile];
   bakery.syncGlazeBtn();
 }
 
@@ -365,6 +374,7 @@ export function updateBakeryOven(bakery, i, burn = BURN) {
   }
   if (el.dataset.st === state) return;
   el.dataset.st = state;
+  el.querySelector('.ov-caption').textContent = HEAT_LABELS[state];
   el.setAttribute('aria-label', `${i + 1} 号炉，${el.title}，${o.b.name}，${HEAT_CUES[state]}`);
   while (om.holder.children?.length) om.holder.remove(om.holder.children[0]);
   om.holder.add(bread(o.b.id, state));
@@ -382,6 +392,7 @@ export function renderBakeryDisplay(bakery) {
     const slots = Math.max(bakery.displayMax || 4, bakery.display.length);
     const gap = shelfGap(slots);
     syncBakeryPlates(bakery);
+    syncShelfCaptions(bakery, bakery.display.map(item => BREADS.find(b => b.id === item.id)?.name || '面包'));
     bakery.display.forEach((item, i) => {
       if (item && item.freshness == null) item.freshness = (item.hotT ?? 1) > 0 ? 1.0 : 0.55;
       const m = bread(item.id);
@@ -449,6 +460,7 @@ export function showCustomerOrderBubble(bakery, slot, glazeFlavors) {
     want && h('span', { class: 'bake-want', 'data-bake-want': want.id, title: bakery.shiftTheme?.id === 'custom' ? `${want.name}＋夹心` : `想要${want.name}` },
       h('i', { class: 'drop', style: { '--c': want.color } }, want.icon),
       bakery.shiftTheme?.id === 'custom' ? h('i', { class: 'drop', style: { '--c': '#fff3b8' } }, svg('filling', 'i-svg')) : null),
+    h('span', { class: 'bk-order-caption', 'aria-hidden': 'true' }),
     h('span', { class: 'rw bk-read' }, '等待面包'),
     h('span', { class: 'bk-cue', 'aria-hidden': 'true' }),
     h('div', { class: 'pt' }, c.pt));
@@ -470,7 +482,13 @@ export function syncCustomerOrdersReady(bakery) {
         cueEl.dataset.cue = cueKey;
         cueEl.replaceChildren(...(cueKey === 'ok' ? [svg('check', 'i-svg')] : cueKey === 'snack' ? [h('img', { src: breadIco('croissant'), alt: '' }), svg('heart', 'i-svg')] : []));
       }
-      const order = c.order.map(id => BREADS.find(b => b.id === id)?.name || id).join('、');
+      const names = c.order.map(id => BREADS.find(b => b.id === id)?.name || id);
+      const order = names.join('、');
+      const flavor = bakery.glazeFlavors.find(f => f.id === c.wantGlaze);
+      const taste = flavor ? ' · ' + flavor.name.replace(flavor.icon, '').slice(0, 2) : '';
+      const title = names[0] === names[1] ? names[0] + ' ×2' : names.join(' ');
+      const available = cueKey === 'ok' ? '交单' : '可售';
+      c.el.querySelector('.bk-order-caption').textContent = canOffer ? '送点心' : indices ? available : title + taste;
       const action = canOffer ? '送牛角包，恢复四成耐心，交单小费加 20%，每人一次' : cue;
       const badges = [...c.el.querySelectorAll('.viptag, .bake-want')].map(el => el.title);
       c.el.title = [order, ...badges, `${action}（${'QWE'[c.el.dataset.bakeCust]}）`].join(' · ');

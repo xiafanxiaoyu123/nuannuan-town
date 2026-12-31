@@ -116,15 +116,15 @@ export class TailorGame extends MiniGame {
     }));
     this.laneField = h('div', { class: 'tailor-lanes' }, ...this.laneEls,
       h('div', { class: 'tailor-judge-line', 'aria-hidden': 'true' }, h('span', {}, '针脚判定线')));
-    this.relaySpan = h('span', { class: 'tailor-relay-badge', 'data-tailor-assist': '', 'data-tailor-relay': '', role: 'button', tabindex: '0', onclick: () => this.triggerRelayStitch(), title: '搭档接力补针：挽救漏拍针脚（快捷键 R）' }, hudArt('needle'), h('b', { class: 'tl-say' }), h('em', {}));
-    this.shuttleSpan = h('span', { class: 'tailor-shuttle-badge', 'data-tailor-steady': '', 'data-tailor-shuttle': '', role: 'button', tabindex: '0', onclick: () => this.useGoldenShuttle(), title: '开启5秒金梭压脚稳针：将Good针脚自动精修为Perfect（快捷键 V）' }, hudArt('shuttle'), h('b', { class: 'tl-say' }), h('em', {}));
+    this.relaySpan = h('span', { class: 'tailor-relay-badge', 'data-tailor-assist': '', 'data-tailor-relay': '', role: 'button', tabindex: '0', onclick: () => this.triggerRelayStitch(), title: '搭档接力补针：挽救漏拍针脚（快捷键 R）' }, hudArt('needle'), h('b', { class: 'tl-say' }), h('em', {}), h('small', { class: 'tl-caption' }, '补针'));
+    this.shuttleSpan = h('span', { class: 'tailor-shuttle-badge', 'data-tailor-steady': '', 'data-tailor-shuttle': '', role: 'button', tabindex: '0', onclick: () => this.useGoldenShuttle(), title: '开启5秒金梭压脚稳针：将Good针脚自动精修为Perfect（快捷键 V）' }, hudArt('shuttle'), h('b', { class: 'tl-say' }), h('em', {}), h('small', { class: 'tl-caption' }, '稳针'));
     this.coopHintEl = h('span', { class: 'tailor-voice-guide' });
     this.sectionTipEl = h('div', { class: 'tailor-section-tip', 'aria-live': 'polite' });
     this.onCoopToggle();
     this.board = h('div', { class: 'tailor-board' },
       h('div', { class: 'tailor-board-title' }, this.relaySpan, this.coopHintEl, this.shuttleSpan),
       this.laneField, h('div', { class: 'lanekeys' }, ...this.keyEls));
-    this.progFill = h('i');
+    this.progFill = h('b', { class: 'tl-stitches' }, '0 / 14');
     this.progNum = h('span', { class: 'tailor-made', 'aria-label': '成衣 0 件' }, hudArt('dress'), h('b', {}, '0'));
     this.feverSpan = h('span', {
       class: 'tailor-fever-badge', 'data-tailor-fever': 'idle',
@@ -133,7 +133,7 @@ export class TailorGame extends MiniGame {
     this.hudEl.classList.add('tailor');
     this.hudEl.classList.toggle('tailor-touch', this.touchMode);
     // 暂停与提前打烊用各店同一个右上角「Ⅱ 暂停」：点或按 Esc 先停住乐曲再确认
-    this.comboEl.replaceWith(h('div', { class: 'gprog' }, h('div', {}, this.progFill), this.progNum), this.feverSpan);
+    this.comboEl.replaceWith(h('div', { class: 'gprog' }, this.progFill, this.progNum), this.feverSpan);
     this.comboEl = h('div');
     this.buildSongPanel();
     this.selectFabric(this.fabricId, true);
@@ -547,7 +547,7 @@ export class TailorGame extends MiniGame {
   syncSewProgress() {
     if (!this.coopHintEl) return;
     const hands = this.handCount || 0;
-    this.coopHintEl.style.setProperty('--hand', Math.min(1, hands / (this.handGoal || 1)).toFixed(3));
+    this.coopHintEl.dataset.stitches = this.handGoal ? `手缝 ${hands} / ${this.handGoal}` : (this.coop ? '左右合奏' : '跟拍缝制');
     this.coopHintEl.classList.toggle('full', !!this.handGoal && hands >= this.handGoal);
     const voice = TAILOR_VOICES[this.voiceId] || TAILOR_VOICES[DEFAULT_VOICE];
     const own = this.coop ? '1P 左 · 2P 右' : voice.name + ' · ' + voice.desc;
@@ -775,7 +775,7 @@ export class TailorGame extends MiniGame {
     if (this.nikki?.root) squashPulse(this.nikki.root, 0.06, 0.16, this.nikki.root.scale?.x || 1.45);
     // 每缝 14 颗纽扣完成一件成衣，实时同步 3D 假人模台
     const per = 14;
-    this.progFill.style.width = ((this.sewn % per) / per) * 100 + '%';
+    this.progFill.textContent = `${this.sewn % per} / ${per}`;
     this.syncMannequin();
     if (this.sewn % per === 0) this.finishGarment(n);
     this.noteDuetHit(n);

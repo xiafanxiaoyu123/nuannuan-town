@@ -1,18 +1,25 @@
-/* v4.1 花语小筑 · 纯正消消乐（Match-3）奶油马卡龙界面与三栏舞台规范
-   设计语言：暖奶油纸底 + 六色马卡龙花砖 + 零毛玻璃 + 物理下唇按压反馈 + 44px 触控铁律 */
-
+/* 花语小筑 · 一块双色花圃，左边是心愿签，右边放园艺工具和同机搭档的花篮。 */
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud {
   --n-ink: #863254;
   --n-ink-2: #ad587c;
   --fl3-board-size: min(29.5rem, calc(100dvh - 6.1rem), calc(100vw - 28rem));
   --fl3-cream: #fffaf4;
   --fl3-cream-deep: #f6eadb;
-  --fl3-frame: #f9dfe8;
-  --fl3-frame-line: #eab8ca;
+  --fl3-frame: #356957;
+  --fl3-frame-line: #ffe1ae;
+  --fl3-paper: #fff9eb;
+  --fl3-ink: #245b50;
   --fl3-weed-bg: #e4f5dc;
   --fl3-weed-line: #8bc978;
   --fl3-dew-line: #7ec8f5;
 }
+
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .gtimer:not(.endless) {
+  width: auto; min-width: 64px; padding: 0 .6em; background: #366c5d; color: #fffae9;
+  display: grid; place-items: center; font-variant-numeric: tabular-nums;
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .gtimer:not(.endless) > i { display: none; }
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .gtimer:not(.endless) > b { position: static; color: inherit; }
 
 /* ——— 3D 气泡轻量化（不抢棋盘焦点，零指针拦截防遮挡） ——— */
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-bubble {
@@ -108,6 +115,7 @@
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-handbook-btn {
   align-self: flex-start;
+  display: grid; place-items: center; grid-template-rows: 20px 18px; line-height: 1.2; gap: 0;
   flex: none;
   min-width: 44px;
   min-height: 44px;
@@ -143,7 +151,7 @@
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-orders {
   display: flex;
   flex-direction: column;
-  gap: 0.34rem;
+  gap: max(6px, .45rem);
   overflow: visible;
   min-height: 0;
   pointer-events: none;
@@ -167,12 +175,12 @@
   font: inherit;
   gap: 0.24rem;
   padding: 0.36rem 0.42rem;
-  border: 1.5px solid var(--n-line);
-  border-radius: var(--n-r-s);
-  background: #ffffff;
-  box-shadow: var(--n-lip);
+  border: 1.5px solid #eab980;
+  border-radius: .34rem 1.04rem .34rem 1.04rem;
+  background: var(--fl3-paper);
+  box-shadow: 0 3px 0 #b57752, 0 5px 8px #70361a33;
   pointer-events: none;
-  transition: transform 0.18s ease, border-color 0.18s ease;
+  transition: transform 85ms ease, border-color .18s ease;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-order-card[data-fl-priority] {
@@ -211,21 +219,24 @@
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-order-top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.25rem;
+  gap: 0.22rem;
+  padding-bottom: .16em;
+  border-bottom: 1px dashed #ceaf8f;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-who {
+  flex: 1; min-width: 0;
   font-size: max(12px, 0.78rem);
   font-weight: 900;
-  color: var(--n-ink);
+  color: var(--fl3-ink);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl-use.fl3-use-tag {
-  padding: 0.08rem 0.38rem;
+  flex: none;
+  padding: 0 .22rem;
   border-radius: var(--n-r-pill);
   font-size: max(12px, 0.68rem);
   font-weight: 800;
@@ -242,33 +253,34 @@
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-req-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  gap: .15rem;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-req-chip {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: max(20px, 1.5rem) minmax(0,1fr);
   align-items: center;
-  gap: 0.2rem;
-  padding: 0.14rem 0.36rem;
-  border-radius: var(--n-r-pill);
-  border: 1px solid var(--n-line);
-  background: var(--fl3-cream);
+  gap: 0 .1rem;
+  padding: 2px;
+  text-align: center;
+  line-height: 1.13;
+  border-radius: .5rem;
   font-size: max(12px, 0.72rem);
   font-variant-numeric: tabular-nums;
   color: var(--n-ink);
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-req-chip.is-done {
-  border-color: var(--n-mint);
   background: var(--n-mint-soft);
   color: #1e6b54;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-req-chip img {
-  width: max(17px, 1.3rem);
-  height: max(17px, 1.3rem);
+  grid-row: span 2;
+  width: max(20px, 1.5rem);
+  height: max(20px, 1.5rem);
   flex: none;
 }
 
@@ -283,29 +295,21 @@
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pat {
-  height: 0.36rem;
-  border-radius: var(--n-r-pill);
-  background: #f3dfe7;
-  overflow: hidden;
+  flex: none; display: grid; place-items: center;
+  width: max(21px, 1.65rem); aspect-ratio: 1; border-radius: 50%;
+  font-size: max(12px, .84rem); line-height: 1; font-style: normal;
+  background: radial-gradient(circle, var(--fl3-paper) 53%, transparent 56%),
+    conic-gradient(var(--seal, #39916f) var(--patience, 100%), #ebdacf 0);
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pat.is-urgent {
+  position: relative; --seal: #d43250;
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pat.is-urgent::after {
+  content: "!"; position: absolute; bottom: -1px; left: -3px; width: 12px; padding: 1px 0;
+  border-radius: 8px; color: white; font-weight: 900; background: var(--seal); text-align: center;
 }
 
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pat-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #ff9ebb, #ff7aa5);
-  transform-origin: left center;
-  transition: transform 0.2s linear;
-}
-
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pack-flag {
-  font-size: 0.68rem;
-  font-weight: 800;
-  color: #1f6d56;
-}
-
-/* ——— 中央：奶油马卡龙 7×7 消消乐花盘 ——— */
+/* ——— 中央花圃。相邻花朵用明暗区分，优先单缺花加一枚角标。 ——— */
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-center {
   display: flex;
   flex-direction: column;
@@ -338,12 +342,12 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: repeat(7, minmax(0, 1fr));
-  gap: 0.26rem;
-  padding: 0.42rem;
-  border: 2px solid var(--fl3-frame-line);
+  gap: 0;
+  padding: .35rem;
+  border: 3px solid var(--fl3-frame-line);
   border-radius: var(--n-r-l, 1.15rem);
   background: var(--fl3-frame);
-  box-shadow: var(--n-float);
+  box-shadow: inset 0 0 0 2px #214a3d, 0 2px 0 2px #ad744e, 0 6px 12px #5728224a;
   pointer-events: auto;
   touch-action: none;
   user-select: none;
@@ -362,21 +366,24 @@
   place-items: center;
   min-width: 0;
   min-height: 0;
-  border-radius: 0.65rem;
-  background: linear-gradient(165deg, #fffefd 5%, var(--flower-wash, #ffebee) 90%);
-  box-shadow: inset 0 0 0 1px #fff8, inset 0 -3px 1px var(--flower-rim, #e8bfc8), 0 2px 0 rgba(176, 108, 137, .24);
+  border-radius: .34rem;
+  background: var(--soil, #dcf0d5);
+  box-shadow: none;
   cursor: pointer;
   overflow: hidden;
-  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+  transition: transform 85ms ease, box-shadow .14s ease;
 }
-
-/* 六色奶油马卡龙花砖柔光底色 */
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.sp-rose { --flower-wash: #ffcad9; --flower-rim: #f098af; }
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.sp-daisy { --flower-wash: #ceefdc; --flower-rim: #8ecfbc; }
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.sp-tulip { --flower-wash: #ffd7b7; --flower-rim: #efa785; }
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.sp-lavender { --flower-wash: #e5dcff; --flower-rim: #b8a4ec; }
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.sp-sunflower { --flower-wash: #ffecaa; --flower-rim: #eac571; }
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.sp-bluebell { --flower-wash: #c9ebff; --flower-rim: #84c4eb; }
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-row:nth-child(odd) .fl3-cell:nth-child(even),
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-row:nth-child(even) .fl3-cell:nth-child(odd) {
+  --soil: #b6dfbd;
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.is-requested {
+  background: radial-gradient(#fffcdf 40%, #ffdb84);
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.is-requested::after {
+  content: "★"; position: absolute; top: 0; right: 1px; z-index: 2;
+  font-size: max(10px,.63rem); color: #8a4916; text-shadow: 1px 0 #fff;
+}
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.sel {
   transform: translateY(-2px) scale(1.05);
@@ -417,8 +424,8 @@
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-tile-img {
-  width: 88%;
-  height: 88%;
+  width: 94%;
+  height: 94%;
   object-fit: contain;
   pointer-events: none;
   z-index: 1;
@@ -529,17 +536,16 @@
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster {
   position: relative;
-  display: flex;
-  align-items: center;
-  gap: 0.32rem;
+  display: grid; grid-template-columns: 36px minmax(0,1fr); grid-template-rows: 32px 16px;
+  align-items: center; gap: .1rem .3rem;
   width: 100%;
   min-width: 44px;
   min-height: 46px;
   padding: 0.3rem 0.44rem;
   border: 1.5px solid var(--n-line);
-  border-radius: var(--n-r-m);
+  border-radius: 1.1rem .75rem .75rem 1.1rem;
   background: #ffffff;
-  color: var(--n-ink);
+  color: var(--fl3-ink);
   box-shadow: var(--n-lip);
   text-align: left;
   overflow: hidden;
@@ -572,51 +578,39 @@
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster:disabled {
-  opacity: 0.52;
+  filter: saturate(.56);
+  opacity: .84;
   box-shadow: none;
 }
 
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-dew-track {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 0.22rem;
-  background: rgba(235, 140, 178, 0.22);
-  pointer-events: none;
-}
-
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-dew-fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, #ff85b3, #ffc857, #6adbc0);
-  transform-origin: left center;
-  transform: scaleX(0);
-}
-
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster-ico {
-  flex: none;
-  font-size: 1.25rem;
-  line-height: 1;
+  display: grid; place-items: center; justify-self: center; position: relative; flex: none;
+  width: max(32px,2.2rem); height: max(32px,2.2rem);
+  border-radius: 50%; background: #fff8e6; box-shadow: 0 1px 3px #70362442;
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster-ico .hud-art {
+  width: 78%; height: 78%;
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-dew-fill {
+  position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(#248087 var(--dew), #e8cfab 0);
+  mask-image: radial-gradient(transparent 53%, black 57%);
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster-copy {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+  display: contents;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster-name {
+  text-align: center; grid-column: 1; grid-row: 2;
   font-size: max(12px, 0.78rem);
   font-weight: 900;
   line-height: 1.2;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster-copy small {
+  grid-column: 2; grid-row: 2; text-align: center;
   display: block;
-  margin-top: 0.14rem;
   font-size: max(11px, 0.65rem);
   line-height: 1.1;
   font-weight: 700;
@@ -625,7 +619,7 @@
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster-cnt {
-  flex: none;
+  grid-column: 2; grid-row: 1; justify-self: center;
   padding: 0.1rem 0.32rem;
   border-radius: var(--n-r-pill);
   background: rgba(255, 255, 255, 0.85);
@@ -640,21 +634,21 @@
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-shelf-right:has(.fl3-pack-box:not([hidden])) .fl3-booster-list {
   display: grid;
   grid-template-columns: repeat(3, minmax(44px, 1fr));
-  gap: 4px;
+  gap: 5px;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-shelf-right:has(.fl3-pack-box:not([hidden])) .fl3-booster {
-  justify-content: center;
-  min-height: 44px;
-  padding: 0;
-  gap: 0;
+  grid-template-columns: 1fr; justify-content: center;
+  min-height: 54px; padding: 2px; gap: 0;
+  border-radius: 1.5rem 1.5rem .72rem .72rem;
 }
 
-:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-shelf-right:has(.fl3-pack-box:not([hidden])) .fl3-booster-copy {
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-shelf-right:has(.fl3-pack-box:not([hidden])) .fl3-booster-copy small {
   display: none;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-shelf-right:has(.fl3-pack-box:not([hidden])) .fl3-booster-cnt {
+  grid-column: 1;
   position: absolute;
   top: 2px;
   right: 2px;
@@ -675,8 +669,8 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.22rem;
-  padding: 0.26rem 0.28rem;
+  gap: max(6px, .44rem);
+  padding: .42rem;
   border: 1.5px solid var(--n-line);
   border-radius: var(--n-r-s);
   background: #ffffff;
@@ -685,17 +679,15 @@
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pack-queue {
-  display: flex;
-  flex-direction: column;
-  gap: 0.16rem;
-  max-height: 2.6rem;
-  overflow-y: auto;
+  display: grid;
+  min-height: 20px;
+  grid-template-columns: minmax(0,1fr);
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl-pack-wraps {
   display: grid;
   grid-template-columns: repeat(2, minmax(44px, 1fr));
-  gap: 4px;
+  gap: 8px;
 }
 
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl-pack.fl3-pack-box button {
@@ -707,11 +699,36 @@
   pointer-events: auto;
 }
 
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-wrap-btn {
+  display: grid; place-items: center; grid-template-rows: 23px 16px; gap: 0;
+  border: 1px solid #deb27b; background: var(--fl3-paper); color: var(--fl3-ink);
+}
+:root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-wrap-btn .florist-paper {
+  width: 1.54em; height: 1.27em; margin: 0;
+}
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-wrap-btn.on {
+  box-shadow: inset 0 0 0 2px #be4967;
   border-color: var(--n-pink-deep);
   background: var(--n-pink-soft);
   color: var(--n-pink-ink);
 }
+
+.fl3-pack-box .fl-pack-head { color: var(--fl3-ink); }
+.fl3-pack-box .fl-pack-job {
+  display: flex; width: 100%; gap: 3px; padding: 1px 3px; font-size: 12px; white-space: nowrap;
+  color: var(--fl3-ink); background: #eaf4e3; opacity: 1; justify-content: center;
+}
+.fl3-pack-box .fl-pack-job img { width: 17px; height: 17px; }
+.fl3-pack-box .fl-pack-keys { font-size: 11px; white-space: nowrap; }
+.fl3-pack-box .fl-pack-head b { white-space: nowrap; }
+.fl3-pack-box .fl-pack-tie.btn {
+  display: grid; place-items: center; grid-template-rows: 1.84em 1.38em;
+  min-height: 48px; gap: 0; background: #286858; color: #fffee6;
+}
+.fl3-pack-box .fl-pack-tie.btn:disabled { grid-template-rows: auto; opacity: .8; }
+.fl3-pack-box .fl-pack-tie:disabled .florist-ribbon { display: none; }
+.fl3-pack-box .florist-ribbon { position: relative; width: 73%; height: 100%; font-size: .75em; transform: none; }
+.fl3-pack-box .florist-marker { left: 50%; }
 
 /* ——— 居民回信轻吐司与花谱手账弹窗网格 ——— */
 :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl-replytoast.fl3-replytoast:not([hidden]) {
@@ -745,6 +762,206 @@
   width: 1.35rem;
   height: 1.35rem;
 }
+
+/* 联机 · 台面即操作区。花枝编号和剪线跟随模型，小工具收在左下花篮。 */
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="flower"] .gtop {
+  background: #fff6e2; color: #33594a; border: 2px solid #ffe2ae;
+  gap: 10px; padding: 4px 9px 4px 12px; border-radius: 8px 22px;
+  box-shadow: 0 3px 0 #58322645;
+}
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="flower"] .gtop .name {
+  color: #33594a; background: transparent; border: 0; box-shadow: none; padding: 0; font-size: clamp(12px, 1.9vh, 16px);
+}
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="flower"] .gtimer {
+  width: auto; min-width: 60px; height: 30px; padding: 0 8px; border-radius: 20px;
+  display: grid; place-items: center; color: #fffbe9; background: #317061;
+}
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="flower"] .gtimer > i { display: none; }
+:root[data-ui="next"] #ui .ghud.fpk-hud[data-workshop="flower"] .gtimer > b {
+  position: static; font-size: 17px; font-weight: 900; color: inherit;
+}
+.florist {
+  --pine: #245e51; --berry: #983650; --paper: #fff8e6;
+  --edge: max(2vw, env(safe-area-inset-left, 0px));
+  --base: max(4vh, env(safe-area-inset-bottom, 0px));
+  position: absolute; inset: 0; pointer-events: none; font-size: clamp(12px, 2.25vh, 18px);
+  font-weight: 800; color: var(--pine); font-variant-numeric: tabular-nums;
+  background: radial-gradient(ellipse at center, transparent 47%, #163c333d 87%);
+}
+.florist button {
+  font: inherit; color: inherit; margin: 0; cursor: pointer; pointer-events: auto;
+  min-width: 44px; min-height: 44px; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transition: scale 85ms ease, filter 85ms ease;
+}
+#ui .florist [data-fpk-act] { touch-action: none; }
+.florist button:enabled:hover { filter: brightness(1.06); }
+.florist button:enabled:active { scale: .94; }
+.florist button:focus-visible { outline: 3px solid #4b365c; outline-offset: 2px; }
+.florist button:disabled { cursor: default; filter: grayscale(.8); opacity: .74; }
+.florist-order {
+  position: absolute; top: max(12vh, calc(63px + env(safe-area-inset-top, 0px))); left: var(--edge);
+  display: flex; align-items: center; gap: .4em; background: var(--paper); box-shadow: 0 4px 6px #40201940;
+  padding: .48em .82em .48em .44em; border-radius: 3px 12px 3px 12px; transform: rotate(-2deg);
+}
+.florist-order:empty { display: none; }
+.florist-order::before {
+  content: ""; position: absolute; top: -.34em; left: 40%;
+  width: 34%; height: .64em; background: repeating-linear-gradient(-45deg, #ec90a9cc 0 5px, #ffb3bccc 5px 10px);
+}
+.florist-order img { width: 3.35em; height: 3.35em; }
+.florist-order b, .florist-order small { display: block; font-size: 1em; }
+.florist-order small { color: var(--berry); font-size: max(12px, .88em); }
+.florist-queue {
+  position: absolute; display: flex; gap: 4px; flex-flow: column; align-items: flex-end;
+  top: max(11vh, calc(57px + env(safe-area-inset-top, 0px)));
+  right: max(2vw, env(safe-area-inset-right, 0px));
+}
+.florist-queue span:not(:empty) { padding: .26em .64em; border-radius: 1em; background: #285944ed; color: #fff8d8; }
+.florist-tools {
+  position: absolute; bottom: var(--base); left: var(--edge); display: flex; gap: max(8px, .55em);
+  align-items: center; pointer-events: none;
+}
+.florist-tools button {
+  position: relative; display: grid; place-items: center;
+  width: max(52px, 3.96em); gap: .26em; line-height: 1.24;
+  color: #fffdf0; white-space: nowrap; text-shadow: 0 1px 3px #17382b;
+}
+.florist-tools button span, .florist-tools button small:not(:empty), .florist-target-name {
+  background: #214e42; color: #fff6df; padding: .14em .42em; border-radius: .62em;
+  white-space: nowrap; font-size: max(12px,.87em);
+}
+.florist-tools button small { position: absolute; bottom: calc(100% - 5px); z-index: 1; }
+#ui .florist-tools .hud-art {
+  width: max(44px, 3.3em); height: max(44px, 3.3em); padding: 6px;
+  border: 2px solid #fff7da; border-radius: 50% 50% 15px 15px;
+  background: linear-gradient(#fffff2, #ffdba6); box-shadow: 0 3px 0 #854f3f94;
+}
+.florist-lesson {
+  position: absolute; bottom: var(--base); left: 50%; transform: translateX(-50%);
+  display: grid; min-width: min(31vw, 15em); place-items: center;
+  padding: .3em 1.35em .5em; color: var(--pine); background: var(--paper);
+  border: 2px solid #ffd18c; border-radius: 2.7em 1.1em;
+  box-shadow: 0 4px 0 #8050394f;
+}
+.florist-lesson strong { color: var(--berry); font-size: 1.36em; line-height: 1.35; }
+.florist-lesson span { white-space: nowrap; line-height: 1.4; }
+.florist-actions {
+  position: absolute; right: max(9vw, env(safe-area-inset-right, 0px)); top: 52%;
+  transform: translateY(-50%); display: flex; gap: max(10px, .75em); align-items: center;
+}
+.florist-actions kbd {
+  display: grid; place-items: center; min-width: max(23px, 1.55em); height: max(23px, 1.55em);
+  background: var(--pine); color: var(--paper); font: inherit; border: 2px solid var(--paper);
+  border-radius: 50%; box-shadow: 0 2px 0 #75432e40;
+}
+.florist:is([data-stage="arrange"], [data-stage="trim"], [data-stage="tie"]) .florist-actions {
+  inset: 0; transform: none;
+}
+.florist-actions [data-stem] {
+  position: absolute; transform: translate(-50%, -86%); display: grid; justify-items: center; align-items: end;
+  height: 38vh; width: max(44px, 12.5vh); border-radius: 45% 45% 24% 24%;
+}
+.florist-actions [data-stem] span {
+  display: flex; align-items: center; padding: 1px 4px 1px 1px; gap: 2px; color: var(--pine);
+  background: var(--paper); border-radius: 9px; white-space: nowrap;
+  box-shadow: 0 2px 2px #58342270;
+}
+.florist-actions [data-stem] kbd {
+  min-width: max(15px,1.2em); height: max(17px,1.32em); border: 0; box-shadow: none; border-radius: 8px;
+}
+.florist-actions [data-stem]:is(:hover,:focus-visible,:active) {
+  background: #ffffe937; box-shadow: inset 0 0 0 2px #f6b358; z-index: 1;
+}
+.florist[data-stage="choose"] button[data-fpk-act], .florist[data-stage="card"] button[data-fpk-act] {
+  position: relative; display: grid; place-items: center; gap: .4em; padding: .68em .5em;
+  background: #fffdf4; border-radius: 5px 14px 5px 14px; border: 2px solid #f4ce91;
+  box-shadow: 0 4px 0 #ca9763, 0 7px 9px #74412035;
+}
+.florist[data-stage="choose"] button[data-fpk-act] { width: max(90px, 7.1em); }
+.florist:is([data-stage="choose"], [data-stage="card"]) kbd { position: absolute; top: -.65em; left: -.6em; }
+.florist-paper {
+  display: block; position: relative; width: 3.7em; height: 3.7em; border-radius: .24em;
+  transform: rotate(-9deg); border: 1px solid #ddb383;
+  background: repeating-linear-gradient(-45deg, #ffe0b3 0 6px, #f6cc95 6px 12px);
+  box-shadow: -.22em .26em #cf935c; margin: .35em 0;
+}
+:is(.florist [data-fpk-act="n2"], [data-fl-pack-wrap="box"]) .florist-paper {
+  border-color: #d55970; background:
+    linear-gradient(90deg, transparent 42%, #d13e5e 42% 58%, transparent 58%),
+    linear-gradient(transparent 42%, #d13e5e 42% 58%, transparent 58%), #ffb2bc;
+  transform: rotate(7deg); box-shadow: .22em .26em #da6b84;
+}
+.florist[data-stage="card"] .florist-actions { right: max(5vw, env(safe-area-inset-right, 0px)); }
+.florist[data-stage="card"] button[data-fpk-act] { width: 5.22em; min-width: 64px; padding: .6em .2em; gap: .52em; }
+.florist[data-stage="card"] img { width: 2.9em; height: 2.9em; }
+.florist[data-stage="wrap"] .florist-actions { top: 58%; }
+.florist[data-stage="wrap"] button[data-fpk-act] {
+  position: relative; display: grid; place-items: center; align-content: center;
+  width: max(56px, 4.8em); aspect-ratio: 1; gap: 2px;
+  background: var(--paper); border-radius: 50%; color: var(--berry); box-shadow: 0 3px 0 #cb8059;
+}
+.florist[data-stage="wrap"] button[data-fpk-act="up"] { transform: translateY(-74%); }
+.florist[data-stage="wrap"] button.is-lit::before {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%; z-index: -1;
+  background: conic-gradient(#a42359 var(--fold-time), #dcad74 0);
+  mask-image: radial-gradient(transparent 60%, black 62%);
+}
+.florist[data-stage="wrap"] button.is-lit { color: white; background: #ba3660; }
+.florist-arrow {
+  width: 1.65em; height: 1.65em; background: currentColor;
+  clip-path: polygon(0 36%, 57% 36%, 57% 0, 100% 50%, 57% 100%, 57% 64%, 0 64%);
+}
+.florist [data-fpk-act="left"] .florist-arrow { transform: rotate(180deg); }
+.florist [data-fpk-act="up"] .florist-arrow { transform: rotate(-90deg); }
+.florist [data-fpk-act="go"] {
+  position: absolute; right: max(10vw, env(safe-area-inset-right, 0px)); top: 52%; transform: translateY(-50%);
+  width: clamp(98px, 23vh, 168px); aspect-ratio: 1; display: grid; align-content: center; justify-items: center;
+  background: linear-gradient(#f88c88, #bb325f 68%); color: #fff;
+  border: .35em double #fff6dc; border-radius: 50% 50% 22% 50%;
+  box-shadow: 0 5px 0 #984352, 0 8px 10px #65433752;
+}
+.florist [data-fpk-act="go"] b { font-size: 1.45em; text-shadow: 0 2px 1px var(--berry); }
+.florist [data-fpk-act="go"] kbd { font-size: max(11px, .78em); padding: 0 .5em; border-radius: 12px; background: #91304f; border: 0; }
+#ui .florist [data-fpk-act="go"] .hud-art { width: 2.4em; height: 2.4em; filter: drop-shadow(0 1px 1px #882137); }
+.florist.in-zone [data-fpk-act="go"] { box-shadow: 0 0 0 5px #71d49d, 0 0 22px 4px #fffacb; }
+.florist-cut, .florist-ribbon { position: absolute; transform: translate(-50%, -50%); }
+.florist-cut { height: 22vh; width: 25vh; }
+.florist-target-name { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); }
+.florist-ribbon .florist-target-name { top: calc(100% + .35em); }
+.florist-cut .florist-center {
+  position: absolute; left: 15%; width: 70%; top: var(--start); height: var(--span); border-radius: .4em;
+  background: #61cf91ac; border-block: 2px dotted #205943;
+}
+.florist-cut .florist-marker { position: absolute; top: var(--travel); left: 0; right: 0; border-top: 2px dashed #97365c; }
+#ui .florist-cut .hud-art {
+  width: max(44px, 3em); height: max(44px, 3em); position: absolute; right: 100%; top: -1px;
+  transform: translate(20%, -50%) rotate(90deg); filter: drop-shadow(1px 1px 1px #564044);
+}
+/* 同机与联机都把结扣放在粉缎带上。两种玩法的目标宽度分别读取各自的判定值。 */
+.florist-ribbon { width: 38vh; height: 44px; }
+.florist-ribbon::before {
+  content: ""; position: absolute; inset: 32% -8%; background: linear-gradient(#d56583, #f495a5 45%, #c94367);
+  clip-path: polygon(0 0, 100% 0, 95% 50%, 100% 100%, 0 100%, 5% 50%);
+}
+.florist-ribbon .florist-center {
+  position: absolute; width: var(--span); left: var(--start); height: 66%; top: 17%;
+  border-radius: 8px; border: 3px solid #f1b335; background: #ffdc75; box-shadow: inset 0 0 0 2px #fff9ba, 0 1px 1px #80542c;
+}
+.florist-marker { display: block; }
+.florist-ribbon .florist-marker { position: absolute; left: var(--travel); top: 50%; transform: translate(-50%, -50%); }
+:is(.florist-ribbon,[data-fpk-act="go"]) > .florist-marker {
+  width: 1.1em; height: 1.1em; background: #923057; box-shadow: inset 0 0 0 2px #ffe1a2; border-radius: 35%;
+  filter: drop-shadow(0 1px 1px #713845);
+}
+:is(.florist-ribbon,[data-fpk-act="go"]) > .florist-marker::before,
+:is(.florist-ribbon,[data-fpk-act="go"]) > .florist-marker::after {
+  content: ""; position: absolute; top: -.32em; width: 1.22em; height: 1.72em; border: 2px solid #fff4ca;
+  border-radius: 50% 60% 46% 48%; background: #d73468;
+}
+:is(.florist-ribbon,[data-fpk-act="go"]) > .florist-marker::before { right: 90%; transform: rotate(-24deg); }
+:is(.florist-ribbon,[data-fpk-act="go"]) > .florist-marker::after { left: 90%; transform: rotate(24deg); }
+.florist [data-fpk-act="go"] .florist-marker { position: relative; margin: .65em 0; }
+.florist.in-zone .florist-center { box-shadow: 0 0 0 3px #fffacd, 0 0 18px #ecffbd; }
 
 /* ——— 手机横屏适配（866×412 及紧凑视口 640×360：棋盘两侧留足 >=40px / 双人 >=36px 防误触安全隔离带） ——— */
 @media (max-height: 500px) {
@@ -812,37 +1029,23 @@
   }
 
   :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-req-chip {
-    display: grid;
-    grid-template-columns: 17px 1fr;
-    align-items: center;
-    padding: 2px 3px;
-    gap: 0 2px;
-    border-radius: 0.58rem;
+    padding: .06rem;
     font-size: 12px;
-    line-height: 1.12;
-    text-align: center;
-  }
-
-  :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-req-chip img {
-    grid-row: span 2;
-    width: 17px;
-    height: 17px;
   }
 
   :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-board.mboard {
-    gap: 0.18rem;
-    padding: 0.28rem;
+    padding: .22rem;
   }
 
   :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-booster {
     min-height: 44px;
     padding: 0.18rem 0.32rem;
-    gap: 0.22rem;
+    gap: 0 .22rem;
   }
 
   :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl-pack.fl3-pack-box:not([hidden]) {
     padding: 0.18rem 0.22rem;
-    gap: 0.14rem;
+    gap: 6px;
   }
 
   :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl-pack.fl3-pack-box button {
@@ -851,8 +1054,7 @@
   }
 
   :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pack-queue {
-    max-height: 1.35rem;
-    font-size: max(12px, 0.64rem);
+    line-height: 1.25;
   }
 }
 
@@ -868,9 +1070,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .florist button { transition: none; }
   :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-cell.mcell,
-  :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-order-card,
-  :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-pat-fill {
+  :root[data-ui="next"] #ui .ghud.flower.fl3-hud .fl3-order-card {
     transition: none;
     animation: none;
   }

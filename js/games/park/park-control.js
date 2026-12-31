@@ -4,6 +4,7 @@
 import { audio } from '../../core/audio.js';
 import { S, save } from '../../core/state.js';
 import { h } from '../../core/util.js';
+import { parkToolLabel } from './park-tool-label.js';
 import { ui } from '../../ui/ui.js';
 import {
   PARK_RIDE_IDS, parkStar, parkZone, zoneOf, nextZone, rideOf,
@@ -71,7 +72,7 @@ function diagBar(crowd, onJump) {
       return h('button', {
         type: 'button', class: 'park-diag-chip bento-tile warn',
         'data-diag-id': t.id, 'data-diag-tab': targetTab, onclick: () => onJump(targetTab),
-      }, `${t.icon || '💬'} ${t.text || t.line} ×${t.count} · 👉${label}`);
+      }, `${t.text || t.line} ×${t.count} · ${label}`);
     }));
 }
 
@@ -87,11 +88,11 @@ const HEATMAPS = [
 ];
 const TOLERANCE_NAMES = { gentle: '温和童话控', balanced: '均衡游园派', thrill: '极限过山车控' };
 const CONTROL_TABS = [
-  { id: 'all', label: '🌐 全景总览' },
-  { id: 'rides', label: '🎢 设施与票价' },
-  { id: 'shops', label: '🍔 商业与员工' },
-  { id: 'links', label: '🏆 挑战与动线' },
-  { id: 'show', label: '🎆 巡游与纪念' },
+  { id: 'all', icon: '🌐', short: '总览', label: '全景总览' },
+  { id: 'rides', icon: '🎢', short: '设施', label: '设施与票价' },
+  { id: 'shops', icon: '🍔', short: '商业', label: '商业与员工' },
+  { id: 'links', icon: '🏆', short: '挑战', label: '挑战与动线' },
+  { id: 'show', icon: '🎆', short: '巡游', label: '巡游与纪念' },
 ];
 
 export function openControl(view, initialTab = 'all') {
@@ -147,8 +148,7 @@ export function openControl(view, initialTab = 'all') {
       onclick: () => { curTab = tabId; audio.sfx('tab'); render(); },
     },
       h('div', { class: 'park-jump-top' },
-        h('span', { class: 'park-jump-ico' }, icon),
-        h('b', { class: 'park-jump-title' }, title),
+        parkToolLabel(icon, title),
         h('span', { class: 'park-jump-arrow' }, '进入 ›')),
       h('strong', { class: 'park-jump-val' }, val),
       h('small', { class: 'park-jump-sub' }, sub));
@@ -163,7 +163,7 @@ export function openControl(view, initialTab = 'all') {
       save(); view.life.rebuildLinks(); audio.sfx('coin');
       ui.toast('✨ 已将全园全部游乐设施票价一键对齐 P/35 黄金价！', { kind: 'live-reward', dedupeKey: 'park-p35-all' });
       render();
-    } }, '✨ 全园黄金价');
+    } }, '全园黄金价');
     const allOverhaulBtn = () => h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-ops': 'all-overhaul-clean', onclick: () => {
       clearCrowdShopDirt(crowd);
       view.life.syncLitter?.();
@@ -172,7 +172,7 @@ export function openControl(view, initialTab = 'all') {
       save(); view.life.rebuildLinks(); audio.sfx('fanfare');
       ui.toast('🔧 已完成全园设施检修翻新，并清扫全园步道与洗手间！', { kind: 'live-reward', dedupeKey: 'park-overhaul-all' });
       render();
-    } }, '🔧 全园检修+保洁');
+    } }, '全园检修+保洁');
     const shopEntries = (park.scenery || [])
       .map((e, idx) => ({ idx, e, def: sceneryOf(e[0]) }))
       .filter(({ def }) => def?.shop && ['drink', 'food', 'gift', 'toilet', 'atm'].includes(def.shop.serve || def.kind));
@@ -204,11 +204,11 @@ export function openControl(view, initialTab = 'all') {
         ...CONTROL_TABS.map((t) => h('button', {
           type: 'button',
           role: 'tab',
-          'data-park-tab': t.id,
+          'data-park-tab': t.id, title: t.label, 'aria-label': t.label,
           'aria-selected': curTab === t.id ? 'true' : 'false',
           class: 'park-pill-tab bento-tile' + (curTab === t.id ? ' on' : ''),
           onclick: () => { curTab = t.id; audio.sfx('tab'); render(); },
-        }, t.label))),
+        }, parkToolLabel(t.icon, t.short)))),
       h('div', { class: 'park-control-grid' },
         // —— 三级信息金字塔总览（L1 金库焦点主锚点+全局调控 -> L2 四大核心脉冲指标 -> L3 四大子系统快控入口） ——
         h('section', { class: 'park-sec span-all park-bento-overview' + showSec('all') },
@@ -229,17 +229,17 @@ export function openControl(view, initialTab = 'all') {
                   const res = claimDividend(S, star, today);
                   if (!res.ok) { ui.toast(res.message, { dedupeKey: 'park-dividend' }); audio.sfx('error'); return; }
                   save(); audio.sfx('coin'); ui.toast(`领到今天的门票分红 ${res.coins} 噗灵`, { kind: 'live-reward' }); ui.refreshAll?.(); render();
-                } }, claimed ? '今天的分红已领' : `🎁 领今日门票分红（${amount} 噗灵）`),
+                } }, claimed ? '今天的分红已领' : `领今日门票分红（${amount} 噗灵）`),
                 nxt ? h('button', { class: 'btn alt sm bento-tile', 'data-control': 'expand',
                   onclick: expansionAction(view, nxt, render) }, `扩建 Lv.${nxt.zone}（${nxt.cost} 噗灵）`) : null,
-                h('button', { class: 'btn alt sm bento-tile', 'data-control': 'prizes', onclick: () => { modal.close(); view.openPrizes(); } }, '🎁 兑奖亭'),
+                h('button', { class: 'btn alt sm bento-tile', 'data-control': 'prizes', onclick: () => { modal.close(); view.openPrizes(); } }, parkToolLabel('🎁', '兑奖亭')),
                 curTab === 'all' ? allGoldenBtn() : null,
                 curTab === 'all' ? allOverhaulBtn() : null,
                 h('button', { class: 'btn alt sm bento-tile', 'data-control': 'fire-triggers', onclick: () => {
                   const n = view.life.fireAllTriggers();
                   audio.sfx('fanfare');
                   ui.toast(`🎇 全园 ${n} 座特技机关与庆典礼花齐射！`);
-                } }, '🎇 机关齐射'))),
+                } }, '机关齐射'))),
             h('div', { class: 'park-bento-hero hero-ocean bento-row-card' },
               h('div', { class: 'park-bento-top bento-stat-bar' },
                 h('span', { class: 'park-bento-badge ocean' }, '🌈 天象 · 视图与蓝图'),
@@ -311,7 +311,7 @@ export function openControl(view, initialTab = 'all') {
             h('button', { class: 'btn sm bento-tile' + (rate.priorityPass ? '' : ' alt'), 'data-ops': 'fastpass', onclick: () => {
               setRideConfig(S, selRide, { fastPass: !rate.priorityPass });
               save(); view.life.rebuildLinks(); audio.sfx('tap'); render();
-            } }, rate.priorityPass ? '⚡ 优速通：已开启' : '⚡ 开启优速通通道')),
+            } }, rate.priorityPass ? '优速通：已开启' : '开启优速通通道')),
           h('div', { class: 'park-kpi' },
             h('div', { class: 'park-kpi-card tone-gold bento-row-card' },
               h('small', { class: 'park-kpi-label' }, '🏆 设施声望与生命周期'),
@@ -354,7 +354,7 @@ export function openControl(view, initialTab = 'all') {
               save(); view.life.rebuildLinks(); audio.sfx('fanfare');
               ui.toast(`已完成「${rideOf(selRide).name}」全面机械检修与经典翻新！`, { kind: 'live-reward' });
               render();
-            } }, '🔧 检修翻新（60噗灵）'),
+            } }, '检修翻新（60噗灵）'),
             curTab !== 'all' ? allGoldenBtn() : null,
             curTab !== 'all' ? allOverhaulBtn() : null)),
 
@@ -385,7 +385,7 @@ export function openControl(view, initialTab = 'all') {
                     h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-shop-inspect': idx, onclick: () => {
                       modal.close();
                       view.inspectFacility({ kind: 'scenery', index: idx, x: e[1], z: e[2], r: (def.r || 1.2) + 0.5 });
-                    } }, '⚙️ 调配'));
+                    } }, parkToolLabel('⚙️', '调配')));
                 }))
             : h('div', { class: 'park-row bento-stat-bar' },
               h('span', { class: 'fine' }, '刚开园可先去「园长手记」选单个摊位，建整条街会同时铺设环园步道。'),
@@ -434,12 +434,12 @@ export function visitorCard(v, view = null) {
   return h('div', { class: 'park-visitor bento-row-card', 'data-visitor': v.id },
     h('div', { class: 'park-insp-head bento-stat-bar' },
       h('b', {}, `${v.name} · ${arch}` + (v.vip ? ' · ⚡优速通VIP' : ' · 🎫普通票') + grpTxt + hatTxt),
-      view ? h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭', onclick: () => view.inspectFacility(null) }, '✕') : null),
+      view ? h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭', onclick: () => view.inspectFacility(null) }, parkToolLabel('×', '关闭')) : null),
     h('span', {}, `${face} 心情 ${mood}` + (v.holding ? ' · 🎈' : '') + patienceTxt + ` · 💰余 ${wallet}（已花 ${spent} · 价格承受 ${pTol}%）` + atmTxt),
     h('span', {}, `🎢 ${tol} · 🍔饥饿${hunger}% 🥤口渴${thirst}% 🚻如厕${wc}%` + digestTxt + (v.bag?.length ? ` · 🎒${v.bag.slice(0, 2).join('/')}` : '')),
     v.thought ? h('p', {}, `${v.thought.icon} “${v.thought.line}”`) : h('p', {}, '正在顺着游园步道漫步游览…'),
     v.thought?.tip ? h('small', {}, '建议：' + v.thought.tip) : null,
-    view ? h('button', { class: 'btn sm bento-tile', 'data-visitor-cam': 'follow', onclick: () => view.followVisitor(v.id) }, '🎥 第一人称跟拍 Ta') : null);
+    view ? h('button', { class: 'btn sm bento-tile', 'data-visitor-cam': 'follow', onclick: () => view.followVisitor(v.id) }, '第一人称跟拍') : null);
 }
 
 function rideInspectorCard(target, view, notify, connectPathTo) {
@@ -465,7 +465,7 @@ function rideInspectorCard(target, view, notify, connectPathTo) {
   return h('div', { class: 'park-visitor park-facility-inspector bento-row-card', 'data-facility-ride': id },
     h('div', { class: 'park-insp-head bento-stat-bar' },
       h('b', {}, `🎠 ${def.name} ★${rate.star}`),
-      target.onClose ? h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭', onclick: target.onClose }, '✕') : null),
+      target.onClose ? h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭', onclick: target.onClose }, parkToolLabel('×', '关闭')) : null),
     h('div', { class: 'park-insp-kpi', 'data-insp-kpi': id },
       h('span', {}, `🎟️ 票价 ${rate.ticketPrice}`),
       h('span', {}, `🚶 候乘及在座 ${q.ahead}/${q.capacity}`),
@@ -485,15 +485,15 @@ function rideInspectorCard(target, view, notify, connectPathTo) {
     !view.editor ? h('div', { class: 'park-row bento-stat-bar' },
       h('button', { type: 'button', class: 'btn sm bento-tile', 'data-insp-ride': 'play',
         'aria-disabled': access.id === 'locked' || access.id === 'show' ? 'true' : null,
-        onclick: e => { if (e.currentTarget.isConnected) view.tryRide(def, target.onClose); } }, '🎠 ' + access.label),
+        onclick: e => { if (e.currentTarget.isConnected) view.tryRide(def, target.onClose); } }, access.label),
       h('button', { class: 'btn alt sm bento-tile', 'data-insp-ride': 'repair', onclick: () => {
         const res = overhaulRide(S, id);
         if (!res.ok) { ui.toast(res.message, { dedupeKey: 'park-overhaul' }); return; }
         audio.sfx('fanfare'); ui.toast(`已检修翻新「${def.name}」`); notify();
-      } }, '🔧 检修(60)'))
+      } }, '检修(60)'))
     : (sp ? h('div', { class: 'park-row bento-stat-bar' },
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => view.editor?.setRideMove?.(true) }, '📍 迁移设施'),
-      h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-insp-ride': 'rotate', onclick: () => view.editor?.doRotateRide(1) }, '🔄 旋转45°')) : null),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', onclick: () => view.editor?.setRideMove?.(true) }, '迁移设施'),
+      h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-insp-ride': 'rotate', onclick: () => view.editor?.doRotateRide(1) }, '旋转45°')) : null),
     h('details', { class: 'park-insp-more', 'data-insp-more': '1' },
       h('summary', { class: 'park-insp-more-btn bento-tile' }, '更多数据与改装'),
       h('div', { class: 'park-insp-more-body' },
@@ -509,10 +509,10 @@ function rideInspectorCard(target, view, notify, connectPathTo) {
           !pathOk ? h('button', {
             type: 'button', class: 'btn sm bento-tile', 'data-shop-cfg': 'connect-path',
             onclick: () => { const [qx, qz] = rideBody(id, view.samples, S.park).queue || [0, 14]; connectPathTo(qx, qz, def.name); },
-          }, '🛤️ 接步道') : null,
+          }, parkToolLabel('🛤️', '接步道')) : null,
           h('button', { class: 'btn sm bento-tile' + (rate.priorityPass ? '' : ' alt'), 'data-insp-ride': 'fastpass', onclick: () => {
             setRideConfig(S, id, { fastPass: !rate.priorityPass }); audio.sfx('tap'); notify();
-          } }, rate.priorityPass ? '⚡优速:开' : '⚡优速:关')),
+          } }, rate.priorityPass ? '优速开' : '优速关')),
         h('div', { class: 'park-row bento-stat-bar' },
           h('select', { 'data-insp-ride': 'sequence', 'aria-label': '运转档位', onchange: (e) => {
             setRideConfig(S, id, { sequence: e.target.value }); audio.sfx('equip'); notify();
@@ -522,7 +522,7 @@ function rideInspectorCard(target, view, notify, connectPathTo) {
           } }, RIDE_LIVERIES.map((l) => h('option', { value: l.id, selected: rate.livery === l.id ? '' : null }, l.name)))),
         !view.editor ? h('button', { class: 'btn alt sm bento-tile', onclick: () => {
           target.onClose?.(); view.openEditor('scenery'); view.editor?.selectRide?.(id);
-        } }, '🏗️ 移位 / 旋转') : null)));
+        } }, '移位 / 旋转') : null)));
 }
 
 function shopInspectorCard(target, view, notify, connectPathTo) {
@@ -571,7 +571,7 @@ function shopInspectorCard(target, view, notify, connectPathTo) {
     ui.toast(`🔄 已将当前定价与规格同步至全园 ${sameCount} 座同类设施！`, { kind: 'live-reward', dedupeKey: 'park-sync-same' });
     notify();
   };
-  const connectShopBtn = !pathOk ? h('button', { type: 'button', class: 'btn sm bento-tile', 'data-shop-cfg': 'connect-path', onclick: connectNearestPath }, '🛤️ 接步道') : null;
+  const connectShopBtn = !pathOk ? h('button', { type: 'button', class: 'btn sm bento-tile', 'data-shop-cfg': 'connect-path', onclick: connectNearestPath }, parkToolLabel('🛤️', '接步道')) : null;
   const cleanPct = Math.round(100 - (shopStat.dirt || 0)), pathTip = pathOk ? '🛤️已通' : '🛤️可接步道';
   const drinkNote = [
     cfg.ice === 2 ? '🧊加冰省本(常态易挑剔)' : '',
@@ -594,7 +594,7 @@ function shopInspectorCard(target, view, notify, connectPathTo) {
     h('div', { class: 'park-insp-head bento-stat-bar' },
       h('b', {}, `🏪 ${def.name}（#${idx + 1}）`),
       h('small', { class: 'park-sel-grid-meta' }, shopGridPill),
-      target.onClose ? h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭', onclick: target.onClose }, '✕') : null),
+      target.onClose ? h('button', { type: 'button', class: 'park-insp-close bento-tile', 'aria-label': '关闭', onclick: target.onClose }, parkToolLabel('×', '关闭')) : null),
     isCommercial ? h('span', {}, `💰 售价 ${cfg.price}（合理 ${cfg.fairPrice}） · 😊意愿 ${cfg.willingness}% · 🚶排队 ${qCount}人`) : null,
     isCommercial ? h('div', { class: 'park-row bento-stat-bar' },
       h('span', { class: 'park-shop-ledger' }, `📊 接待 ${shopStat.sales} · 营收 ${shopStat.rev} · 毛利 +${cfg.unitProfit ?? cfg.price}/客 · ${pathOk ? '🛤️已通' : '🛤️可接步道'}`),
@@ -603,14 +603,14 @@ function shopInspectorCard(target, view, notify, connectPathTo) {
     isCommercial ? h('div', { class: 'park-row bento-stat-bar' },
       serve === 'toilet' ? h('button', { class: 'btn alt sm bento-tile', 'data-shop-cfg': 'price-free', onclick: () => setCfg({ price: 0 }) }, '免费(0)') : null,
       serve === 'atm' ? h('button', { class: 'btn alt sm bento-tile', 'data-shop-cfg': 'price-free', onclick: () => setCfg({ price: 0 }) }, '免手续(0)') : null,
-      h('button', { class: 'btn alt sm bento-tile', 'data-shop-cfg': 'price-down', onclick: () => setCfg({ price: Math.max(0, cfg.price - 2) }) }, '-2'),
+      h('button', { class: 'btn alt sm bento-tile', 'data-shop-cfg': 'price-down', 'aria-label': '降价 2 噗灵', onclick: () => setCfg({ price: Math.max(0, cfg.price - 2) }) }, parkToolLabel('−2', '降价')),
       h('button', { class: 'btn sm bento-tile', 'data-shop-cfg': 'price-fair', onclick: () => setCfg({ price: cfg.fairPrice }) }, `合理 ${cfg.fairPrice}`),
-      h('button', { class: 'btn alt sm bento-tile', 'data-shop-cfg': 'price-up', onclick: () => setCfg({ price: Math.min(120, cfg.price + 2) }) }, '+2'),
+      h('button', { class: 'btn alt sm bento-tile', 'data-shop-cfg': 'price-up', 'aria-label': '涨价 2 噗灵', onclick: () => setCfg({ price: Math.min(120, cfg.price + 2) }) }, parkToolLabel('+2', '涨价')),
       serve === 'toilet' ? h('button', { class: 'btn sm bento-tile', 'data-shop-cfg': 'clean-now', onclick: () => {
         const st = ensureShopStat(view.life?.crowd, S.park, idx);
         if (st) st.dirt = 0;
         audio.sfx('buy'); ui.toast('✨ 已将贝壳洗手间打扫得焕然一新！'); notify();
-      } }, '🧹 打扫') : null) : null,
+      } }, parkToolLabel('🧹', '打扫')) : null) : null,
     h('div', { class: 'park-row bento-stat-bar' },
       isCommercial && serve === 'drink' ? h('select', { 'data-shop-cfg': 'ice', 'aria-label': '饮品冰度', onchange: (e) => setCfg({ ice: +e.target.value }) },
         SHOP_CONDIMENTS.ice.map((ic) => h('option', { value: ic.level, selected: cfg.ice === ic.level ? '' : null }, `冰度：${ic.name}`))) : null,
@@ -622,8 +622,8 @@ function shopInspectorCard(target, view, notify, connectPathTo) {
         SHOP_CONDIMENTS.portionTier.map((pt) => h('option', { value: pt.level, selected: cfg.tier === pt.level ? '' : null },
           serve === 'drink' ? `杯型：${pt.drinkName}` : serve === 'food' ? `份量：${pt.foodName}` : `规格：${pt.serviceName}`))) : null,
       !isCommercial ? connectShopBtn : null,
-      isCommercial && sameCount >= 2 ? h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-shop-cfg': 'sync-same', onclick: syncSame }, `🔄 同步(${sameCount})`) : null,
-      !view.editor ? h('button', { class: 'btn alt sm bento-tile', onclick: () => { target.onClose?.(); view.openEditor('scenery'); view.editor?.select?.(idx); } }, '🏗️ 建造调整') : null),
+      isCommercial && sameCount >= 2 ? h('button', { type: 'button', class: 'btn alt sm bento-tile', 'data-shop-cfg': 'sync-same', onclick: syncSame }, `同步(${sameCount})`) : null,
+      !view.editor ? h('button', { class: 'btn alt sm bento-tile', onclick: () => { target.onClose?.(); view.openEditor('scenery'); view.editor?.select?.(idx); } }, '建造调整') : null),
     shellHost,
     target.extraActions?.length ? h('div', { class: 'park-row bento-stat-bar' }, ...target.extraActions) : null);
 }
